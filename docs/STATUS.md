@@ -40,6 +40,7 @@ Testes: 174 pgTAP (Postgres do Supabase no CI) · 26 Jest no app · 16 no shared
 
 ## Marco 4 — app (em andamento)
 - Branch `feat/m4-reservations-app`: tela "Planejar encontro" (restaurante sugerido → dia → horário → proposta), aceitar/recusar/retirar, status do pedido no restaurante (pendente/confirmado/recusado com motivo), cancelar reserva com confirmação, dicas de encontro seguro na confirmação (US-19, US-20, US-21 status, US-22, US-24). Atualiza ao focar e ao puxar (sem push, pendente de aprovação). Aguarda QA e Gatekeeper.
+- Branch `feat/m4-restaurant-panel`: área do restaurante no painel web (US-21, US-23, US-29) — seletor de restaurante, filtros por status, Confirmar/Recusar com motivo (≤ 200), histórico por pedido, pendente vencido marcado "horário passou", atualização manual e a cada 30 s com a aba visível; só campos do contrato. QA PASS; correções P3 do QA (foco preso no diálogo, erro da recusa dentro do diálogo, falha de atualização mantém a lista) — 36 testes no painel. OPEN QUESTION M4-11 (admin na área do restaurante) fica para o Marco 5. Aguarda Gatekeeper. Admin segue para o Marco 5.
 - Notas do Gatekeeper do PR #9 (GK9-1..4) registradas no backlog P3.
 
 ## Próximo passo

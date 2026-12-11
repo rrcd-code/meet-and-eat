@@ -1,15 +1,12 @@
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { Login } from './Login';
+import { RestaurantPanel } from './RestaurantPanel';
 import { loadRole, sendCode, signOut, verifyCode } from './lib/api';
 import { panelAreaFor, type PanelArea } from './lib/panel';
 import { supabase } from './lib/supabase';
 
-const AREA_TEXT: Record<PanelArea, { title: string; body: string }> = {
-  restaurante: {
-    title: 'Painel do restaurante',
-    body: 'Os pedidos de reserva aparecem aqui a partir do Marco 4.',
-  },
+const AREA_TEXT: Record<Exclude<PanelArea, 'restaurante'>, { title: string; body: string }> = {
   admin: {
     title: 'Administração',
     body: 'Cadastro de restaurantes e denúncias chegam nos próximos marcos.',
@@ -52,6 +49,8 @@ export default function App() {
       </main>
     );
   if (!area) return <main className="center">Carregando…</main>;
+
+  if (area === 'restaurante') return <RestaurantPanel onSignOut={() => void signOut()} />;
 
   const text = AREA_TEXT[area];
   return (
