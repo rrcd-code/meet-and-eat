@@ -18,7 +18,7 @@ supabase/        Configuração, migrações, testes do banco (pgTAP) e seed
 pnpm install
 pnpm db:start          # sobe o Supabase local (Docker) e mostra URL e chaves públicas
 ```
-Copie `apps/mobile/.env.example` para `apps/mobile/.env.local` e `apps/web/.env.example` para `apps/web/.env.local`, colando a **chave pública (anon/publishable)** mostrada pelo `pnpm db:start`. Nunca use a `service_role` no app ou no painel.
+Copie `apps/mobile/.env.example` para `apps/mobile/.env.local` e `apps/web/.env.example` para `apps/web/.env.local`, colando a **chave pública (anon/publishable)** mostrada pelo `pnpm db:start`. No painel, `VITE_SUPABASE_URL=same-origin` faz o Vite repassar as chamadas ao Supabase local pelo próprio endereço do painel (funciona também em navegadores embutidos que bloqueiam chamadas entre portas). Nunca use a `service_role` no app ou no painel.
 
 No emulador Android, o computador é `10.0.2.2` (por isso a URL do app é `http://10.0.2.2:54321`).
 

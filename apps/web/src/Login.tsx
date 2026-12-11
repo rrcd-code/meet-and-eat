@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { isValidEmail } from './lib/panel';
+import { classifySendCodeError, type SendCodeFailure } from './lib/supabase-url';
+
+const SEND_CODE_MESSAGES: Record<SendCodeFailure, string> = {
+  network:
+    'Não foi possível conectar ao servidor. Verifique se o banco local está rodando e tente de novo.',
+  not_invited: 'Não foi possível enviar o código. Seu acesso precisa ser convidado pelo admin.',
+  other: 'Não foi possível enviar o código agora. Tente de novo em instantes.',
+};
 
 interface Props {
   onSendCode: (email: string) => Promise<void>;
@@ -24,10 +32,10 @@ export function Login({ onSendCode, onVerify }: Props) {
       } else {
         await onVerify(email, code);
       }
-    } catch {
+    } catch (err) {
       setError(
         step === 'email'
-          ? 'Não foi possível enviar o código. Seu acesso precisa ser convidado pelo admin.'
+          ? SEND_CODE_MESSAGES[classifySendCodeError(err)]
           : 'Código inválido ou expirado.',
       );
     } finally {

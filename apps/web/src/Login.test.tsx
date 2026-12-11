@@ -19,12 +19,28 @@ describe('Login do painel', () => {
     expect(onVerify).toHaveBeenCalledWith('op@restaurante.com', '123456');
   });
 
-  it('explica que o acesso é por convite quando o envio falha', async () => {
-    const onSendCode = vi.fn().mockRejectedValue(new Error('x'));
+  async function failWith(err: unknown) {
+    const onSendCode = vi.fn().mockRejectedValue(err);
     render(<Login onSendCode={onSendCode} onVerify={vi.fn()} />);
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('E-mail'), 'x@y.com');
     await user.click(screen.getByRole('button', { name: 'Enviar código' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/convidado/);
+    return screen.findByRole('alert');
+  }
+
+  it('explica que o acesso é por convite quando a conta não existe', async () => {
+    const alert = await failWith({ name: 'AuthApiError', status: 422, code: 'otp_disabled' });
+    expect(alert).toHaveTextContent(/convidado/);
+  });
+
+  it('diz que não conectou quando a rede falha (não fala em convite)', async () => {
+    const alert = await failWith({ name: 'AuthRetryableFetchError', status: 0 });
+    expect(alert).toHaveTextContent(/conectar ao servidor/);
+    expect(alert).not.toHaveTextContent(/convidado/);
+  });
+
+  it('mensagem genérica para outros erros', async () => {
+    const alert = await failWith(new Error('x'));
+    expect(alert).toHaveTextContent(/Tente de novo/);
   });
 });
