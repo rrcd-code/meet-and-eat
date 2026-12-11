@@ -1,8 +1,9 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import {
   cancelReservation,
+  loadMatches,
   loadMatchPlans,
   loadMatchRestaurants,
   loadRestaurantSlots,
@@ -58,6 +59,10 @@ export default function PlanScreen() {
 
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // trava síncrona contra toque duplo (o estado `busy` só vale no próximo render)
+  const inFlight = useRef(false);
+  // id da outra pessoa para a denúncia: vem do parâmetro ou dos dados do match
+  const [otherId, setOtherId] = useState<string | null>(other || null);
 
   const load = useCallback(async () => {
     if (!matchId) return;
@@ -66,10 +71,14 @@ export default function PlanScreen() {
       setRestaurants(rs);
       setPlans(ps);
       setLoadError(null);
+      if (!other) {
+        const all = await loadMatches();
+        setOtherId(all.find((x) => x.match_id === matchId)?.other_id ?? null);
+      }
     } catch {
       setLoadError('Não foi possível carregar o planejamento. Puxe para atualizar.');
     }
-  }, [matchId]);
+  }, [matchId, other]);
 
   // Sem push por enquanto (PENDENTE DE APROVAÇÃO): atualiza ao voltar para a tela e ao puxar.
   useFocusEffect(
@@ -99,7 +108,8 @@ export default function PlanScreen() {
   }, [restaurantId, date]);
 
   async function submit() {
-    if (!matchId || !restaurantId || !slot) return;
+    if (!matchId || !restaurantId || !slot || inFlight.current) return;
+    inFlight.current = true;
     setFormError(null);
     setSubmitting(true);
     try {
@@ -111,10 +121,13 @@ export default function PlanScreen() {
       setFormError(planErrorMessage(e));
     } finally {
       setSubmitting(false);
+      inFlight.current = false;
     }
   }
 
   async function run(action: () => Promise<unknown>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setActionError(null);
     setBusy(true);
     try {
@@ -124,6 +137,7 @@ export default function PlanScreen() {
     } finally {
       await load();
       setBusy(false);
+      inFlight.current = false;
     }
   }
 
@@ -225,11 +239,14 @@ export default function PlanScreen() {
               • {t}
             </Text>
           ))}
-          {other ? (
+          {otherId ? (
             <SecondaryButton
               title="Denunciar"
               onPress={() =>
-                router.push({ pathname: '/report', params: { target: other, context: 'encontro' } })
+                router.push({
+                  pathname: '/report',
+                  params: { target: otherId, context: 'encontro' },
+                })
               }
             />
           ) : null}

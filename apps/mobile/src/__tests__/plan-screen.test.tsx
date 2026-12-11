@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import PlanScreen from '@/app/plan/[matchId]';
 import {
   cancelReservation,
+  loadMatches,
   loadMatchPlans,
   loadMatchRestaurants,
   loadRestaurantSlots,
@@ -13,11 +14,12 @@ import {
 import { formatTime, nextDays, type PlanRow } from '@/lib/plans-rules';
 
 const mockPush = jest.fn();
+let mockParams: Record<string, string> = { matchId: 'm1', name: 'Bia', other: 'u2' };
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     router: { push: (...a: unknown[]) => mockPush(...a) },
-    useLocalSearchParams: () => ({ matchId: 'm1', name: 'Bia', other: 'u2' }),
+    useLocalSearchParams: () => mockParams,
     // simula o foco: roda o callback quando ele muda
     useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
   };
@@ -27,6 +29,7 @@ jest.mock('@/lib/plans', () => {
   return {
     PLAN_ERROR_MESSAGES: actual.PLAN_ERROR_MESSAGES,
     planErrorMessage: actual.planErrorMessage,
+    loadMatches: jest.fn(),
     loadMatchRestaurants: jest.fn(),
     loadMatchPlans: jest.fn(),
     loadRestaurantSlots: jest.fn(),
@@ -43,6 +46,7 @@ jest.mock('react-native-safe-area-context', () => {
 });
 
 const m = {
+  matches: loadMatches as jest.Mock,
   restaurants: loadMatchRestaurants as jest.Mock,
   plans: loadMatchPlans as jest.Mock,
   slots: loadRestaurantSlots as jest.Mock,
@@ -71,9 +75,23 @@ const plan = (over: Partial<PlanRow> = {}): PlanRow => ({
   ...over,
 });
 
+/** Dois toques no mesmo quadro: o segundo chega antes de o estado `busy` re-renderizar o botão. */
+async function doubleTap(el: { props: { onClick?: (e: unknown) => void } }) {
+  const ev = { nativeEvent: {}, persist: () => {} };
+  await act(async () => {
+    el.props.onClick?.(ev);
+    el.props.onClick?.(ev);
+  });
+}
+
 describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
   beforeEach(() => {
     Object.values(m).forEach((f) => f.mockReset());
+    mockPush.mockReset();
+    mockParams = { matchId: 'm1', name: 'Bia', other: 'u2' };
+    m.matches.mockResolvedValue([
+      { match_id: 'm1', other_id: 'u9', display_name: 'Bia', photo_path: null, created_at: '' },
+    ]);
     m.restaurants.mockResolvedValue([
       {
         restaurant_id: 'r1',
@@ -203,5 +221,44 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     await render(<PlanScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Aceitar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/não está mais disponível/);
+  });
+  it('toque duplo em Aceitar dispara só uma chamada (QA P3)', async () => {
+    m.plans.mockResolvedValue([plan()]);
+    let resolve!: (v: string) => void;
+    m.respond.mockReturnValue(new Promise<string>((r) => (resolve = r)));
+    await render(<PlanScreen />);
+    const accept = await screen.findByRole('button', { name: 'Aceitar' });
+    await doubleTap(accept);
+    expect(m.respond).toHaveBeenCalledTimes(1);
+    resolve('rq1');
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('toque duplo em Enviar proposta dispara só uma chamada (QA P3)', async () => {
+    let resolve!: (v: string) => void;
+    m.propose.mockReturnValue(new Promise<string>((r) => (resolve = r)));
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Cozinha Teste · Boa Viagem' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Amanhã' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: formatTime(SLOT) }));
+    const send = screen.getByRole('button', { name: 'Enviar proposta' });
+    await doubleTap(send);
+    expect(m.propose).toHaveBeenCalledTimes(1);
+    resolve('p2');
+    await waitFor(() => expect(m.plans).toHaveBeenCalledTimes(2));
+  });
+
+  it('Denunciar na confirmação funciona sem o parâmetro other (id vem do match)', async () => {
+    mockParams = { matchId: 'm1', name: 'Bia' };
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'confirmed' }),
+    ]);
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Denunciar' }));
+    expect(m.matches).toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/report',
+      params: { target: 'u9', context: 'encontro' },
+    });
   });
 });

@@ -256,7 +256,12 @@ const styles = StyleSheet.create({
   chipDisabled: { opacity: 0.4 },
   chipText: { fontSize: 15, color: colors.text },
   chipTextSelected: { color: colors.primaryText, fontWeight: '600' },
-  secondary: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  secondary: {
+    minHeight: 48,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   secondaryText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
   buttonText: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
 });

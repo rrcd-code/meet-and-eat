@@ -27,16 +27,20 @@ export default function MatchScreen() {
   const [restaurants, setRestaurants] = useState<SuggestedRestaurant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanState | null>(null);
+  const [planError, setPlanError] = useState(false);
 
   // Situação do encontro (Marco 4); recarrega ao voltar da tela de planejamento
-  useFocusEffect(
-    useCallback(() => {
-      if (!id) return;
-      loadMatchPlans(id)
-        .then((rows) => setPlan(derivePlanState(rows, new Date())))
-        .catch(() => setPlan(null));
-    }, [id]),
-  );
+  const loadPlan = useCallback(() => {
+    if (!id) return;
+    setPlanError(false);
+    loadMatchPlans(id)
+      .then((rows) => setPlan(derivePlanState(rows, new Date())))
+      .catch(() => {
+        setPlan(null);
+        setPlanError(true);
+      });
+  }, [id]);
+  useFocusEffect(loadPlan);
 
   useEffect(() => {
     if (!id) return;
@@ -88,6 +92,12 @@ export default function MatchScreen() {
               Planejar encontro
             </Text>
             {plan ? <Text style={styles.meta}>{planStatusLabel(plan)}</Text> : null}
+            {planError ? (
+              <>
+                <ErrorText>Não foi possível carregar a situação do encontro.</ErrorText>
+                <SecondaryButton title="Tentar de novo" onPress={loadPlan} />
+              </>
+            ) : null}
             <PrimaryButton
               title={plan && plan.kind !== 'none' ? 'Ver encontro' : 'Planejar encontro'}
               onPress={() =>

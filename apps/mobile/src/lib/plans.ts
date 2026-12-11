@@ -1,10 +1,10 @@
 // Planejamento de encontro e pedido de reserva (Marco 4). Tudo passa pelas RPCs de
 // supabase/migrations/20261211040000_reservations.sql; usuários não leem as tabelas direto.
-import { loadMatchRestaurants, type SuggestedRestaurant } from './discovery';
+import { loadMatches, loadMatchRestaurants, type SuggestedRestaurant } from './discovery';
 import type { PlanRow } from './plans-rules';
 import { supabase } from './supabase';
 
-export { loadMatchRestaurants, type SuggestedRestaurant };
+export { loadMatches, loadMatchRestaurants, type SuggestedRestaurant };
 
 function check<T>(res: { data: T; error: unknown }): T {
   if (res.error) throw res.error;
