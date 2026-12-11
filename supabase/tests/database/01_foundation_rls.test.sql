@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(40);
+select plan(42);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -72,6 +72,10 @@ select throws_ok($$ update public.profiles set display_name = '   ' where id = '
 select results_eq(
   $$ with u as (update public.profile_private set seeking = '{homem,homem,mulher}' where profile_id = '00000000-0000-4000-8000-00000000000a' returning seeking) select seeking::text from u $$,
   $$ values ('{mulher,homem}') $$, '"quero conhecer" sem repetidos');
+select lives_ok($$ update public.consents set revoked_at = now() where profile_id = '00000000-0000-4000-8000-00000000000a' and type = 'genero_preferencia' $$,
+  'usuário revoga o consentimento de gênero');
+select results_eq($$ select gender::text, seeking::text from public.profile_private where profile_id = '00000000-0000-4000-8000-00000000000a' $$,
+  $$ values (null::text, '{}'::text) $$, 'revogar o consentimento apaga gênero e "quero conhecer" (LGPD)');
 select results_eq(
   $$ with u as (update public.app_config set value = '{}' where key = 'limits' returning 1) select count(*)::int from u $$,
   $$ values (0) $$, 'usuário comum não altera app_config');

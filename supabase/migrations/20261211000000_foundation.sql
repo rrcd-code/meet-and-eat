@@ -293,6 +293,35 @@ create trigger profile_private_require_gender_consent
   before update of gender, seeking on public.profile_private
   for each row execute function private.require_gender_consent();
 
+-- Revogar o consentimento interrompe o tratamento: gênero e "quero conhecer" são apagados.
+-- (Restrições alimentares seguem a mesma regra quando a tabela existir, no M3.)
+create function private.erase_on_gender_consent_revoke()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.type = 'genero_preferencia' and old.revoked_at is null and new.revoked_at is not null
+     and not exists (
+       select 1 from public.consents c
+       where c.profile_id = new.profile_id and c.type = 'genero_preferencia'
+         and c.revoked_at is null and c.id <> new.id
+     ) then
+    update public.profile_private
+      set gender = null, seeking = '{}'
+      where profile_id = new.profile_id;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.erase_on_gender_consent_revoke() from public, anon, authenticated;
+
+create trigger consents_erase_on_gender_revoke
+  after update of revoked_at on public.consents
+  for each row execute function private.erase_on_gender_consent_revoke();
+
 -- ---------------------------------------------------------------------------
 -- Alterações de app_config são auditadas (G-03)
 -- ---------------------------------------------------------------------------

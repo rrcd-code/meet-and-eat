@@ -15,7 +15,7 @@
 - Monorepo pnpm: `apps/mobile`, `apps/web`, `packages/shared`, `supabase/`
 - App Android: login por código de e-mail, data de nascimento 18+, telas de bloqueio
 - Painel web: login por convite, área por papel
-- Banco: perfis, dados privados, consentimentos, configuração, auditoria; RLS + grants por coluna; 40 testes pgTAP
+- Banco: perfis, dados privados, consentimentos, configuração, auditoria; RLS + grants por coluna; 42 testes pgTAP
 - CI: format, lint, typecheck, testes, build web, bundle Android, testes do banco
 - `docs/DEVELOPMENT.md`: como rodar no Windows
 
