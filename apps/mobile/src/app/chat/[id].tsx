@@ -61,7 +61,8 @@ export default function ChatScreen() {
     try {
       await sendMessage(id, body);
       setText('');
-      setMessages(mergeMessages(messages, await loadMessages(id)));
+      const latest = await loadMessages(id);
+      setMessages((prev) => mergeMessages(prev, latest));
     } catch (e) {
       setError(
         isRateLimited(e)

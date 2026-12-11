@@ -203,7 +203,6 @@ begin
   insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, 'pass')
   on conflict (actor_id, target_id) do nothing;
 
-  -- Evidência (US-26): cópia das mensagens do match é anexada aqui quando o chat existir (próximo PR).
   insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
   values (v_uid, 'report_created', 'reports', v_report::text, jsonb_build_object('category', p_category, 'context', p_context));
   return v_report;
@@ -217,8 +216,8 @@ $$;
 --    o "on delete cascade" apaga o restante — inclusive o match e a conversa para o outro lado (D-08).
 --    Cópias em report_evidence e deleted_conversation_archive ficam (F-04, OQ-16).
 -- ---------------------------------------------------------------------------
--- Arquivo de conversas de contas excluídas (P2-3 do QA): guarda o que a pessoa excluída enviou,
--- para apurar denúncias posteriores do outro participante. Só admin lê. Retenção PROPOSTA de 90 dias,
+-- Arquivo de conversas de contas excluídas (P2-3 do QA): guarda a conversa (os dois lados, para dar contexto)
+-- para apurar denúncias posteriores do outro participante. Minimização a revisar na OQ-16. Só admin lê. Retenção PROPOSTA de 90 dias,
 -- PENDENTE da revisão jurídica (OQ-16).
 create table public.deleted_conversation_archive (
   id bigint generated always as identity primary key,
@@ -247,6 +246,11 @@ declare
   v_paths text[];
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  -- conta suspensa ou de menor não se autoexclui (evita refazer cadastro e fugir de suspensão — US-02, GK-9);
+  -- o pedido é atendido pelo suporte (OQ-18, jurídico)
+  if exists (select 1 from public.profiles where id = v_uid and status in ('underage', 'suspended')) then
+    raise exception 'self deletion not allowed for this account; contact support' using errcode = '42501';
+  end if;
 
   select coalesce(array_agg(path), '{}') into v_paths from public.profile_photos where profile_id = v_uid;
 

@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(28);
+select plan(33);
 
 -- ---------------------------------------------------------------- fixtures: A e B com match ativo; C de fora
 insert into auth.users (id, email) values
@@ -93,6 +93,28 @@ select throws_ok($$ select public.report_user('50000000-0000-4000-8000-000000000
 select throws_ok($$ select public.block_user('50000000-0000-4000-8000-00000000000b') $$, '42501', null, 'conta excluída não bloqueia');
 reset role;
 select results_eq($$ select count(*)::int from public.deleted_conversation_archive $$, $$ values (1) $$, 'retentativa não duplica o arquivo');
+
+-- RLS do arquivo e das mensagens (GK-10)
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+select results_eq($$ select count(*)::int from public.deleted_conversation_archive $$, $$ values (0) $$, 'participante restante não lê o arquivo');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select results_eq($$ select count(*)::int from public.deleted_conversation_archive $$, $$ values (0) $$, 'terceiro não lê o arquivo');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select results_eq($$ select count(*)::int from public.deleted_conversation_archive $$, $$ values (1) $$, 'admin lê o arquivo');
+select results_eq($$ select count(*)::int from public.messages $$, $$ values (0) $$, 'admin não lê mensagens');
+reset role;
+
+-- conta suspensa não se autoexclui (GK-9)
+update public.profiles set status = 'suspended' where id = '50000000-0000-4000-8000-00000000000c';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select throws_ok($$ select public.prepare_account_deletion() $$, '42501', null, 'conta suspensa não se autoexclui (US-02)');
+reset role;
 
 select * from finish();
 rollback;
