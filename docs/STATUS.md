@@ -1,6 +1,12 @@
 # Status da Operação
 
-**Estado (2026-12-11):** Marcos 0, 1 e 2 concluídos em código; Marco 3 (MVP do usuário, Android) implementado e mergeado em 3 PRs (#3, #4, #5), todos com QA e Gatekeeper `APPROVED` e CI verde. **Falta a evidência em aparelho** (emulador e celular) para fechar os gates do M2 e do M3.
+**Estado (2026-12-11):**
+| Marco | Estado |
+|---|---|
+| M0 Descoberta | Concluído e aprovado (D-09) |
+| M1 Arquitetura | Concluído e aprovado (D-05, D-09) |
+| M2 Fundação | Código mergeado (PR #2); **gate aberto** — falta evidência em emulador e celular |
+| M3 MVP do usuário | Código mergeado (PRs #3, #4, #5, todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência em aparelho; reservas propostas para o M4 (D-11, pendente) |
 
 ## Decisões confirmadas
 - D-01 somente Android; painel web para restaurante/admin
@@ -10,9 +16,10 @@
 - D-05 stack aprovada: Expo + React Native + TS, Supabase, painel React + Vite
 - D-06 licença: todos os direitos reservados
 - D-07 conta Google Play criada pelo usuário só para publicar
-- Usuário autorizou merges e o desenvolvimento contínuo (2026-12-11)
+- D-09 aprovação do M0/M1; D-10 merges e desenvolvimento contínuo autorizados (gastos, contas externas e publicação ainda exigem aprovação)
 
-## Decisão para o usuário confirmar
+## Decisões para o usuário confirmar
+- **D-11** (pendente): pedido de reserva (US-19 a US-24) vai para o Marco 4, junto com o painel do restaurante.
 - **D-08** (ADOTADO pelo Orquestrador): ao excluir a conta, o match e a conversa somem também para o outro participante (exclusão completa). Substituiu "mostrar conta removida" no US-04.
 
 ## Entregue no M3

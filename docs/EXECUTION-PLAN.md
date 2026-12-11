@@ -15,7 +15,7 @@ Claude pode pesquisar, analisar, propor, documentar e preparar alterações loca
 ## Marco 0 — Descoberta e consolidação (em andamento)
 Feito: diagnóstico, correções de governança, decisões de conflito (`docs/PRODUCT/DECISIONS-M0.md`), registro de fontes.
 Feito também: benchmark Tinder (`docs/benchmark/`), personas e jornadas, inventário LGPD e ameaças, backlog MVP com critérios de aceite, revisão do Gatekeeper (`docs/REPORTS/M0-01-GATEKEEPER.md`).
-Falta: aprovação do usuário.
+**Aprovado pelo usuário (D-09).**
 **Gate:** usuário aprova visão, público, MVP e exclusões; Gatekeeper APPROVED sem P0/P1; QA confirma critérios testáveis.
 
 ## Marco 1 — Arquitetura (APROVADO em 2026-12-11)
@@ -27,7 +27,7 @@ Repositório, lint/format/typecheck/testes, CI no GitHub Actions, ambientes dev/
 **Gate:** build Android de desenvolvimento rodando em emulador e aparelho; CI verde; main protegida; Gatekeeper APPROVED.
 
 ## Marco 3 — MVP do usuário (Android) (código mergeado nos PRs #3–#5; falta evidência em aparelho)
-Obs.: o pedido de reserva (US-19..24) foi movido para o Marco 4, junto com o painel do restaurante.
+Obs.: proposta de mover o pedido de reserva (US-19..24) para o Marco 4 — D-11, PENDENTE DE APROVAÇÃO.
 Cadastro/perfil, onboarding gastronômico, descoberta com score explicável, like/pass, match, chat de texto, sugestão de restaurantes, pedido de reserva, denúncia/bloqueio, exclusão de conta.
 **Gate:** jornadas aceitas; critérios de aceite passando com evidência; testes de autorização e privacidade; zero P0/P1.
 
