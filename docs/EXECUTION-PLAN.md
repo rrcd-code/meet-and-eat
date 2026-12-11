@@ -27,7 +27,7 @@ Repositório, lint/format/typecheck/testes, CI no GitHub Actions, ambientes dev/
 **Gate:** build Android de desenvolvimento rodando em emulador e aparelho; CI verde; main protegida; Gatekeeper APPROVED.
 
 ## Marco 3 — MVP do usuário (Android) (código mergeado nos PRs #3–#5; falta evidência em aparelho)
-Obs.: proposta de mover o pedido de reserva (US-19..24) para o Marco 4 — D-11, PENDENTE DE APROVAÇÃO.
+Obs.: pedido de reserva (US-19..24) movido para o Marco 4 — D-11, CONFIRMADO.
 Cadastro/perfil, onboarding gastronômico, descoberta com score explicável, like/pass, match, chat de texto, sugestão de restaurantes, pedido de reserva, denúncia/bloqueio, exclusão de conta.
 **Gate:** jornadas aceitas; critérios de aceite passando com evidência; testes de autorização e privacidade; zero P0/P1.
 
