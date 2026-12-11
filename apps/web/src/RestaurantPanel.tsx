@@ -110,6 +110,8 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
   const [filter, setFilter] = useState<StatusFilter>('pending');
   const [requests, setRequests] = useState<Load<RestaurantRequest[]>>({ state: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [declineError, setDeclineError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [openHistory, setOpenHistory] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -126,11 +128,15 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
       .then((data) => {
         if (seq !== loadSeq.current) return;
         setRequests({ state: 'ok', data });
+        setRefreshError(null);
         setNow(Date.now());
       })
       .catch((e: unknown) => {
         if (seq !== loadSeq.current) return;
-        setRequests({ state: 'error', message: errorMessage(e) });
+        const message = errorMessage(e);
+        // Falha ao atualizar não apaga a última lista: mantém os dados e mostra um aviso.
+        setRequests((prev) => (prev.state === 'ok' ? prev : { state: 'error', message }));
+        setRefreshError(message);
       })
       .finally(() => {
         if (seq === loadSeq.current) setRefreshing(false);
@@ -163,6 +169,7 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
     submitting.current = true;
     setBusyId(request.request_id);
     setNotice(null);
+    setDeclineError(null);
     try {
       await decideReservation(request.request_id, confirm, reason);
       setNotice({
@@ -171,7 +178,9 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
       });
       return true;
     } catch (e) {
-      setNotice({ kind: 'error', text: errorMessage(e) });
+      // Na recusa o erro aparece dentro do diálogo, que continua aberto.
+      if (confirm) setNotice({ kind: 'error', text: errorMessage(e) });
+      else setDeclineError(errorMessage(e));
       return false;
     } finally {
       submitting.current = false;
@@ -183,6 +192,7 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
 
   function closeDecline() {
     setDeclining(null);
+    setDeclineError(null);
     declineTrigger.current?.focus();
   }
 
@@ -226,6 +236,15 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
           </p>
         ) : null}
       </div>
+
+      {requests.state === 'ok' && refreshError ? (
+        <div role="alert" className="notice warning-box">
+          <p>Não foi possível atualizar a lista; mostrando a última carregada. {refreshError}</p>
+          <button type="button" className="secondary" onClick={() => refresh()}>
+            Tentar novamente
+          </button>
+        </div>
+      ) : null}
 
       {requests.state === 'loading' ? <p role="status">Carregando pedidos…</p> : null}
       {requests.state === 'error' ? (
@@ -289,6 +308,7 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
         <DeclineDialog
           request={declining}
           busy={busyId !== null}
+          error={declineError}
           onCancel={closeDecline}
           onSubmit={async (reason) => {
             const ok = await decide(declining, false, reason);
@@ -415,11 +435,15 @@ function HistoryPanel({ requestId, version }: { requestId: string; version: numb
 interface DialogProps {
   request: RestaurantRequest;
   busy: boolean;
+  error: string | null;
   onCancel: () => void;
   onSubmit: (reason: string) => Promise<void>;
 }
 
-function DeclineDialog({ request, busy, onCancel, onSubmit }: DialogProps) {
+const FOCUSABLE =
+  'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+function DeclineDialog({ request, busy, error, onCancel, onSubmit }: DialogProps) {
   const [reason, setReason] = useState('');
   const titleId = useId();
   const reasonId = useId();
@@ -442,7 +466,28 @@ function DeclineDialog({ request, busy, onCancel, onSubmit }: DialogProps) {
         aria-labelledby={titleId}
         onSubmit={submit}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && !busy) onCancel();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            if (!busy) onCancel();
+            return;
+          }
+          if (e.key !== 'Tab') return;
+          // Mantém o foco dentro do diálogo (Tab e Shift+Tab circulam).
+          const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
+          const first = items[0];
+          const last = items[items.length - 1];
+          if (!first || !last) {
+            e.preventDefault();
+            return;
+          }
+          const active = document.activeElement;
+          if (e.shiftKey && (active === first || !e.currentTarget.contains(active))) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && (active === last || !e.currentTarget.contains(active))) {
+            e.preventDefault();
+            first.focus();
+          }
         }}
       >
         <h2 id={titleId}>Recusar pedido de {request.contact_first_name}</h2>
@@ -460,6 +505,11 @@ function DeclineDialog({ request, busy, onCancel, onSubmit }: DialogProps) {
         <p id={counterId} className="muted counter">
           {reason.length}/{DECLINE_REASON_MAX}
         </p>
+        {error ? (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        ) : null}
         <div className="actions">
           <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
             Voltar

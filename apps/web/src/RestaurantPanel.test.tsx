@@ -153,6 +153,57 @@ describe('Painel do restaurante', () => {
     expect(screen.getByRole('button', { name: 'Recusar pedido de Ana' })).toHaveFocus();
   });
 
+  it('mantém o foco preso no diálogo de recusa (Tab e Shift+Tab)', async () => {
+    const user = await renderPanel();
+    const trigger = screen.getByRole('button', { name: 'Recusar pedido de Ana' });
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog');
+    const reason = within(dialog).getByLabelText('Motivo (opcional)');
+    const back = within(dialog).getByRole('button', { name: 'Voltar' });
+    const submit = within(dialog).getByRole('button', { name: 'Recusar pedido' });
+    expect(reason).toHaveFocus();
+    await user.tab();
+    expect(back).toHaveFocus();
+    await user.tab();
+    expect(submit).toHaveFocus();
+    await user.tab();
+    expect(reason).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(submit).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('mostra o erro da recusa dentro do diálogo e o mantém aberto', async () => {
+    mocked.decideReservation.mockRejectedValue(new ReservationError('reservation_unavailable'));
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Recusar pedido de Ana' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Motivo (opcional)'), 'Sem mesa');
+    await user.click(within(dialog).getByRole('button', { name: 'Recusar pedido' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /não pode mais ser decidido/,
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Motivo (opcional)')).toHaveValue('Sem mesa');
+    expect(screen.queryByText(/Pedido de Ana recusado/)).toBeNull();
+  });
+
+  it('falha ao atualizar mantém a última lista e mostra aviso', async () => {
+    const user = await renderPanel();
+    mocked.getRestaurantRequests.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.click(screen.getByRole('button', { name: 'Atualizar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Não foi possível atualizar a lista; mostrando a última carregada/,
+    );
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('Ana')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('table')).toBeInTheDocument();
+  });
+
   it('mostra erro traduzido quando o pedido já foi decidido', async () => {
     mocked.decideReservation.mockRejectedValue(new ReservationError('reservation_unavailable'));
     const user = await renderPanel();

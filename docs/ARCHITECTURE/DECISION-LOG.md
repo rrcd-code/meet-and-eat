@@ -29,3 +29,4 @@ ADR-000 a ADR-010 aprovados pelo usuário em 2026-12-11 (detalhes em `ADR/`).
 | M4-08 | OPEN QUESTION | Operador editar o próprio horário de funcionamento (hoje só admin). |
 | M4-09 | OPEN QUESTION | Suspensão de conta pelo admin não cancela reservas automaticamente (o match não muda de status). |
 | M4-10 | PROPOSTA (QA P2-1) | Desativar restaurante cancela propostas pendentes e pedidos futuros pendentes/confirmados (ator `sistema`); o aceite confere de novo restaurante ativo e horário válido. |
+| M4-11 | OPEN QUESTION (QA PR #11, Marco 5) | As RPCs do operador aceitam admin, mas o painel leva `admin` só para a área de administração (`panelAreaFor`); hoje o admin não abre a área do restaurante. Decidir no Marco 5 se o admin terá acesso (ex.: alternar para a visão de um restaurante, com auditoria) ou se fica só no backend. Sem mudança de código no M4. |

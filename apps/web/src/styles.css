@@ -238,3 +238,13 @@ table.requests th {
   text-align: right;
   font-size: 14px;
 }
+.warning-box {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  background: #fff6e0;
+  border-color: #f0d28a;
+}
+.warning-box p {
+  margin: 0;
+}
