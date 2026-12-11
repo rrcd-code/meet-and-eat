@@ -1,6 +1,6 @@
 # Status da Operação
 
-**Estado (2026-12-11):** Marco 2 (fundação técnica) implementado no PR #2. CI verde, QA apto. Aguardando parecer do Gatekeeper e a evidência do app rodando no emulador e em aparelho Android (gate do M2).
+**Estado (2026-12-11):** Marco 2 (fundação técnica) implementado no PR #2. CI verde, QA apto, Gatekeeper **APPROVED** (2 rodadas). Aguardando merge do usuário e a evidência do app rodando no emulador e em aparelho Android (gate do M2).
 
 ## Decisões confirmadas
 - D-01 somente Android; painel web para restaurante/admin
