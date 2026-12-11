@@ -29,8 +29,9 @@ function RootNavigator() {
     (account?.status === 'underage' ||
       account?.status === 'suspended' ||
       account?.status === 'deleted');
-  const needsBirthDate = signedIn && !blocked && !account?.hasBirthDate;
-  const ready = signedIn && !blocked && !needsBirthDate;
+  // Onboarding cobre data de nascimento + consentimentos + 5 passos; só "active" chega à tela inicial.
+  const onboarding = signedIn && !blocked && account?.status === 'pending_onboarding';
+  const ready = signedIn && !blocked && account?.status === 'active';
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -40,7 +41,7 @@ function RootNavigator() {
       <Stack.Protected guard={blocked}>
         <Stack.Screen name="blocked" />
       </Stack.Protected>
-      <Stack.Protected guard={needsBirthDate}>
+      <Stack.Protected guard={onboarding}>
         <Stack.Screen name="(onboarding)" />
       </Stack.Protected>
       <Stack.Protected guard={ready}>

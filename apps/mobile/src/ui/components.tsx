@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,89 @@ export function Screen({ children }: { children: ReactNode }) {
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>{children}</View>
     </SafeAreaView>
+  );
+}
+
+export function ScrollScreen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </SafeAreaView>
+  );
+}
+
+export function StepHeader({ step, total, title }: { step: number; total: number; title: string }) {
+  return (
+    <View style={styles.stepHeader}>
+      <Text style={styles.stepCount} accessibilityLabel={`Passo ${step} de ${total}`}>
+        Passo {step} de {total}
+      </Text>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
+export function Section({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.label}>{label}</Text>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+export function ChipGroup({ children }: { children: ReactNode }) {
+  return <View style={styles.chipGroup}>{children}</View>;
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected, disabled: !!disabled }}
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        selected && styles.chipSelected,
+        disabled && !selected && styles.chipDisabled,
+      ]}
+    >
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function SecondaryButton({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.secondary}>
+      <Text style={styles.secondaryText}>{title}</Text>
+    </Pressable>
   );
 }
 
@@ -114,5 +198,32 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.5 },
   buttonPressed: { opacity: 0.85 },
+  scroll: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
+  footer: {
+    padding: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  stepHeader: { gap: spacing.xs },
+  stepCount: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  section: { gap: spacing.sm },
+  hint: { fontSize: 13, color: colors.muted },
+  chipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: {
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+  },
+  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipDisabled: { opacity: 0.4 },
+  chipText: { fontSize: 15, color: colors.text },
+  chipTextSelected: { color: colors.primaryText, fontWeight: '600' },
+  secondary: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  secondaryText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
   buttonText: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
 });
