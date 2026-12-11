@@ -1,0 +1,207 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import PlanScreen from '@/app/plan/[matchId]';
+import {
+  cancelReservation,
+  loadMatchPlans,
+  loadMatchRestaurants,
+  loadRestaurantSlots,
+  proposeDate,
+  respondDateProposal,
+  withdrawDateProposal,
+} from '@/lib/plans';
+import { formatTime, nextDays, type PlanRow } from '@/lib/plans-rules';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    router: { push: (...a: unknown[]) => mockPush(...a) },
+    useLocalSearchParams: () => ({ matchId: 'm1', name: 'Bia', other: 'u2' }),
+    // simula o foco: roda o callback quando ele muda
+    useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
+  };
+});
+jest.mock('@/lib/plans', () => {
+  const actual = jest.requireActual('@/lib/plans');
+  return {
+    PLAN_ERROR_MESSAGES: actual.PLAN_ERROR_MESSAGES,
+    planErrorMessage: actual.planErrorMessage,
+    loadMatchRestaurants: jest.fn(),
+    loadMatchPlans: jest.fn(),
+    loadRestaurantSlots: jest.fn(),
+    proposeDate: jest.fn(),
+    respondDateProposal: jest.fn(),
+    withdrawDateProposal: jest.fn(),
+    cancelReservation: jest.fn(),
+  };
+});
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('react-native-safe-area-context', () => {
+  const { View } = jest.requireActual('react-native');
+  return { SafeAreaView: View };
+});
+
+const m = {
+  restaurants: loadMatchRestaurants as jest.Mock,
+  plans: loadMatchPlans as jest.Mock,
+  slots: loadRestaurantSlots as jest.Mock,
+  propose: proposeDate as jest.Mock,
+  respond: respondDateProposal as jest.Mock,
+  withdraw: withdrawDateProposal as jest.Mock,
+  cancel: cancelReservation as jest.Mock,
+};
+
+const future = new Date(Date.now() + 3 * 24 * 3600_000);
+future.setUTCMinutes(30, 0, 0);
+const SLOT = future.toISOString();
+
+const plan = (over: Partial<PlanRow> = {}): PlanRow => ({
+  proposal_id: 'p1',
+  proposed_by_me: false,
+  restaurant_id: 'r1',
+  restaurant_name: 'Cozinha Teste',
+  restaurant_neighborhood: 'Boa Viagem',
+  starts_at: SLOT,
+  proposal_status: 'pending',
+  reservation_id: null,
+  reservation_status: null,
+  decline_reason: null,
+  updated_at: new Date().toISOString(),
+  ...over,
+});
+
+describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
+  beforeEach(() => {
+    Object.values(m).forEach((f) => f.mockReset());
+    m.restaurants.mockResolvedValue([
+      {
+        restaurant_id: 'r1',
+        name: 'Cozinha Teste',
+        neighborhood: 'Boa Viagem',
+        address: 'Rua Fictícia, 1',
+        reason: 'Vocês dois curtem Nordestina',
+      },
+    ]);
+    m.plans.mockResolvedValue([]);
+    m.slots.mockResolvedValue([SLOT]);
+  });
+
+  it('escolhe restaurante, dia e horário e envia a proposta (US-19)', async () => {
+    m.propose.mockResolvedValue('p-new');
+    await render(<PlanScreen />);
+    const send = await screen.findByRole('button', { name: 'Enviar proposta' });
+    expect(send).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Cozinha Teste · Boa Viagem' }));
+    const day = nextDays(new Date())[1]!;
+    await fireEvent.press(screen.getByRole('radio', { name: day.label }));
+    expect(m.slots).toHaveBeenCalledWith('r1', day.date);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: formatTime(SLOT) }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar proposta' }));
+    await waitFor(() => expect(m.propose).toHaveBeenCalledWith('m1', 'r1', SLOT));
+    expect(m.plans).toHaveBeenCalledTimes(2);
+  });
+
+  it('mostra o erro traduzido quando a proposta é recusada pelo servidor', async () => {
+    m.propose.mockRejectedValue({ code: 'P0001', message: 'open_plan_exists' });
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Cozinha Teste · Boa Viagem' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Amanhã' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: formatTime(SLOT) }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar proposta' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/encontro em aberto/);
+  });
+
+  it('avisa quando não há horários no dia', async () => {
+    m.slots.mockResolvedValue([]);
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Cozinha Teste · Boa Viagem' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Hoje' }));
+    expect(await screen.findByText(/Sem horários livres/)).toBeTruthy();
+  });
+
+  it('quem recebeu a proposta aceita (US-20)', async () => {
+    m.plans.mockResolvedValue([plan()]);
+    m.respond.mockResolvedValue('rq1');
+    await render(<PlanScreen />);
+    expect(await screen.findByText('Você recebeu uma proposta de encontro.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar proposta' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Aceitar' }));
+    await waitFor(() => expect(m.respond).toHaveBeenCalledWith('p1', true));
+  });
+
+  it('quem recebeu a proposta recusa (US-20)', async () => {
+    m.plans.mockResolvedValue([plan()]);
+    m.respond.mockResolvedValue(null);
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Recusar' }));
+    await waitFor(() => expect(m.respond).toHaveBeenCalledWith('p1', false));
+  });
+
+  it('quem propôs pode retirar', async () => {
+    m.plans.mockResolvedValue([plan({ proposed_by_me: true })]);
+    await render(<PlanScreen />);
+    expect(await screen.findByText(/Aguardando resposta/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aceitar' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Retirar proposta' }));
+    await waitFor(() => expect(m.withdraw).toHaveBeenCalledWith('p1'));
+  });
+
+  it('confirmada: mostra dicas de segurança e cancela com confirmação (US-21, US-22, US-24)', async () => {
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'confirmed' }),
+    ]);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await render(<PlanScreen />);
+    expect(await screen.findByText('Reserva confirmada pelo restaurante!')).toBeTruthy();
+    expect(screen.getByText('Dicas para um encontro seguro')).toBeTruthy();
+    expect(screen.getByText(/lugar público/)).toBeTruthy();
+    expect(screen.getByText(/denuncie pelo app/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar reserva' }));
+    expect(m.cancel).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0]![2]!;
+    await buttons.find((b) => b.text === 'Cancelar reserva')!.onPress!();
+    await waitFor(() => expect(m.cancel).toHaveBeenCalledWith('rq1'));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Denunciar' }));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'encontro' },
+    });
+    alert.mockRestore();
+  });
+
+  it('pedido pendente no restaurante não mostra as dicas ainda', async () => {
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'pending' }),
+    ]);
+    await render(<PlanScreen />);
+    expect(await screen.findByText(/Aguardando o restaurante/)).toBeTruthy();
+    expect(screen.queryByText('Dicas para um encontro seguro')).toBeNull();
+  });
+
+  it('recusa do restaurante mostra o motivo e libera nova proposta', async () => {
+    m.plans.mockResolvedValue([
+      plan({
+        proposal_status: 'accepted',
+        reservation_id: 'rq1',
+        reservation_status: 'declined',
+        decline_reason: 'Casa lotada',
+      }),
+    ]);
+    await render(<PlanScreen />);
+    expect(await screen.findByText('Motivo: Casa lotada')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Enviar proposta' })).toBeTruthy();
+  });
+
+  it('erro em ação mostra mensagem traduzida', async () => {
+    m.plans.mockResolvedValue([plan()]);
+    m.respond.mockRejectedValue({ code: 'P0001', message: 'proposal_unavailable' });
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Aceitar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/não está mais disponível/);
+  });
+});

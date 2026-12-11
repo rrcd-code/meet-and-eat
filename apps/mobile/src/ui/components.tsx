@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   View,
+  type RefreshControlProps,
   type TextInputProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,10 +21,23 @@ export function Screen({ children }: { children: ReactNode }) {
   );
 }
 
-export function ScrollScreen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function ScrollScreen({
+  children,
+  footer,
+  refreshControl,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+  /** Puxar para atualizar (RefreshControl). */
+  refreshControl?: ReactElement<RefreshControlProps>;
+}) {
   return (
     <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={refreshControl}
+      >
         {children}
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}

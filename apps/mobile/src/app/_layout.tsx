@@ -48,6 +48,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="match/[id]" />
         <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="plan/[matchId]" />
         <Stack.Screen name="report" options={{ presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
