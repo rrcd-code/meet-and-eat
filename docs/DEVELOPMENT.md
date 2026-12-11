@@ -27,7 +27,7 @@ No emulador Android, o computador é `10.0.2.2` (por isso a URL do app é `http:
 pnpm --filter @meet-and-eat/mobile android   # abre no emulador
 pnpm --filter @meet-and-eat/web dev          # painel em http://localhost:5173
 ```
-Os e-mails de código do Supabase local ficam no Mailpit (endereço mostrado pelo `pnpm db:start`), não vão para caixas reais.
+Os e-mails de código do Supabase local ficam no Mailpit (http://127.0.0.1:54324), não vão para caixas reais. Os modelos em `supabase/templates/` mostram o código de 6 dígitos (`{{ .Token }}`) que o app pede; depois de mudar um modelo, reinicie o banco (`pnpm exec supabase stop` e `pnpm db:start`).
 
 ## Verificações (as mesmas do CI)
 ```bash
