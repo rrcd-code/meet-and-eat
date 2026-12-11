@@ -52,10 +52,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version: 22
+          cache: pnpm
+      # CLI do Supabase fixada pela versão do package.json (evita "latest" e limite de API)
+      - run: pnpm install --frozen-lockfile
       - name: Subir Postgres local do Supabase
-        run: supabase db start
+        run: pnpm exec supabase db start
       - name: Rodar testes do banco
-        run: supabase test db
+        run: pnpm exec supabase test db
