@@ -257,16 +257,17 @@ insert into redefined values
   ('public.propose_date(uuid, uuid, timestamptz)'), ('public.decide_reservation(uuid, boolean, text)');
 
 select results_eq(
-  $$ select r.sig::text, p.prosecdef, p.proconfig,
+  -- proconfig tem collation "C" no catálogo: normaliza para texto com a collation padrão (pgTAP real compara com EXCEPT)
+  $$ select r.sig::text collate "default", p.prosecdef, array_to_string(p.proconfig, ';') collate "default",
        has_function_privilege('anon', p.oid, 'execute'),
        has_function_privilege('authenticated', p.oid, 'execute'),
        exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                where a.grantee = 0 and a.privilege_type = 'EXECUTE')
      from redefined r join pg_proc p on p.oid = r.sig order by 1 $$,
-  $$ values ('decide_reservation(uuid,boolean,text)', true, array['search_path=""'], false, true, false),
-            ('propose_date(uuid,uuid,timestamp with time zone)', true, array['search_path=""'], false, true, false),
-            ('send_message(uuid,text)', true, array['search_path=""'], false, true, false),
-            ('touch_activity()', true, array['search_path=""'], false, true, false) $$,
+  $$ values ('decide_reservation(uuid,boolean,text)', true, 'search_path=""', false, true, false),
+            ('propose_date(uuid,uuid,timestamp with time zone)', true, 'search_path=""', false, true, false),
+            ('send_message(uuid,text)', true, 'search_path=""', false, true, false),
+            ('touch_activity()', true, 'search_path=""', false, true, false) $$,
   'redefinidas: security definer, search_path vazio, sem PUBLIC/anon, com authenticated');
 select is(
   (select count(distinct (select array_agg(x::text order by x::text) from unnest(p.proacl) x))::int
