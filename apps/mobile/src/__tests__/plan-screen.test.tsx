@@ -181,7 +181,9 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Cancelar reserva' }));
     expect(m.cancel).not.toHaveBeenCalled();
     const buttons = alert.mock.calls[0]![2]!;
-    await buttons.find((b) => b.text === 'Cancelar reserva')!.onPress!();
+    await act(async () => {
+      buttons.find((b) => b.text === 'Cancelar reserva')!.onPress!();
+    });
     await waitFor(() => expect(m.cancel).toHaveBeenCalledWith('rq1'));
 
     await fireEvent.press(screen.getByRole('button', { name: 'Denunciar' }));
