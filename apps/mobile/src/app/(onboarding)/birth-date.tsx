@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { submitBirthDate } from '@/lib/auth';
 import { checkBirthDate } from '@/lib/validation';
@@ -34,8 +35,9 @@ export default function BirthDateScreen() {
     setError(null);
     setSaving(true);
     try {
-      await submitBirthDate(iso);
+      const status = await submitBirthDate(iso);
       await refreshAccount();
+      if (status === 'pending_onboarding') router.replace('/consent');
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
     } finally {

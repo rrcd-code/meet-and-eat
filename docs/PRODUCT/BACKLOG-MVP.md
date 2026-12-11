@@ -66,6 +66,10 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - G-08: fixar GitHub Actions por SHA + Dependabot.
 - G-09: login por senha do Supabase ativo por padrão; desativar no projeto hospedado (ADR-005, sem senha).
 - Leitura de `profiles` pelo admin com auditoria (M5).
+- PR #3 (QA, P3): ao retomar o app no meio do onboarding, os campos não vêm preenchidos (dados já salvos no servidor) — preencher no M3/edição de perfil (US-10).
+- PR #3 (QA): evidência de EXIF removido e do limite de 5 MB em aparelho real + fluxo Maestro — PENDENTE (depende do emulador/aparelho do usuário).
+- PR #3 (QA/Gatekeeper, P3): tempo do onboarding medido desde a criação da conta (medir desde o aceite dos termos); revogar consentimento de gênero deixa conta ativa sem gênero (sair da descoberta e pedir novo aceite); moderação precisa remover a única foto de perfil ativo (função de admin no M5); raio gravado fora da RPC de disponibilidade.
+- OQ-15 (GK-08): retenção de `events` (proposta 13 meses) — criar rotina de expurgo antes do beta.
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.
