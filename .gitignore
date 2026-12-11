@@ -1,0 +1,42 @@
+# Dependências e builds
+node_modules/
+.expo/
+dist/
+build/
+coverage/
+android/app/build/
+*.apk
+*.aab
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+google-services.json
+credentials.json
+
+# Material confidencial (pitches, prompts, documentos estratégicos)
+_private/
+*.pdf
+*.pptx
+*.docx
+*.xlsx
+
+# Ferramentas e chaves de serviço
+.claude/settings.local.json
+*.key
+service-account*.json
+supabase/.temp/
+supabase/.branches/
+
+# Sistema e IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

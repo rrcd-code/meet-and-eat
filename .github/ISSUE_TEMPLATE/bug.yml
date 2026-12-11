@@ -1,0 +1,40 @@
+name: Bug
+description: Reportar um defeito
+title: "[BUG] "
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado obtido
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Ambiente (versão do app, Android/aparelho, build)
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severidade
+      options: ["P0 - dados expostos / bypass de autorização", "P1 - fluxo crítico quebrado", "P2 - problema com workaround", "P3 - melhoria"]
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidências (prints, logs, vídeo) — sem dados pessoais reais
