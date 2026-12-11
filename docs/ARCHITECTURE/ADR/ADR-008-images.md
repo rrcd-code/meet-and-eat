@@ -1,5 +1,5 @@
 # ADR-008 — Upload e armazenamento de imagens
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 1. Supabase Storage, bucket privado, URLs assinadas de curta duração.

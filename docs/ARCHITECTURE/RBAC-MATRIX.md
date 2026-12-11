@@ -18,4 +18,6 @@
 | Aparecer na descoberta | ✔ | ✘ | ✘ |
 | Corrigir data de nascimento de um usuário | ✘ | ✘ | ✔ exceção: só a pedido do titular, com motivo e auditoria |
 
+Exceção (G-04, M2): o admin lê os campos operacionais de `profiles` (nome, bio, papel, status), que não têm dado sensível, para moderação e gestão; leitura auditada entra no Marco 5.
+
 Toda célula ✘ deve ter teste automatizado negativo no CI, incluindo teste por coluna: nenhuma chamada de outro usuário retorna gênero, `seeking`, data de nascimento, coordenadas ou restrições.

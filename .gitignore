@@ -40,3 +40,8 @@ supabase/.branches/
 Thumbs.db
 .idea/
 .vscode/
+
+# App nativo gerado (Expo prebuild) e caches de build
+apps/mobile/android/
+apps/mobile/ios/
+*.tsbuildinfo

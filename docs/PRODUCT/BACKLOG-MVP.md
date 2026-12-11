@@ -57,6 +57,16 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 ## Épico E9 — Conformidade de loja (Must antes do M6)
 | US-34 | Página web para pedir exclusão de conta (exigência da Google Play) | Página pública acessível sem o app; pedido gera exclusão pelo mesmo fluxo do US-04 |
 
+## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
+- OQ-12: consentimentos duplicados (mesmo tipo/versão) — manter como log append-only?
+- OQ-13: validar que `version` do consentimento é a versão vigente dos termos.
+- OQ-14: `set_birth_date` deve ser permitido em conta suspensa?
+- US-01: expiração da sessão após 30 dias sem uso — configurar no Supabase hospedado (M6).
+- G-06: score em `packages/shared` é PROPOSTA; no M3, testar paridade com a implementação no servidor.
+- G-08: fixar GitHub Actions por SHA + Dependabot.
+- G-09: login por senha do Supabase ativo por padrão; desativar no projeto hospedado (ADR-005, sem senha).
+- Leitura de `profiles` pelo admin com auditoria (M5).
+
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.
 - Won't: iOS, planos pagos, verificação documental, videochamada, SOS, mapa de mesas, gerente/funcionário, ocorrências completas, ML.

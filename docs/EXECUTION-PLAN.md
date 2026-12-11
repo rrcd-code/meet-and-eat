@@ -18,11 +18,11 @@ Feito também: benchmark Tinder (`docs/benchmark/`), personas e jornadas, invent
 Falta: aprovação do usuário.
 **Gate:** usuário aprova visão, público, MVP e exclusões; Gatekeeper APPROVED sem P0/P1; QA confirma critérios testáveis.
 
-## Marco 1 — Arquitetura (ADRs redigidos, aguardando aprovação)
+## Marco 1 — Arquitetura (APROVADO em 2026-12-11)
 ADRs, diagramas, modelo de domínio, contratos de API, matriz RBAC, plano de testes e custos.
 **Gate:** ADR-001…010 aprovados, com ao menos 2 alternativas por ADR; custo mensal estimado e limites aprovados.
 
-## Marco 2 — Fundação técnica
+## Marco 2 — Fundação técnica (em andamento: PR `chore/m2-foundation`)
 Repositório, lint/format/typecheck/testes, CI no GitHub Actions, ambientes dev/test, autenticação inicial, design system, navegação base, secrets.
 **Gate:** build Android de desenvolvimento rodando em emulador e aparelho; CI verde; main protegida; Gatekeeper APPROVED.
 

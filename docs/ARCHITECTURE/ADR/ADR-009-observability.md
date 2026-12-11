@@ -1,5 +1,5 @@
 # ADR-009 — Analytics, logs e observabilidade
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 1. Eventos de produto em tabela própria (`events`), sem dados pessoais, + logs do Supabase + crash reporting opcional.

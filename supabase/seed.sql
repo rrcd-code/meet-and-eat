@@ -1,0 +1,1 @@
+-- Seed local (dados 100% sintéticos). Restaurantes e perfis de teste entram no Marco 3.

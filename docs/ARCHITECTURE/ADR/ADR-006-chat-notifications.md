@@ -1,5 +1,5 @@
 # ADR-006 — Chat e notificações
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções de chat
 1. Supabase Realtime sobre a tabela `messages` (RLS limita aos dois participantes).

@@ -10,6 +10,9 @@ Estado das decisões: **CONFIRMADO** = dito pelo usuário; **ADOTADO** = resolvi
 | D-02 | Seguir com o app **sem executar o roadmap de validação** do Pitch v3 (entrevistas, pesquisa, testes de protótipo). Risco aceito (ver R-VAL). |
 | D-03 | GitHub **sem aprovação obrigatória** de PR. QA e Gatekeeper continuam obrigatórios como processo, via relatórios no PR. |
 | D-04 | Pitch v3.0 é a referência de produto vigente; v1 ("Bite") e v2 ficam como histórico. |
+| D-05 | Stack aprovada: Expo + React Native + TypeScript (Android), Supabase, painel React + Vite (ADR-001 a 010). |
+| D-06 | Licença: todos os direitos reservados (repositório público só para consulta). |
+| D-07 | Conta Google Play será criada pelo usuário apenas na hora de publicar. |
 
 ## Conflitos resolvidos (ADOTADO)
 | OQ | Decisão | Motivo |
