@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(134);
+select plan(145);
 
 -- ---------------------------------------------------------------- fixtures
 -- A–B (M1), D–E (M2: bloqueio), F–G (M3: desfazer match), H–I (M4: exclusão de conta), C de fora,
@@ -527,6 +527,73 @@ reset role;
 update public.matches set status = 'unmatched' where id = '72000000-0000-4000-8000-000000000005';
 select is((select status from public.date_proposals where match_id = '72000000-0000-4000-8000-000000000005' order by created_at desc limit 1), 'expired'::text,
   'cancelamento automático grava a proposta vencida como expired');
+
+-- ---------------------------------------------------------------- QA P2-3: remoção no Auth independe da ordem das cascatas
+insert into auth.users (id, email) values ('70000000-0000-4000-8000-000000000016', 'u@example.test'), ('70000000-0000-4000-8000-000000000017', 'v@example.test'), ('70000000-0000-4000-8000-000000000018', 'w@example.test'),
+  ('70000000-0000-4000-8000-000000000019', 'x@example.test'), ('70000000-0000-4000-8000-00000000001a', 'y@example.test'), ('70000000-0000-4000-8000-00000000001b', 'q@example.test');
+update public.profiles set status = 'active', display_name = 'Ursula Teste' where id in ('70000000-0000-4000-8000-000000000016', '70000000-0000-4000-8000-000000000017', '70000000-0000-4000-8000-000000000018', '70000000-0000-4000-8000-000000000019', '70000000-0000-4000-8000-00000000001a', '70000000-0000-4000-8000-00000000001b');
+insert into public.matches (id, user_a, user_b) values ('72000000-0000-4000-8000-000000000006', '70000000-0000-4000-8000-000000000016', '70000000-0000-4000-8000-000000000017'), ('72000000-0000-4000-8000-000000000007', '70000000-0000-4000-8000-000000000018', '70000000-0000-4000-8000-000000000019'), ('72000000-0000-4000-8000-000000000008', '70000000-0000-4000-8000-00000000001a', '70000000-0000-4000-8000-00000000001b');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000016","role":"authenticated"}', true);
+select ok(public.propose_date('72000000-0000-4000-8000-000000000006', '71000000-0000-4000-8000-000000000001', date_trunc('hour', now()) + interval '3 hours') is not null, 'M6: propõe');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000017","role":"authenticated"}', true);
+select ok(public.respond_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000006') limit 1), true) is not null, 'M6: aceita');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000018","role":"authenticated"}', true);
+select ok(public.propose_date('72000000-0000-4000-8000-000000000007', '71000000-0000-4000-8000-000000000001', date_trunc('hour', now()) + interval '3 hours') is not null, 'M7: propõe');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000019","role":"authenticated"}', true);
+select ok(public.respond_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000007') limit 1), true) is not null, 'M7: aceita');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-00000000001a","role":"authenticated"}', true);
+select ok(public.propose_date('72000000-0000-4000-8000-000000000008', '71000000-0000-4000-8000-000000000001', date_trunc('hour', now()) + interval '3 hours') is not null, 'M8: propõe');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-00000000001b","role":"authenticated"}', true);
+select ok(public.respond_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000008') limit 1), true) is not null, 'M8: aceita');
+reset role;
+select set_config('t.m6', (select id::text from public.reservation_requests where match_id = '72000000-0000-4000-8000-000000000006'), true);
+select set_config('t.m7', (select id::text from public.reservation_requests where match_id = '72000000-0000-4000-8000-000000000007'), true);
+select set_config('t.m8', (select id::text from public.reservation_requests where match_id = '72000000-0000-4000-8000-000000000008'), true);
+
+-- ordem 1: a que o banco escolher
+delete from auth.users where id = '70000000-0000-4000-8000-000000000016';
+select results_eq($$ select rr.status, rr.contact_first_name, rr.proposer_id is null, h.actor_kind
+  from public.reservation_requests rr join public.reservation_status_history h on h.request_id = rr.id and h.to_status = 'cancelled'
+  where rr.id = current_setting('t.m6')::uuid $$,
+  $$ values ('cancelled'::text, 'Cliente'::text, true, 'sistema'::text) $$, 'remoção no Auth (m6): pedido cancelado pelo sistema e sem o nome');
+
+-- ordem 2: força a cascata profiles → date_proposals a rodar antes de profiles → matches (gatilhos RI disparam por nome)
+do $$
+declare t text;
+begin
+  select tg.tgname into t from pg_trigger tg join pg_constraint c on c.oid = tg.tgconstraint
+  where tg.tgrelid = 'public.profiles'::regclass and c.conrelid = 'public.date_proposals'::regclass
+    and tg.tgfoid = '"RI_FKey_cascade_del"'::regproc;
+  execute format('alter trigger %I on public.profiles rename to %I', t, 'RI_ConstraintTrigger_a_0');
+end;
+$$;
+select ok(exists (select 1 from pg_trigger where tgrelid = 'public.profiles'::regclass and tgname = 'RI_ConstraintTrigger_a_0'),
+  'cascata de date_proposals forçada a rodar primeiro');
+delete from auth.users where id = '70000000-0000-4000-8000-000000000018';
+select results_eq($$ select rr.status, rr.contact_first_name, rr.proposer_id is null, h.actor_kind
+  from public.reservation_requests rr join public.reservation_status_history h on h.request_id = rr.id and h.to_status = 'cancelled'
+  where rr.id = current_setting('t.m7')::uuid $$,
+  $$ values ('cancelled'::text, 'Cliente'::text, true, 'sistema'::text) $$, 'remoção no Auth (m7): pedido cancelado pelo sistema e sem o nome');
+
+-- P3-1: match já encerrado e depois exclusão pelo app — o nome sai mesmo assim
+update public.matches set status = 'unmatched' where id = '72000000-0000-4000-8000-000000000008';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-00000000001a","role":"authenticated"}', true);
+select lives_ok($$ select public.prepare_account_deletion() $$, 'Y exclui a conta com o match já encerrado');
+reset role;
+select is((select contact_first_name from public.reservation_requests where id = current_setting('t.m8')::uuid), 'Cliente'::text,
+  'exclusão pelo app remove o nome mesmo com o match já encerrado');
 
 -- ---------------------------------------------------------------- QA P3-2: ordem do painel e operador suspenso
 insert into public.reservation_requests (restaurant_id, starts_at, contact_first_name, status) values

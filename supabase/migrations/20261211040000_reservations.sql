@@ -97,6 +97,8 @@ create table public.reservation_requests (
   -- se o match/proposta somem (exclusão da conta no Auth), o restaurante mantém o pedido já cancelado
   proposal_id uuid unique references public.date_proposals (id) on delete set null,
   match_id uuid references public.matches (id) on delete set null,
+  -- dono do primeiro nome; nunca devolvido ao restaurante. Vira null quando a conta some do Auth, e o nome é apagado
+  proposer_id uuid references public.profiles (id) on delete set null,
   restaurant_id uuid not null references public.restaurants (id) on delete restrict,
   starts_at timestamptz not null,
   party_size smallint not null default 2 check (party_size = 2),
@@ -112,6 +114,7 @@ create table public.reservation_requests (
 
 create index reservation_requests_restaurant_idx on public.reservation_requests (restaurant_id, status, starts_at);
 create index reservation_requests_match_idx on public.reservation_requests (match_id, status);
+create index reservation_requests_proposer_idx on public.reservation_requests (proposer_id);
 
 create table public.reservation_status_history (
   id bigint generated always as identity primary key,
@@ -137,6 +140,10 @@ begin
     or (old.status = 'confirmed' and new.status = 'cancelled')
   ) then
     raise exception 'invalid reservation transition % -> %', old.status, new.status using errcode = '23514';
+  end if;
+  -- conta de quem propôs removida (on delete set null): o nome sai no mesmo comando, qualquer que seja a ordem das cascatas
+  if old.proposer_id is not null and new.proposer_id is null then
+    new.contact_first_name := 'Cliente';
   end if;
   new.updated_at := clock_timestamp();
   return new;
@@ -326,18 +333,16 @@ begin
     set status = case when starts_at < now() + interval '1 hour' then 'expired' else 'cancelled' end
     where match_id = p_match and status = 'pending';
   for r in
-    select rr.id, dp.proposer_id from public.reservation_requests rr
-    left join public.date_proposals dp on dp.id = rr.proposal_id
+    select rr.id from public.reservation_requests rr
     where rr.match_id = p_match and rr.status in ('pending', 'confirmed')
-    for update of rr
+    for update
   loop
     perform private.set_reservation_status(r.id, 'cancelled', 'sistema', null);
   end loop;
   -- conta excluída: o restaurante deixa de ver o primeiro nome de quem propôs (minimização, LGPD)
   update public.reservation_requests rr set contact_first_name = 'Cliente'
-    from public.date_proposals dp
-    where rr.match_id = p_match and dp.id = rr.proposal_id
-      and not exists (select 1 from public.profiles p where p.id = dp.proposer_id and p.status <> 'deleted');
+    where rr.match_id = p_match and contact_first_name <> 'Cliente'
+      and not exists (select 1 from public.profiles p where p.id = rr.proposer_id and p.status <> 'deleted');
 end;
 $$;
 
@@ -370,6 +375,54 @@ create trigger matches_cancel_plans_on_close
 create trigger matches_cancel_plans_on_delete
   before delete on public.matches
   for each row execute function private.on_match_closed();
+
+-- Remoção da conta (auth.users → profiles): age ANTES de qualquer cascata (os gatilhos RI são AFTER e a ordem
+-- entre eles depende do nome/oid). Cancela os planos dos matches da pessoa e apaga o nome dela dos pedidos.
+create function private.on_profile_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_match uuid;
+begin
+  for v_match in select m.id from public.matches m where old.id in (m.user_a, m.user_b) loop
+    perform private.cancel_match_plans(v_match);
+  end loop;
+  update public.reservation_requests set contact_first_name = 'Cliente'
+    where proposer_id = old.id and contact_first_name <> 'Cliente';
+  return old;
+end;
+$$;
+
+revoke all on function private.on_profile_deleted() from public, anon, authenticated;
+
+create trigger profiles_cancel_plans_on_delete
+  before delete on public.profiles
+  for each row execute function private.on_profile_deleted();
+
+-- Exclusão pedida no app (status 'deleted'), mesmo com o match já encerrado: o nome sai dos pedidos (QA P3-1)
+create function private.on_profile_marked_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'deleted' and old.status <> 'deleted' then
+    update public.reservation_requests set contact_first_name = 'Cliente'
+      where proposer_id = new.id and contact_first_name <> 'Cliente';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.on_profile_marked_deleted() from public, anon, authenticated;
+
+create trigger profiles_scrub_name_on_deleted
+  after update of status on public.profiles
+  for each row execute function private.on_profile_marked_deleted();
 
 -- Restaurante desativado: propostas pendentes e pedidos futuros pendentes/confirmados são cancelados (sistema)
 create function private.on_restaurant_deactivated()
@@ -546,8 +599,8 @@ begin
   select coalesce(nullif(left(split_part(btrim(display_name), ' ', 1), 40), ''), 'Cliente') into v_name
     from public.profiles where id = v_p.proposer_id;
 
-  insert into public.reservation_requests (proposal_id, match_id, restaurant_id, starts_at, party_size, contact_first_name)
-    values (p_proposal_id, v_p.match_id, v_p.restaurant_id, v_p.starts_at, v_p.party_size, coalesce(v_name, 'Cliente'))
+  insert into public.reservation_requests (proposal_id, match_id, proposer_id, restaurant_id, starts_at, party_size, contact_first_name)
+    values (p_proposal_id, v_p.match_id, v_p.proposer_id, v_p.restaurant_id, v_p.starts_at, v_p.party_size, coalesce(v_name, 'Cliente'))
     returning id into v_request;
   insert into public.reservation_status_history (request_id, from_status, to_status, actor_kind, actor_id)
     values (v_request, null, 'pending', 'cliente', v_uid);
