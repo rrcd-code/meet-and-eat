@@ -98,6 +98,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - GK11-1 (PR #11, P3): histórico mostra o nome do operador — PO confirmar.
 - ~~GK11-2 (PR #11, P3): a lista é recarregada mesmo quando a recusa falha.~~ RESOLVIDO no PR #16.
 - ~~GK11-3 (PR #11, P3): clicar fora do diálogo de recusa não o fecha.~~ RESOLVIDO no PR #16.
+- PR #16 (QA, P3): a política de SELECT de `dietary_private` não exige consentimento `restricoes_alimentares` ativo (o app filtra ao ler), e revogar o consentimento apaga as restrições em vez de só ocultá-las — avaliar checar consentimento na RLS e confirmar com o PO se a exclusão na revogação é o comportamento desejado.
+- ~~PR #16 (QA, P2): `pnpm lint` não rodava o ESLint do app (`expo lint` sob `pnpm -r` saía 0 sem analisar).~~ RESOLVIDO no PR #16 (script `eslint src`; erro `set-state-in-effect` da tela do plano corrigido).
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

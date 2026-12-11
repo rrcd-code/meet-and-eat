@@ -328,4 +328,18 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     expect(announce).toHaveBeenCalledTimes(1);
     announce.mockRestore();
   });
+
+  it('trocar o dia descarta o horário escolhido e recarrega os horários', async () => {
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Cozinha Teste · Boa Viagem' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Amanhã' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: formatTime(SLOT) }));
+    expect(screen.getByRole('button', { name: 'Enviar proposta' })).toBeEnabled();
+    m.slots.mockRejectedValueOnce({ code: 'P0001', message: 'x' });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Hoje' }));
+    expect(screen.getByRole('button', { name: 'Enviar proposta' })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: formatTime(SLOT) })).toBeNull();
+    expect(m.slots).toHaveBeenCalledTimes(2);
+  });
 });

@@ -53,8 +53,17 @@ export default function PlanScreen() {
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
-  const [slots, setSlots] = useState<string[] | null>(null);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
+  // Horários do par restaurante+dia: guardados com a chave da busca e derivados
+  // no render, sem setState síncrono no efeito (react-hooks/set-state-in-effect).
+  const [slotsResult, setSlotsResult] = useState<{
+    key: string;
+    slots: string[] | null;
+    error: string | null;
+  } | null>(null);
+  const slotsKey = restaurantId && date ? `${restaurantId}|${date}` : null;
+  const current = slotsResult && slotsResult.key === slotsKey ? slotsResult : null;
+  const slots = current?.slots ?? null;
+  const slotsError = current?.error ?? null;
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -110,18 +119,30 @@ export default function PlanScreen() {
   }
 
   useEffect(() => {
-    setSlot(null);
-    setSlots(null);
-    setSlotsError(null);
     if (!restaurantId || !date) return;
+    const key = `${restaurantId}|${date}`;
     let active = true;
     loadRestaurantSlots(restaurantId, date)
-      .then((s) => active && setSlots(s))
-      .catch((e) => active && setSlotsError(planErrorMessage(e)));
+      .then((s) => {
+        if (active) setSlotsResult({ key, slots: s, error: null });
+      })
+      .catch((e) => {
+        if (active) setSlotsResult({ key, slots: null, error: planErrorMessage(e) });
+      });
     return () => {
       active = false;
     };
   }, [restaurantId, date]);
+
+  // trocar restaurante ou dia descarta o horário escolhido (no evento, não num efeito)
+  function chooseRestaurant(id: string) {
+    setRestaurantId(id);
+    setSlot(null);
+  }
+  function chooseDate(d: string) {
+    setDate(d);
+    setSlot(null);
+  }
 
   async function submit() {
     if (!matchId || !restaurantId || !slot || inFlight.current) return;
@@ -132,6 +153,7 @@ export default function PlanScreen() {
       await proposeDate(matchId, restaurantId, slot);
       setRestaurantId(null);
       setDate(null);
+      setSlot(null);
       await load();
     } catch (e) {
       setFormError(planErrorMessage(e));
@@ -298,7 +320,7 @@ export default function PlanScreen() {
                   single
                   label={`${r.name} · ${r.neighborhood}`}
                   selected={r.restaurant_id === restaurantId}
-                  onPress={() => setRestaurantId(r.restaurant_id)}
+                  onPress={() => chooseRestaurant(r.restaurant_id)}
                 />
               ))}
             </ChipGroup>
@@ -314,7 +336,7 @@ export default function PlanScreen() {
                     single
                     label={d.label}
                     selected={d.date === date}
-                    onPress={() => setDate(d.date)}
+                    onPress={() => chooseDate(d.date)}
                   />
                 ))}
               </ChipGroup>
