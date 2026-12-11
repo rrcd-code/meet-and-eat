@@ -44,6 +44,15 @@ where r.name = 'Sushi Teste' and u.email = 'voce@exemplo.com';
 ```
 Em produção o vínculo é feito só pelo admin (`admin_link_operator`, auditado).
 
+### Painel do restaurante (Marco 4)
+1. `pnpm db:start` (Supabase local) e `apps/web/.env.local` com a chave pública.
+2. `pnpm --filter @meet-and-eat/web dev` e abra http://localhost:5173.
+3. Entre com `operador@exemplo.com`; o código de 6 dígitos chega no Mailpit (http://127.0.0.1:54324).
+4. A área do restaurante lista os pedidos de reserva: filtros Pendentes / Confirmadas / Recusadas / Canceladas / Todas, seletor quando a conta opera mais de um restaurante, Confirmar, Recusar (motivo opcional até 200 caracteres) e Histórico de cada pedido. Datas no fuso America/Recife. Atualiza pelo botão e a cada 30 s com a aba visível.
+5. Para ter pedidos, crie um match no app Android e proponha/aceite um encontro no "Cozinha Exemplo Mar".
+
+O painel mostra só o que o US-23 permite: primeiro nome de quem propôs, número de pessoas, data/hora, status, motivo da recusa e histórico.
+
 ## Verificações (as mesmas do CI)
 ```bash
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm test

@@ -1,0 +1,259 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RestaurantRequest } from './lib/reservation-view';
+
+vi.mock('./lib/reservations', async () => ({
+  ...(await vi.importActual<typeof import('./lib/reservation-view')>('./lib/reservation-view')),
+  getOperatorRestaurants: vi.fn(),
+  getRestaurantRequests: vi.fn(),
+  decideReservation: vi.fn(),
+  getRequestHistory: vi.fn(),
+}));
+
+import * as api from './lib/reservations';
+import { ReservationError } from './lib/reservation-view';
+import { RestaurantPanel } from './RestaurantPanel';
+
+const mocked = vi.mocked(api);
+const HOUR = 3_600_000;
+
+function request(overrides: Partial<RestaurantRequest> = {}): RestaurantRequest {
+  return {
+    request_id: 'q-futuro',
+    contact_first_name: 'Ana',
+    party_size: 2,
+    starts_at: new Date(Date.now() + 48 * HOUR).toISOString(),
+    status: 'pending',
+    decline_reason: null,
+    created_at: new Date(Date.now() - HOUR).toISOString(),
+    decided_at: null,
+    ...overrides,
+  };
+}
+
+const future = request();
+const past = request({
+  request_id: 'q-passado',
+  contact_first_name: 'Bruno',
+  starts_at: new Date(Date.now() - 2 * HOUR).toISOString(),
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocked.getOperatorRestaurants.mockResolvedValue([{ restaurant_id: 'r1', name: 'Cozinha Mar' }]);
+  mocked.getRestaurantRequests.mockResolvedValue([future, past]);
+  mocked.decideReservation.mockResolvedValue(undefined);
+  mocked.getRequestHistory.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function renderPanel() {
+  render(<RestaurantPanel onSignOut={vi.fn()} />);
+  await screen.findByRole('table');
+  return userEvent.setup();
+}
+
+describe('Painel do restaurante', () => {
+  it('mostra só os campos do contrato (US-23)', async () => {
+    const leaky = {
+      ...future,
+      user_id: 'uuid-secreto',
+      email: 'ana@segredo.com',
+      phone: '+5581999990000',
+      photo_path: 'fotos/ana.jpg',
+      dietary: 'vegana',
+    } as unknown as RestaurantRequest;
+    mocked.getRestaurantRequests.mockResolvedValue([leaky]);
+    const { container } = render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(['Nome', 'Pessoas', 'Data e horário', 'Status', 'Ações']);
+    const row = screen.getAllByRole('row')[1]!;
+    expect(within(row).getByText('Ana')).toBeInTheDocument();
+    expect(within(row).getByText('2')).toBeInTheDocument();
+    expect(within(row).getByText('Pendente')).toBeInTheDocument();
+    const html = container.innerHTML;
+    for (const secret of [
+      'uuid-secreto',
+      'segredo.com',
+      '99999',
+      'ana.jpg',
+      'vegana',
+      'q-futuro',
+    ]) {
+      expect(html).not.toContain(secret);
+    }
+  });
+
+  it('marca pendente vencido como "horário passou" e não oferece ações', async () => {
+    await renderPanel();
+    const [, futureRow, pastRow] = screen.getAllByRole('row');
+    expect(within(pastRow!).getByText('horário passou')).toBeInTheDocument();
+    expect(within(pastRow!).queryByRole('button', { name: /Confirmar/ })).toBeNull();
+    expect(within(futureRow!).queryByText('horário passou')).toBeNull();
+    expect(within(futureRow!).getByRole('button', { name: /Confirmar/ })).toBeInTheDocument();
+  });
+
+  it('confirma chamando decide_reservation(id, true) e recarrega', async () => {
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Confirmar pedido de Ana' }));
+    expect(mocked.decideReservation).toHaveBeenCalledWith('q-futuro', true, undefined);
+    expect(await screen.findByText('Pedido de Ana confirmado.')).toBeInTheDocument();
+    await waitFor(() => expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(2));
+  });
+
+  it('ignora clique duplo em Confirmar', async () => {
+    let resolve!: () => void;
+    mocked.decideReservation.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    await renderPanel();
+    const button = screen.getByRole('button', { name: 'Confirmar pedido de Ana' });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    fireEvent.click(button);
+    expect(mocked.decideReservation).toHaveBeenCalledTimes(1);
+    await act(async () => resolve());
+  });
+
+  it('recusa com motivo pelo diálogo', async () => {
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Recusar pedido de Ana' }));
+    const dialog = screen.getByRole('dialog', { name: 'Recusar pedido de Ana' });
+    const reason = within(dialog).getByLabelText('Motivo (opcional)');
+    expect(reason).toHaveFocus();
+    await user.type(reason, 'Casa lotada');
+    expect(within(dialog).getByText('11/200')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Recusar pedido' }));
+    expect(mocked.decideReservation).toHaveBeenCalledWith('q-futuro', false, 'Casa lotada');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('Pedido de Ana recusado.')).toBeInTheDocument();
+  });
+
+  it('limita o motivo a 200 caracteres', async () => {
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Recusar pedido de Ana' }));
+    const reason = screen.getByLabelText('Motivo (opcional)');
+    expect(reason).toHaveAttribute('maxLength', '200');
+    fireEvent.change(reason, { target: { value: 'x'.repeat(250) } });
+    expect(reason).toHaveValue('x'.repeat(200));
+    expect(screen.getByText('200/200')).toBeInTheDocument();
+  });
+
+  it('fecha o diálogo com Esc sem decidir', async () => {
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Recusar pedido de Ana' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocked.decideReservation).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Recusar pedido de Ana' })).toHaveFocus();
+  });
+
+  it('mostra erro traduzido quando o pedido já foi decidido', async () => {
+    mocked.decideReservation.mockRejectedValue(new ReservationError('reservation_unavailable'));
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Confirmar pedido de Ana' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/não pode mais ser decidido/);
+  });
+
+  it('mostra erro de carregamento e permite tentar de novo', async () => {
+    mocked.getRestaurantRequests.mockRejectedValueOnce(new ReservationError('not_allowed'));
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/não tem acesso/);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+  });
+
+  it('mostra estado vazio', async () => {
+    mocked.getRestaurantRequests.mockResolvedValue([]);
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    expect(await screen.findByText('Nenhum pedido neste filtro.')).toBeInTheDocument();
+  });
+
+  it('mostra o histórico do pedido (de → para, ator, data)', async () => {
+    mocked.getRequestHistory.mockResolvedValue([
+      { from_status: null, to_status: 'pending', actor: 'cliente', at: '2026-12-10T13:00:00Z' },
+      {
+        from_status: 'pending',
+        to_status: 'declined',
+        actor: 'Operador Local',
+        at: '2026-12-10T15:05:00Z',
+      },
+    ]);
+    const user = await renderPanel();
+    const [, futureRow] = screen.getAllByRole('row');
+    await user.click(within(futureRow!).getByRole('button', { name: 'Histórico' }));
+    const list = await screen.findByRole('list', { name: 'Histórico do pedido' });
+    const items = within(list).getAllByRole('listitem');
+    expect(mocked.getRequestHistory).toHaveBeenCalledWith('q-futuro');
+    expect(items[0]).toHaveTextContent(/Criado: Pendente · Cliente · .*10\/12\/2026.*10:00/);
+    expect(items[1]).toHaveTextContent(/Pendente → Recusada · Operador Local · .*12:05/);
+  });
+
+  it('filtra por status', async () => {
+    const user = await renderPanel();
+    expect(mocked.getRestaurantRequests).toHaveBeenLastCalledWith('r1', 'pending');
+    expect(screen.getByRole('button', { name: 'Pendentes' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    mocked.getRestaurantRequests.mockResolvedValue([
+      request({ status: 'declined', decline_reason: 'Sem mesa' }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Recusadas' }));
+    expect(mocked.getRestaurantRequests).toHaveBeenLastCalledWith('r1', 'declined');
+    expect(await screen.findByText('Motivo: Sem mesa')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recusadas' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: 'Todas' }));
+    expect(mocked.getRestaurantRequests).toHaveBeenLastCalledWith('r1', 'all');
+  });
+
+  it('mostra seletor quando há mais de um restaurante', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar' },
+      { restaurant_id: 'r2', name: 'Sushi Teste' },
+    ]);
+    const user = await renderPanel();
+    await user.selectOptions(screen.getByLabelText('Restaurante'), 'r2');
+    await waitFor(() =>
+      expect(mocked.getRestaurantRequests).toHaveBeenLastCalledWith('r2', 'pending'),
+    );
+  });
+
+  it('sem seletor e sem restaurante vinculado mostra aviso', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([]);
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    expect(await screen.findByText(/Nenhum restaurante vinculado/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Restaurante')).toBeNull();
+  });
+
+  it('atualiza a cada 30 s só com a aba visível e pelo botão', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(2);
+    visibility.mockReturnValue('hidden');
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(2);
+    visibility.mockReturnValue('visible');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(4);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled());
+    visibility.mockRestore();
+  });
+});
