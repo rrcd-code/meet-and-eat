@@ -75,6 +75,7 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #4 (QA, P2 registrado): US-14 "ambos notificados" — notificação push depende do Firebase Cloud Messaging (ADR-006), conta externa que o usuário precisa criar e aprovar. Até lá, o match aparece na aba Matches de quem curtiu primeiro. PENDENTE DE APROVAÇÃO.
 - PR #4 (QA, P3): limite diário de denúncias definido em 10 (PROPOSTA); contexto "encontro" ainda sem tela (chega com as reservas no M4).
 - OQ-16: retenção do arquivo de conversas de contas excluídas (`deleted_conversation_archive`, PROPOSTA 90 dias) e de evidências — jurídico; criar rotina de expurgo.
+- PR #5 (QA/Gatekeeper, P3): mensagem só com U+3000/U+2003+U+200D aceita; histórico oculto quando o outro participante está suspenso (confirmar com PO); `touch_activity` roda em conta excluída; teste "admin não lê mensagens" deve usar match ativo.
 - OQ-18 (GK-9): conta suspensa ou de menor não se autoexclui (pedido pelo suporte) — confirmar com o jurídico o equilíbrio entre direito de exclusão (LGPD) e prevenção de fraude/menores.
 - OQ-17: mensagens de match desfeito ficam guardadas (fechadas para os dois); o inventário LGPD dizia "até exclusão do match" — decidir prazo com o jurídico.
 - PR #5 (QA, P3): `reports.reported_id` vira nulo quando o denunciado exclui a conta — o admin usa o arquivo de conversas; avaliar guardar um identificador pseudônimo.
