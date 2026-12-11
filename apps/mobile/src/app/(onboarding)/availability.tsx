@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { completeOnboarding, saveAvailability } from '@/lib/onboarding';
+import { completeOnboarding, loadSavedAvailability, saveAvailability } from '@/lib/onboarding';
+import { useSavedDraft } from '@/lib/use-saved-draft';
 import {
   describeMissing,
   PERIOD_LABEL,
@@ -17,6 +18,7 @@ import {
   Chip,
   ChipGroup,
   ErrorText,
+  Notice,
   PrimaryButton,
   ScrollScreen,
   Section,
@@ -32,6 +34,11 @@ export default function AvailabilityScreen() {
   const [radius, setRadius] = useState<number>(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draft = useSavedDraft(loadSavedAvailability, (saved) => {
+    setSlots(saved.slots);
+    if (saved.radiusKm !== null && (RADIUS_OPTIONS as readonly number[]).includes(saved.radiusKm))
+      setRadius(saved.radiusKm);
+  });
   const keys = new Set(slots.map(slotKey));
 
   async function handleFinish() {
@@ -61,39 +68,45 @@ export default function AvailabilityScreen() {
         <PrimaryButton
           title="Concluir"
           onPress={handleFinish}
-          disabled={slots.length === 0}
+          disabled={slots.length === 0 || draft.loading}
           loading={busy}
         />
       }
     >
       <StepHeader step={5} total={5} title="Disponibilidade e distância" />
       <Body>Marque os dias e períodos em que topa um encontro. Isso conta na compatibilidade.</Body>
-      {WEEKDAY_SHORT.map((day, weekday) => (
-        <View key={day} style={styles.row}>
-          <Text style={styles.day}>{day}</Text>
-          {PERIODS.map((period) => (
-            <Chip
-              key={period}
-              label={PERIOD_LABEL[period]}
-              selected={keys.has(slotKey({ weekday, period }))}
-              onPress={() => setSlots(toggleSlot(slots, { weekday, period }))}
-            />
+      {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
+      {draft.error ? <Notice>{draft.error}</Notice> : null}
+      {draft.loading ? null : (
+        <>
+          {WEEKDAY_SHORT.map((day, weekday) => (
+            <View key={day} style={styles.row}>
+              <Text style={styles.day}>{day}</Text>
+              {PERIODS.map((period) => (
+                <Chip
+                  key={period}
+                  label={PERIOD_LABEL[period]}
+                  selected={keys.has(slotKey({ weekday, period }))}
+                  onPress={() => setSlots(toggleSlot(slots, { weekday, period }))}
+                />
+              ))}
+            </View>
           ))}
-        </View>
-      ))}
-      <Section label="Distância máxima para encontros">
-        <ChipGroup>
-          {RADIUS_OPTIONS.map((r) => (
-            <Chip
-              key={r}
-              label={`${r} km`}
-              single
-              selected={radius === r}
-              onPress={() => setRadius(r)}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
+          <Section label="Distância máxima para encontros">
+            <ChipGroup>
+              {RADIUS_OPTIONS.map((r) => (
+                <Chip
+                  key={r}
+                  label={`${r} km`}
+                  single
+                  selected={radius === r}
+                  onPress={() => setRadius(r)}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+        </>
+      )}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );

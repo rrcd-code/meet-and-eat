@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { AccessibilityInfo, Alert } from 'react-native';
 import PlanScreen from '@/app/plan/[matchId]';
 import {
   cancelReservation,
@@ -13,7 +13,12 @@ import {
 } from '@/lib/plans';
 import { formatTime, nextDays, type PlanRow } from '@/lib/plans-rules';
 
+// GK10-1: só esta suíte (muitos toques assíncronos na primeira carga) precisa de mais
+// que os 5 s padrão no runner do CI; o timeout global do Jest voltou ao padrão.
+jest.setTimeout(15000);
+
 const mockPush = jest.fn();
+let mockFocus: (() => void) | null = null;
 let mockParams: Record<string, string> = { matchId: 'm1', name: 'Bia', other: 'u2' };
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
@@ -21,7 +26,10 @@ jest.mock('expo-router', () => {
     router: { push: (...a: unknown[]) => mockPush(...a) },
     useLocalSearchParams: () => mockParams,
     // simula o foco: roda o callback quando ele muda
-    useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
+    useFocusEffect: (cb: () => void) => {
+      mockFocus = cb;
+      useEffect(() => cb(), [cb]);
+    },
   };
 });
 jest.mock('@/lib/plans', () => {
@@ -262,5 +270,62 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
       pathname: '/report',
       params: { target: 'u9', context: 'encontro' },
     });
+  });
+
+  it('não busca os matches de novo a cada foco (GK10-3)', async () => {
+    mockParams = { matchId: 'm1', name: 'Bia' };
+    await render(<PlanScreen />);
+    await screen.findByRole('button', { name: 'Enviar proposta' });
+    await act(async () => mockFocus!());
+    await act(async () => mockFocus!());
+    await waitFor(() => expect(m.plans).toHaveBeenCalledTimes(3));
+    expect(m.matches).toHaveBeenCalledTimes(1);
+  });
+
+  it('com o parâmetro other, nunca busca os matches (GK10-3)', async () => {
+    await render(<PlanScreen />);
+    await screen.findByRole('button', { name: 'Enviar proposta' });
+    await act(async () => mockFocus!());
+    expect(m.matches).not.toHaveBeenCalled();
+  });
+
+  it('falha em get_my_matches mostra os planos e só esconde o Denunciar (GK10-4)', async () => {
+    mockParams = { matchId: 'm1', name: 'Bia' };
+    m.matches.mockRejectedValueOnce(new Error('rede'));
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'confirmed' }),
+    ]);
+    await render(<PlanScreen />);
+    expect(await screen.findByText('Reserva confirmada pelo restaurante!')).toBeTruthy();
+    expect(await screen.findByText(/atalho de denúncia/)).toBeTruthy();
+    expect(screen.queryByText(/Não foi possível carregar o planejamento/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Denunciar' })).toBeNull();
+
+    // nova tentativa no próximo foco/atualização
+    await act(async () => mockFocus!());
+    expect(await screen.findByRole('button', { name: 'Denunciar' })).toBeTruthy();
+    expect(screen.queryByText(/atalho de denúncia/)).toBeNull();
+    expect(m.matches).toHaveBeenCalledTimes(2);
+  });
+
+  it('anuncia ao leitor de tela quando o status do plano muda (GK10-2)', async () => {
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {});
+    m.plans.mockResolvedValueOnce([plan()]);
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'pending' }),
+    ]);
+    m.respond.mockResolvedValue('rq1');
+    await render(<PlanScreen />);
+    await screen.findByText('Você recebeu uma proposta de encontro.');
+    expect(announce).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Aceitar' }));
+    await waitFor(() =>
+      expect(announce).toHaveBeenCalledWith('Pedido de reserva enviado. Aguardando o restaurante.'),
+    );
+    expect(announce).toHaveBeenCalledTimes(1);
+    announce.mockRestore();
   });
 });

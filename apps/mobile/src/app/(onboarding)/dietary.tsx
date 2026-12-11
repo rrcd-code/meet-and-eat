@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { loadCatalog, saveDietary, type CatalogItem } from '@/lib/onboarding';
+import { loadCatalog, loadSavedDietary, saveDietary, type CatalogItem } from '@/lib/onboarding';
+import { useSavedDraft } from '@/lib/use-saved-draft';
 import { toggleWithLimit } from '@/lib/onboarding-rules';
 import {
   Body,
@@ -9,6 +10,7 @@ import {
   ErrorText,
   PrimaryButton,
   ScrollScreen,
+  Notice,
   Section,
   SecondaryButton,
   StepHeader,
@@ -21,6 +23,10 @@ export default function DietaryScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draft = useSavedDraft(loadSavedDietary, (saved) => {
+    setSelected(saved.restrictions);
+    setAuthorized(saved.authorized && saved.restrictions.length > 0);
+  });
 
   useEffect(() => {
     loadCatalog('catalog_dietary_restrictions')
@@ -49,7 +55,7 @@ export default function DietaryScreen() {
           <PrimaryButton
             title="Continuar"
             onPress={handleNext}
-            disabled={selected.length > 0 && !authorized}
+            disabled={(selected.length > 0 && !authorized) || draft.loading}
             loading={busy}
           />
           <SecondaryButton title="Pular" onPress={() => router.push('/favorites')} />
@@ -61,12 +67,14 @@ export default function DietaryScreen() {
         Opcional. Usamos só para filtrar restaurantes — nunca para escolher pessoas, e ninguém mais
         vê. Você pode revogar quando quiser, e as restrições são apagadas.
       </Body>
+      {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
+      {draft.error ? <Notice>{draft.error}</Notice> : null}
       {loading ? <Body>Carregando opções…</Body> : null}
       {!loading && options.length === 0 && !error ? (
         <Body>Nenhuma opção disponível agora.</Body>
       ) : null}
       <ChipGroup>
-        {options.map((o) => (
+        {(draft.loading ? [] : options).map((o) => (
           <Chip
             key={o.key}
             label={o.label}

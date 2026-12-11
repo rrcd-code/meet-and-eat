@@ -148,6 +148,15 @@ export function Body({ children }: { children: ReactNode }) {
   return <Text style={styles.body}>{children}</Text>;
 }
 
+/** Aviso não bloqueante, anunciado ao leitor de tela sem interromper. */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <Text accessibilityLiveRegion="polite" style={styles.notice}>
+      {children}
+    </Text>
+  );
+}
+
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
     <Text accessibilityRole="alert" style={styles.error}>
@@ -209,6 +218,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   body: { fontSize: 16, lineHeight: 24, color: colors.muted },
   error: { fontSize: 14, color: colors.error },
+  notice: { fontSize: 14, lineHeight: 20, color: colors.muted, fontStyle: 'italic' },
   field: { gap: spacing.xs },
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   input: {
