@@ -85,6 +85,9 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #9 (QA, P3-4): notificações de reserva (US-21/22) ficam para o próximo PR. ~~Evento `reserva_confirmada` (US-33)~~ RESOLVIDO no PR #15 (com `proposta_encontro`; PROPOSTA: atribuído ao pseudo_id de quem propôs).
 - GK9-1 (PR #9, Gatekeeper, P3): US-31 convite por e-mail não implementado — `admin_link_operator` exige conta já existente. Desvio PROPOSTA, aguardando PO.
 - ~~GK9-2 (PR #9, Gatekeeper, P3): adicionar testes pgTAP com `anon` para as RPCs do M4 (devem falhar sem sessão).~~ RESOLVIDO no PR #15.
+- PR #15 (QA, P3): `send_message` remove do início/fim só os caracteres do `btrim` do M3; um ZWJ (U+200D) e outros invisíveis nas bordas ficam gravados na mensagem. Avaliar aparar com o mesmo conjunto de caracteres da checagem de mensagem vazia.
+- PR #15 (QA, P3): mensagem só com uma marca combinante solta (ex.: U+0301) é aceita. Avaliar recusar mensagens sem nenhum caractere-base visível.
+- PR #15 (QA, P3): no Supabase real, conferir se `service_role` mantém EXECUTE nas funções de gatilho `private.validate_reservation_transition()` e `private.touch_proposal()` (privilégio padrão do projeto) e decidir se ele também deve ser revogado.
 - GK9-3 (PR #9, Gatekeeper, P3): rotina de expurgo de `reservation_requests` após 12 meses — PENDENTE.
 - GK9-4 (PR #9, Gatekeeper, P3): vínculo de operador pula a checagem de idade do onboarding — PO confirmar.
 - GK10-1 (PR #10, P3): timeout global do Jest subiu para 15 s por lentidão no CI; restringir às suítes de tela ou ajustar workers.
