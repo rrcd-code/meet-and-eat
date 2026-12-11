@@ -39,7 +39,7 @@ $$;
 -- ---------------------------------------------------------------------------
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  display_name text check (display_name is null or char_length(display_name) between 1 and 40),
+  display_name text check (display_name is null or (char_length(display_name) between 1 and 40 and btrim(display_name) <> '')),
   bio text check (bio is null or char_length(bio) <= 500),
   platform_role public.platform_role not null default 'user',
   status public.profile_status not null default 'pending_onboarding',
@@ -73,6 +73,25 @@ create trigger profile_private_set_updated_at
   before update on public.profile_private
   for each row execute function private.set_updated_at();
 
+-- "quero conhecer" sem valores repetidos
+create function private.normalize_seeking()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.seeking := coalesce(
+    (select array_agg(distinct g order by g) from unnest(new.seeking) as g),
+    '{}'::public.gender[]
+  );
+  return new;
+end;
+$$;
+
+create trigger profile_private_normalize_seeking
+  before insert or update of seeking on public.profile_private
+  for each row execute function private.normalize_seeking();
+
 -- ---------------------------------------------------------------------------
 -- consents: registro de consentimentos com versão (US-03)
 -- ---------------------------------------------------------------------------
@@ -87,6 +106,27 @@ create table public.consents (
 );
 
 create index consents_profile_idx on public.consents (profile_id, type);
+
+-- Datas de consentimento são do servidor (evidência LGPD): o cliente não escolhe granted_at nem revoked_at.
+create function private.consents_server_timestamps()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.granted_at := now();
+    new.revoked_at := null;
+  elsif old.revoked_at is null and new.revoked_at is not null then
+    new.revoked_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+create trigger consents_server_timestamps
+  before insert or update on public.consents
+  for each row execute function private.consents_server_timestamps();
 
 -- ---------------------------------------------------------------------------
 -- app_config: pesos do score e limites (OQ-03, F-02)
@@ -200,7 +240,7 @@ begin
   if v_existing is not null then
     raise exception 'birth date already set' using errcode = '42501';
   end if;
-  if p_birth_date is null or p_birth_date > current_date then
+  if p_birth_date is null or p_birth_date > current_date or p_birth_date <= date '1900-01-01' then
     raise exception 'invalid birth date' using errcode = '22023';
   end if;
 
@@ -274,9 +314,16 @@ create policy consents_select_own on public.consents
   for select to authenticated
   using (profile_id = (select auth.uid()));
 
+-- Conta bloqueada não registra novos consentimentos; revogar continua permitido (direito do titular).
 create policy consents_insert_own on public.consents
   for insert to authenticated
-  with check (profile_id = (select auth.uid()));
+  with check (
+    profile_id = (select auth.uid())
+    and exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.status not in ('underage', 'suspended', 'deleted')
+    )
+  );
 
 create policy consents_revoke_own on public.consents
   for update to authenticated

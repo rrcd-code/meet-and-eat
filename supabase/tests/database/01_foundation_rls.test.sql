@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(24);
+select plan(29);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -60,6 +60,14 @@ select throws_ok($$ insert into public.consents (profile_id, type, version) valu
   '42501', null, 'usuário não registra consentimento de outro');
 select lives_ok($$ insert into public.consents (profile_id, type, version) values ('00000000-0000-4000-8000-00000000000a', 'termos', 'v1') $$,
   'usuário registra o próprio consentimento');
+select results_eq(
+  $$ with u as (update public.consents set revoked_at = '2099-01-01' where profile_id = '00000000-0000-4000-8000-00000000000a' returning revoked_at) select (revoked_at <= now())::text from u $$,
+  $$ values ('true') $$, 'data de revogação é definida pelo servidor (QA P2)');
+select throws_ok($$ update public.profiles set display_name = '   ' where id = '00000000-0000-4000-8000-00000000000a' $$,
+  '23514', null, 'nome só com espaços é recusado');
+select results_eq(
+  $$ with u as (update public.profile_private set seeking = '{homem,homem,mulher}' where profile_id = '00000000-0000-4000-8000-00000000000a' returning seeking) select seeking::text from u $$,
+  $$ values ('{mulher,homem}') $$, '"quero conhecer" sem repetidos');
 select results_eq($$ select count(*)::int from public.audit_log $$, $$ values (0) $$,
   'usuário comum não lê audit_log');
 select results_eq(
@@ -76,6 +84,8 @@ select results_eq(
 select results_eq(
   $$ with u as (update public.profiles set display_name = 'B' where id = '00000000-0000-4000-8000-00000000000b' returning 1) select count(*)::int from u $$,
   $$ values (0) $$, 'conta underage não edita o perfil');
+select throws_ok($$ insert into public.consents (profile_id, type, version) values ('00000000-0000-4000-8000-00000000000b', 'termos', 'v1') $$,
+  '42501', null, 'conta underage não registra novo consentimento');
 reset role;
 
 select is(
@@ -85,6 +95,7 @@ select is(
 -- ---------------------------------------------------------------- admin
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select throws_ok($$ select public.set_birth_date('1899-12-31') $$, '22023', null, 'data anterior a 1900 é recusada pela função');
 select results_eq($$ select (count(*) >= 1) from public.audit_log $$, $$ values (true) $$,
   'admin lê audit_log');
 select results_eq(
