@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import {
   blockUser,
@@ -9,6 +9,8 @@ import {
   type MatchSummary,
   type SuggestedRestaurant,
 } from '@/lib/discovery';
+import { loadMatchPlans } from '@/lib/plans';
+import { derivePlanState, planStatusLabel, type PlanState } from '@/lib/plans-rules';
 import {
   Body,
   ErrorText,
@@ -24,6 +26,21 @@ export default function MatchScreen() {
   const [match, setMatch] = useState<MatchSummary | null>(null);
   const [restaurants, setRestaurants] = useState<SuggestedRestaurant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanState | null>(null);
+  const [planError, setPlanError] = useState(false);
+
+  // Situação do encontro (Marco 4); recarrega ao voltar da tela de planejamento
+  const loadPlan = useCallback(() => {
+    if (!id) return;
+    setPlanError(false);
+    loadMatchPlans(id)
+      .then((rows) => setPlan(derivePlanState(rows, new Date())))
+      .catch(() => {
+        setPlan(null);
+        setPlanError(true);
+      });
+  }, [id]);
+  useFocusEffect(loadPlan);
 
   useEffect(() => {
     if (!id) return;
@@ -68,9 +85,33 @@ export default function MatchScreen() {
           <Text style={styles.reason}>{r.reason}</Text>
         </View>
       ))}
-      <Body>O pedido de reserva chega no Marco 4, junto com o painel dos restaurantes.</Body>
       {match ? (
         <>
+          <View style={styles.plan}>
+            <Text accessibilityRole="header" style={styles.name}>
+              Planejar encontro
+            </Text>
+            {plan ? <Text style={styles.meta}>{planStatusLabel(plan)}</Text> : null}
+            {planError ? (
+              <>
+                <ErrorText>Não foi possível carregar a situação do encontro.</ErrorText>
+                <SecondaryButton title="Tentar de novo" onPress={loadPlan} />
+              </>
+            ) : null}
+            <PrimaryButton
+              title={plan && plan.kind !== 'none' ? 'Ver encontro' : 'Planejar encontro'}
+              onPress={() =>
+                router.push({
+                  pathname: '/plan/[matchId]',
+                  params: {
+                    matchId: match.match_id,
+                    name: match.display_name ?? '',
+                    other: match.other_id,
+                  },
+                })
+              }
+            />
+          </View>
           <PrimaryButton
             title="Conversar"
             onPress={() =>
@@ -117,6 +158,14 @@ export default function MatchScreen() {
 }
 
 const styles = StyleSheet.create({
+  plan: {
+    padding: spacing.md,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+    gap: spacing.sm,
+  },
   restaurant: {
     padding: spacing.md,
     borderRadius: 14,

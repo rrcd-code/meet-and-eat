@@ -38,5 +38,9 @@ Testes: 174 pgTAP (Postgres do Supabase no CI) · 26 Jest no app · 16 no shared
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
 
+## Marco 4 — app (em andamento)
+- Branch `feat/m4-reservations-app`: tela "Planejar encontro" (restaurante sugerido → dia → horário → proposta), aceitar/recusar/retirar, status do pedido no restaurante (pendente/confirmado/recusado com motivo), cancelar reserva com confirmação, dicas de encontro seguro na confirmação (US-19, US-20, US-21 status, US-22, US-24). Atualiza ao focar e ao puxar (sem push, pendente de aprovação). Aguarda QA e Gatekeeper.
+- Notas do Gatekeeper do PR #9 (GK9-1..4) registradas no backlog P3.
+
 ## Próximo passo
 Marco 4 — painel web do restaurante: pedido de reserva a partir do match (US-19 a US-24) e confirmação/recusa pelo operador (US-29 a US-32).

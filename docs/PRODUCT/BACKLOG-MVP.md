@@ -82,6 +82,10 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #5: Edge Function `delete-account` sem teste automatizado — validar no emulador e criar teste de integração no M6.
 - GK-7/GK-8 (PR #4, P3): "pass" da denúncia conta no limite por minuto; `touchActivity` ignora erro sem registrar.
 - PR #9 (QA, P3-4): evento `reserva_confirmada` (US-33) e notificações de reserva (US-21/22) ficam para o próximo PR.
+- GK9-1 (PR #9, Gatekeeper, P3): US-31 convite por e-mail não implementado — `admin_link_operator` exige conta já existente. Desvio PROPOSTA, aguardando PO.
+- GK9-2 (PR #9, Gatekeeper, P3): adicionar testes pgTAP com `anon` para as RPCs do M4 (devem falhar sem sessão).
+- GK9-3 (PR #9, Gatekeeper, P3): rotina de expurgo de `reservation_requests` após 12 meses — PENDENTE.
+- GK9-4 (PR #9, Gatekeeper, P3): vínculo de operador pula a checagem de idade do onboarding — PO confirmar.
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

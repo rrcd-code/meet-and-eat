@@ -84,14 +84,27 @@ export default function ChatScreen() {
           <Text accessibilityRole="header" style={styles.title}>
             {name ?? 'Conversa'}
           </Text>
-          {other ? (
-            <SecondaryButton
-              title="Denunciar"
-              onPress={() =>
-                router.push({ pathname: '/report', params: { target: other, context: 'chat' } })
-              }
-            />
-          ) : null}
+          <View style={styles.headerActions}>
+            {id ? (
+              <SecondaryButton
+                title="Planejar encontro"
+                onPress={() =>
+                  router.push({
+                    pathname: '/plan/[matchId]',
+                    params: { matchId: id, name: name ?? '', other: other ?? '' },
+                  })
+                }
+              />
+            ) : null}
+            {other ? (
+              <SecondaryButton
+                title="Denunciar"
+                onPress={() =>
+                  router.push({ pathname: '/report', params: { target: other, context: 'chat' } })
+                }
+              />
+            ) : null}
+          </View>
         </View>
         <FlatList
           ref={list}
@@ -153,7 +166,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  title: { fontSize: 20, fontWeight: '700', color: colors.text, paddingVertical: spacing.md },
+  headerActions: { flexDirection: 'row', gap: spacing.md },
+  title: {
+    flexShrink: 1,
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    paddingVertical: spacing.md,
+  },
   list: { padding: spacing.md, gap: spacing.sm, flexGrow: 1 },
   empty: { gap: spacing.sm },
   emptyText: { fontSize: 15, color: colors.muted },
