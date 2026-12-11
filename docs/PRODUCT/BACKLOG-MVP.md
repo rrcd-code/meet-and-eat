@@ -1,0 +1,65 @@
+# Backlog do MVP — Android + painel web
+
+Prioridade MoSCoW. Fonte: Pitch v3, módulo multiperfil (fases 1–3 reduzidas), benchmark (BR-xx), DECISIONS-M0.
+Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app_config` com os valores iniciais abaixo. "Servidor" = a regra vale mesmo se alguém chamar a API sem o app.
+
+## Épico E1 — Conta e acesso (Must)
+| ID | História | Critérios de aceite |
+|---|---|---|
+| US-01 | Como pessoa, quero criar conta com e-mail (código por e-mail) ou Google, para entrar no app | Conta criada e sessão ativa; e-mail duplicado não cria segunda conta; token de acesso expira em 1 h e renova automaticamente; sessão expira após 30 dias sem uso |
+| US-02 | Como plataforma, preciso confirmar 18+ | Data de nascimento obrigatória; menor de 18 é bloqueado no servidor e não chega ao onboarding; a conta fica com status `underage` e o mesmo login não consegue refazer o cadastro; a tentativa vai para `audit_log`; o usuário não consegue alterar a data de nascimento depois (só o admin, auditado) |
+| US-03 | Como pessoa, quero aceitar termos e consentimentos separados | Termos obrigatórios; consentimento de gênero/"quero conhecer" e de restrições registrados com data e versão; recusar restrições não impede usar o app |
+| US-04 | Como pessoa, quero sair e excluir minha conta | Exclusão pelo app remove perfil da descoberta na hora; dados apagados ou anonimizados conforme o inventário LGPD; matches e chats do outro lado mostram "conta removida"; mensagens da conta excluída são apagadas, exceto cópias já guardadas em `report_evidence` de denúncia aberta |
+
+## Épico E2 — Onboarding gastronômico (Must)
+| US-05 | Passo 1: nome, fotos (1–6), gênero, "quero conhecer", bairro/raio | Sem ao menos 1 foto não avança; foto acima de 5 MB é recusada no app e no servidor; metadados EXIF removidos (verificado no arquivo salvo) |
+| US-06 | Passo 2: gostos culinários (mín. 3) e estilo de saída | Menos de 3 culinárias não avança |
+| US-07 | Passo 3: restrições alimentares (opcional) | Pode pular; restrições nunca aparecem para outros usuários (teste de API) |
+| US-08 | Passo 4: até 5 restaurantes favoritos (opcional), da lista de parceiros | Sexto favorito é recusado |
+| US-09 | Passo 5: disponibilidade (dias × períodos) e raio | Ao concluir, perfil fica visível na descoberta; onboarding tem no máximo 5 telas de passo; o tempo de conclusão é registrado em `events` (meta de ~4 min é métrica do beta, não critério de aprovação) |
+| US-10 | Como pessoa, quero editar meu perfil depois | Alterações refletem no score na próxima carga da descoberta |
+
+## Épico E3 — Descoberta e match (Must)
+| US-11 | Ver cards com score 0–100 e 3 motivos | Score calculado no servidor com pesos de configuração; só aparecem pessoas cujo "quero conhecer" é recíproco, dentro do raio, 18+, não bloqueadas, ativas (BR-05, BR-07); contas com `platform_role` diferente de `user` nunca aparecem; perfis sem janela de disponibilidade em comum aparecem com o aviso "Sem horário em comum" (OQ-04); a resposta da API não contém gênero, data de nascimento, coordenadas nem restrições |
+| US-12 | Curtir ou passar | Uma interação por par e direção (BR-02); passar tira o card da fila |
+| US-13 | Desfazer o último "passar" | BR-06 |
+| US-14 | Match mútuo | BR-01; ambos notificados; match nunca duplicado mesmo com likes simultâneos (teste de concorrência) |
+| US-15 | Tela de match com até 3 restaurantes compatíveis | Restaurantes respeitam faixa de preço, distância e restrições de ambos; nenhum dado de um aparece para o outro além dos motivos |
+
+## Épico E4 — Conversa (Must)
+| US-16 | Chat de texto após o match | Sem match ativo não envia (BR-08); mensagens chegam em tempo real ou ao reabrir; máximo de 1.000 caracteres |
+| US-17 | Quebra-gelo pelo gosto em comum | Sugestão gerada por regra a partir das culinárias em comum (sem IA) |
+| US-18 | Desfazer match | Chat fecha para os dois |
+
+## Épico E5 — Encontro e reserva (Must)
+| US-19 | Propor encontro: restaurante + data + horário | Só restaurantes ativos; horário dentro do funcionamento; não permite data passada |
+| US-20 | Aceitar ou recusar a proposta | Ao aceitar, cria pedido de reserva com status "pendente" |
+| US-21 | Restaurante confirma ou recusa no painel web | Status muda para confirmada/recusada; histórico com data, hora e responsável; os dois usuários são notificados |
+| US-22 | Cancelar pedido/reserva | Status "cancelada"; restaurante e parceiro notificados |
+| US-23 | Restaurante vê só o necessário | Painel mostra primeiro nome, nº de pessoas, data/hora e status — nada de chat, fotos, preferências ou restrições (teste de API) |
+| US-24 | Dicas de encontro seguro na confirmação | Texto exibido em toda confirmação |
+
+## Épico E6 — Segurança e moderação (Must)
+| US-25 | Bloquear | BR-03 |
+| US-26 | Denunciar (card, chat, pós-encontro) | BR-04; categorias incluem "aconteceu no encontro" e "parece menor de idade"; ao denunciar, as mensagens do match são copiadas para `report_evidence` antes de qualquer bloqueio ou unmatch |
+| US-27 | Admin trata denúncias | Fila de denúncias; ações: arquivar, advertir, suspender, banir; tudo em auditoria |
+| US-28 | Limite de abuso | Servidor recusa mais de 30 likes/passes por minuto e mais de 20 mensagens por minuto por usuário (valores em `app_config`) |
+
+## Épico E7 — Painel web restaurante e admin (Must)
+| US-29 | Operador entra no painel | Só operadores vinculados; um restaurante nunca vê pedidos de outro (teste de acesso cruzado) |
+| US-30 | Admin cadastra/ativa/desativa restaurantes | Restaurante desativado some das sugestões e não recebe pedidos |
+| US-31 | Admin cria acesso do operador | Convite por e-mail; papel "operador" vinculado a um restaurante |
+| US-32 | Painel com métricas simples para o restaurante | Visualizações nas sugestões e pedidos recebidos (v3) |
+
+## Épico E8 — Métricas do beta (Should)
+| US-33 | Registrar eventos pseudonimizados (sem dados identificáveis diretos) | Eventos: onboarding concluído, match, primeira mensagem, proposta de encontro, reserva confirmada; painel admin mostra D30 e funil |
+
+## Épico E9 — Conformidade de loja (Must antes do M6)
+| US-34 | Página web para pedir exclusão de conta (exigência da Google Play) | Página pública acessível sem o app; pedido gera exclusão pelo mesmo fluxo do US-04 |
+
+## Could / Won't (MVP)
+- Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.
+- Won't: iOS, planos pagos, verificação documental, videochamada, SOS, mapa de mesas, gerente/funcionário, ocorrências completas, ML.
+
+## Cenários obrigatórios de QA (do módulo multiperfil, aplicáveis ao MVP)
+Restaurante não acessa pedido de outro · operador sem vínculo não altera pedido · dois pedidos simultâneos não geram estado inconsistente · cancelamento atualiza status e notifica · mudança de status gera histórico · usuário não vê dados privados de outros · ações de admin vão para auditoria.

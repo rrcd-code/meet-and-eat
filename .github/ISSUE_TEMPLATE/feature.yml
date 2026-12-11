@@ -1,0 +1,28 @@
+name: Feature
+description: Propor uma funcionalidade
+title: "[FEATURE] "
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema / oportunidade
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: História de usuário
+      placeholder: Como [persona], quero [ação], para [benefício].
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critérios de aceite
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Riscos, dependências e privacidade
