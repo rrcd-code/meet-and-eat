@@ -282,13 +282,18 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // O app faz login por código de 6 dígitos (verifyOtp), então os e-mails
+      // precisam mostrar {{ .Token }}. O modelo padrão só traz o link.
+      "template": {
+        "magic_link": {
+          "subject": "Seu código de acesso ao Meet & Eat",
+          "content_path": "./supabase/templates/magic_link.html"
+        },
+        "confirmation": {
+          "subject": "Seu código de acesso ao Meet & Eat",
+          "content_path": "./supabase/templates/confirmation.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
