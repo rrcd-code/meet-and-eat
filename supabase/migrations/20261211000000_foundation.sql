@@ -220,6 +220,7 @@ declare
   v_status public.profile_status;
   v_existing date;
   v_age int;
+  v_today date;
 begin
   if v_uid is null then
     raise exception 'not authenticated' using errcode = '28000';
@@ -240,11 +241,14 @@ begin
   if v_existing is not null then
     raise exception 'birth date already set' using errcode = '42501';
   end if;
-  if p_birth_date is null or p_birth_date > current_date or p_birth_date <= date '1900-01-01' then
+  -- Data local do piloto (Recife), não UTC do servidor (G-05).
+  v_today := (now() at time zone 'America/Recife')::date;
+
+  if p_birth_date is null or p_birth_date > v_today or p_birth_date <= date '1900-01-01' then
     raise exception 'invalid birth date' using errcode = '22023';
   end if;
 
-  v_age := extract(year from age(current_date, p_birth_date))::int;
+  v_age := extract(year from age(v_today, p_birth_date))::int;
 
   update public.profile_private set birth_date = p_birth_date where profile_id = v_uid;
 
@@ -263,6 +267,59 @@ revoke all on function public.set_birth_date(date) from public, anon;
 grant execute on function public.set_birth_date(date) to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- Gênero e "quero conhecer" exigem consentimento específico ativo (LGPD art. 11; G-02)
+-- ---------------------------------------------------------------------------
+create function private.require_gender_consent()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if (new.gender is distinct from old.gender or new.seeking is distinct from old.seeking)
+     and (new.gender is not null or cardinality(new.seeking) > 0)
+     and not exists (
+       select 1 from public.consents c
+       where c.profile_id = new.profile_id
+         and c.type = 'genero_preferencia'
+         and c.revoked_at is null
+     ) then
+    raise exception 'consent required: genero_preferencia' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger profile_private_require_gender_consent
+  before update of gender, seeking on public.profile_private
+  for each row execute function private.require_gender_consent();
+
+-- ---------------------------------------------------------------------------
+-- Alterações de app_config são auditadas (G-03)
+-- ---------------------------------------------------------------------------
+create function private.audit_app_config()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  new.updated_by := (select auth.uid());
+  insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+  values (
+    (select auth.uid()), 'app_config_update', 'app_config', new.key,
+    jsonb_build_object('old', old.value, 'new', new.value)
+  );
+  return new;
+end;
+$$;
+
+revoke all on function private.audit_app_config() from public, anon, authenticated;
+
+create trigger app_config_audit
+  before update on public.app_config
+  for each row execute function private.audit_app_config();
+
+-- ---------------------------------------------------------------------------
 -- Privilégios (por coluna) + RLS
 -- ---------------------------------------------------------------------------
 alter table public.profiles enable row level security;
@@ -274,7 +331,7 @@ alter table public.audit_log enable row level security;
 revoke all on public.profiles, public.profile_private, public.consents, public.app_config, public.audit_log
   from anon, authenticated;
 
--- profiles: lê a própria linha (admin lê todas); edita só nome e bio
+-- profiles: lê a própria linha; admin lê todas (só campos operacionais, sem dado sensível — exceção registrada na RBAC, G-04); edita só nome e bio
 grant select on public.profiles to authenticated;
 grant update (display_name, bio) on public.profiles to authenticated;
 

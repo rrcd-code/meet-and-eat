@@ -24,7 +24,11 @@ function RootNavigator() {
   }
 
   const signedIn = !!session;
-  const blocked = signedIn && (account?.status === 'underage' || account?.status === 'suspended');
+  const blocked =
+    signedIn &&
+    (account?.status === 'underage' ||
+      account?.status === 'suspended' ||
+      account?.status === 'deleted');
   const needsBirthDate = signedIn && !blocked && !account?.hasBirthDate;
   const ready = signedIn && !blocked && !needsBirthDate;
 

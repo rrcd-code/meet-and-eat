@@ -53,7 +53,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
       if (!next) setAccount(null);
-      else void refreshAccount();
+      // Não chamar o Supabase dentro do callback (recomendação do supabase-js): adia para o próximo ciclo.
+      else setTimeout(() => void refreshAccount(), 0);
     });
     return () => {
       active = false;
