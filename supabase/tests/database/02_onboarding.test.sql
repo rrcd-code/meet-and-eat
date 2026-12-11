@@ -91,6 +91,8 @@ select lives_ok($$ insert into storage.objects (bucket_id, name) values ('profil
   'upload na própria pasta do storage');
 select lives_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/f1.jpg', 0) $$,
   'usuário registra a própria foto');
+-- o Supabase bloqueia DELETE direto em storage.objects; liberamos só nesta transação para testar a política
+select set_config('storage.allow_delete_query', 'true', true);
 select results_eq($$ with d as (delete from storage.objects where name = '10000000-0000-4000-8000-00000000000a/f1.jpg' returning 1) select count(*)::int from d $$,
   $$ values (0) $$, 'arquivo referenciado não pode ser apagado do storage (GK-01)');
 select throws_ok($$ select public.set_favorites(array['20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000006']::uuid[]) $$,
