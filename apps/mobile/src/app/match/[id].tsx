@@ -9,7 +9,14 @@ import {
   type MatchSummary,
   type SuggestedRestaurant,
 } from '@/lib/discovery';
-import { Body, ErrorText, ScrollScreen, SecondaryButton, Title } from '@/ui/components';
+import {
+  Body,
+  ErrorText,
+  PrimaryButton,
+  ScrollScreen,
+  SecondaryButton,
+  Title,
+} from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
 
 export default function MatchScreen() {
@@ -61,9 +68,22 @@ export default function MatchScreen() {
           <Text style={styles.reason}>{r.reason}</Text>
         </View>
       ))}
-      <Body>A conversa e o pedido de reserva chegam nas próximas entregas.</Body>
+      <Body>O pedido de reserva chega no Marco 4, junto com o painel dos restaurantes.</Body>
       {match ? (
         <>
+          <PrimaryButton
+            title="Conversar"
+            onPress={() =>
+              router.push({
+                pathname: '/chat/[id]',
+                params: {
+                  id: match.match_id,
+                  name: match.display_name ?? '',
+                  other: match.other_id,
+                },
+              })
+            }
+          />
           <SecondaryButton
             title="Denunciar"
             onPress={() =>

@@ -13,6 +13,7 @@ Estado das decisões: **CONFIRMADO** = dito pelo usuário; **ADOTADO** = resolvi
 | D-05 | Stack aprovada: Expo + React Native + TypeScript (Android), Supabase, painel React + Vite (ADR-001 a 010). |
 | D-06 | Licença: todos os direitos reservados (repositório público só para consulta). |
 | D-07 | Conta Google Play será criada pelo usuário apenas na hora de publicar. |
+| D-08 | ADOTADO (PO/Orquestrador, autorização geral do usuário em 2026-12-11): ao concluir a exclusão de conta, o match e a conversa somem também para o outro participante (exclusão completa, LGPD). Substitui o critério "mostrar conta removida" do US-04. Revisável. |
 
 ## Conflitos resolvidos (ADOTADO)
 | OQ | Decisão | Motivo |
