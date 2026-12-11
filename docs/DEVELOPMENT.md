@@ -29,6 +29,21 @@ pnpm --filter @meet-and-eat/web dev          # painel em http://localhost:5173
 ```
 Os e-mails de código do Supabase local ficam no Mailpit (http://127.0.0.1:54324), não vão para caixas reais. Os modelos em `supabase/templates/` mostram o código de 6 dígitos (`{{ .Token }}`) que o app pede; depois de mudar um modelo, reinicie o banco (`pnpm exec supabase stop` e `pnpm db:start`).
 
+## Operador de restaurante local (painel web)
+O `supabase/seed.sql` cria, **só no banco local**, um operador fictício vinculado ao restaurante fictício "Cozinha Exemplo Mar":
+- e-mail: `operador@exemplo.com` (domínio de exemplo; nenhum e-mail sai da máquina)
+- login: no painel (`http://localhost:5173`), informe o e-mail e use o código de 6 dígitos que aparece no Mailpit (http://127.0.0.1:54324). Não há senha.
+
+O seed roda no `pnpm db:start` da primeira vez e a cada `pnpm db:reset`. Para vincular outra conta local, entre como admin no painel ou rode no SQL Editor do Studio local:
+```sql
+update public.profiles set platform_role = 'restaurant_operator', status = 'active', display_name = 'Operador Local'
+  where id = (select id from auth.users where email = 'voce@exemplo.com');
+insert into public.restaurant_members (restaurant_id, user_id)
+select r.id, u.id from public.restaurants r, auth.users u
+where r.name = 'Sushi Teste' and u.email = 'voce@exemplo.com';
+```
+Em produção o vínculo é feito só pelo admin (`admin_link_operator`, auditado).
+
 ## Verificações (as mesmas do CI)
 ```bash
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
