@@ -70,6 +70,10 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #3 (QA): evidência de EXIF removido e do limite de 5 MB em aparelho real + fluxo Maestro — PENDENTE (depende do emulador/aparelho do usuário).
 - PR #3 (QA/Gatekeeper, P3): tempo do onboarding medido desde a criação da conta (medir desde o aceite dos termos); revogar consentimento de gênero deixa conta ativa sem gênero (sair da descoberta e pedir novo aceite); moderação precisa remover a única foto de perfil ativo (função de admin no M5); raio gravado fora da RPC de disponibilidade.
 - OQ-15 (GK-08): retenção de `events` (proposta 13 meses) — criar rotina de expurgo antes do beta.
+- PR #3 (Gatekeeper, P3): N-01 teste de delete no storage sem controle positivo; N-02 rotina de limpeza de arquivos órfãos no storage.
+- PR #4: usuários sem localização não aparecem na descoberta (raio exige distância) — avaliar fallback por bairro.
+- PR #4 (QA, P2 registrado): US-14 "ambos notificados" — notificação push depende do Firebase Cloud Messaging (ADR-006), conta externa que o usuário precisa criar e aprovar. Até lá, o match aparece na aba Matches de quem curtiu primeiro. PENDENTE DE APROVAÇÃO.
+- PR #4 (QA, P3): limite diário de denúncias definido em 10 (PROPOSTA); contexto "encontro" ainda sem tela (chega com as reservas no M4).
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

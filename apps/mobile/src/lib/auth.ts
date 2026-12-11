@@ -43,6 +43,11 @@ export async function loadAccountState(userId: string): Promise<AccountState> {
   };
 }
 
+/** Abrir o app conta como atividade (BR-05); falha aqui não impede o uso. */
+export async function touchActivity(): Promise<void> {
+  await supabase.rpc('touch_activity');
+}
+
 export async function submitBirthDate(isoDate: string): Promise<ProfileStatus> {
   const { data, error } = await supabase.rpc('set_birth_date', { p_birth_date: isoDate });
   if (error) throw error;

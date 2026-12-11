@@ -14,7 +14,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.meetandeat.app"
+      "package": "com.meetandeat.app",
+      "blockedPermissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -28,6 +32,13 @@
           "photosPermission": "O Meet & Eat precisa acessar suas fotos para você escolher as fotos do perfil.",
           "cameraPermission": false,
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O Meet & Eat usa sua localização aproximada (cerca de 1 km) para mostrar pessoas e restaurantes perto de você.",
+          "isAndroidBackgroundLocationEnabled": false
         }
       ]
     ],

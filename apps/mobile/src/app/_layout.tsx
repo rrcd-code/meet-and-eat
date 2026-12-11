@@ -45,7 +45,9 @@ function RootNavigator() {
         <Stack.Screen name="(onboarding)" />
       </Stack.Protected>
       <Stack.Protected guard={ready}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="match/[id]" />
+        <Stack.Screen name="report" options={{ presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
   );

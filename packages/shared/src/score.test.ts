@@ -76,6 +76,12 @@ describe('computeScore', () => {
     expect(reasons).toHaveLength(3);
     expect(reasons[0]?.component).toBe('gastronomia');
     expect(reasons[0]?.text).toBe('Vocês têm restaurante favorito em comum');
+    // empate entre intenção e disponibilidade (15 x 15): desempate alfabético, igual ao servidor
+    expect(reasons.map((r) => r.component)).toEqual([
+      'gastronomia',
+      'estilo_saida',
+      'disponibilidade',
+    ]);
   });
 
   it('marca ausência de horário em comum sem zerar o score (OQ-04)', () => {
@@ -121,9 +127,51 @@ describe('helpers', () => {
     expect(intentCompatibility('ainda_decidindo', 'relacionamento_serio')).toBe(0.5);
     expect(intentCompatibility('conhecer_pessoas', 'relacionamento_serio')).toBe(0);
   });
-  it('distanceFactor usa o menor raio e trata entradas inválidas', () => {
-    expect(distanceFactor(5, 10, 20)).toBe(0.5);
+  it('distanceFactor usa a faixa, o menor raio e trata entradas inválidas', () => {
+    expect(distanceFactor(4.2, 10, 20)).toBeCloseTo(0.8);
+    expect(distanceFactor(1, 10, 20)).toBe(1);
+    expect(distanceFactor(11, 10, 20)).toBe(0);
     expect(distanceFactor(-1, 10, 10)).toBe(0);
     expect(distanceFactor(Number.NaN, 10, 10)).toBe(0);
+  });
+});
+
+describe('paridade com o servidor (G-06)', () => {
+  it('vetor de referência dá 72 — o mesmo valor esperado em supabase/tests/database/03', () => {
+    const a: MatchProfile = {
+      cuisines: ['frutos_do_mar', 'japonesa', 'nordestina'],
+      outingStyles: ['jantar_romantico'],
+      favoriteRestaurantIds: [],
+      intent: 'relacionamento_serio',
+      availability: [{ weekday: 5, period: 'noite' }],
+      priceRange: 2,
+      radiusKm: 10,
+    };
+    const f: MatchProfile = {
+      cuisines: ['italiana', 'japonesa'],
+      outingStyles: ['boteco', 'jantar_romantico'],
+      favoriteRestaurantIds: [],
+      intent: 'ainda_decidindo',
+      availability: [
+        { weekday: 5, period: 'noite' },
+        { weekday: 6, period: 'tarde' },
+      ],
+      priceRange: 3,
+      radiusKm: 20,
+    };
+    expect(computeScore(a, f, 0).score).toBe(72);
+  });
+
+  it('meio ponto arredonda para cima nos dois lados: 92,5 → 93 (GK-1)', () => {
+    const a: MatchProfile = {
+      cuisines: ['frutos_do_mar', 'japonesa', 'nordestina'],
+      outingStyles: ['jantar_romantico'],
+      favoriteRestaurantIds: [],
+      intent: 'relacionamento_serio',
+      availability: [{ weekday: 5, period: 'noite' }],
+      priceRange: 2,
+      radiusKm: 10,
+    };
+    expect(computeScore(a, { ...a, intent: 'ainda_decidindo' }, 0).score).toBe(93);
   });
 });
