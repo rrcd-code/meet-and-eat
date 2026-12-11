@@ -1,10 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import FoodScreen from '@/app/(onboarding)/food';
-import { loadCatalog, saveFood } from '@/lib/onboarding';
+import { loadCatalog, loadSavedFood, saveFood } from '@/lib/onboarding';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
-jest.mock('@/lib/onboarding', () => ({ loadCatalog: jest.fn(), saveFood: jest.fn() }));
+jest.mock('@/lib/onboarding', () => ({
+  loadCatalog: jest.fn(),
+  saveFood: jest.fn(),
+  loadSavedFood: jest.fn(),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };
@@ -12,11 +16,18 @@ jest.mock('react-native-safe-area-context', () => {
 
 const mockedLoad = loadCatalog as jest.MockedFunction<typeof loadCatalog>;
 const mockedSave = saveFood as jest.MockedFunction<typeof saveFood>;
+const mockedSaved = loadSavedFood as jest.MockedFunction<typeof loadSavedFood>;
 
 describe('Onboarding — passo 2 (US-06)', () => {
   beforeEach(() => {
     mockPush.mockReset();
     mockedSave.mockReset().mockResolvedValue();
+    mockedSaved.mockReset().mockResolvedValue({
+      cuisines: [],
+      outingStyles: [],
+      priceRange: null,
+      intent: null,
+    });
     mockedLoad.mockImplementation(async (table) =>
       table === 'catalog_cuisines'
         ? [
@@ -50,5 +61,44 @@ describe('Onboarding — passo 2 (US-06)', () => {
       }),
     );
     expect(mockPush).toHaveBeenCalledWith('/dietary');
+  });
+
+  it('retomada: preenche o que já está salvo e salva sem mudanças (US-10)', async () => {
+    let resolve!: (v: Awaited<ReturnType<typeof loadSavedFood>>) => void;
+    mockedSaved.mockReturnValue(new Promise((r) => (resolve = r)));
+    await render(<FoodScreen />);
+    expect(screen.getByText('Carregando o que você já salvou…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+    await act(async () =>
+      resolve({
+        cuisines: ['japonesa', 'nordestina', 'italiana'],
+        outingStyles: ['boteco'],
+        priceRange: 3,
+        intent: 'conhecer_pessoas',
+      }),
+    );
+    expect(await screen.findByLabelText('Japonesa')).toBeChecked();
+    expect(screen.queryByText('Carregando o que você já salvou…')).toBeNull();
+    expect(screen.getByLabelText('Boteco descontraído')).toBeChecked();
+    expect(screen.getByLabelText('Conhecer pessoas')).toBeSelected();
+    await fireEvent.press(screen.getByRole('button', { name: 'Continuar' }));
+    await waitFor(() =>
+      expect(mockedSave).toHaveBeenCalledWith({
+        cuisines: ['japonesa', 'nordestina', 'italiana'],
+        outingStyles: ['boteco'],
+        priceRange: 3,
+        intent: 'conhecer_pessoas',
+      }),
+    );
+  });
+
+  it('retomada: falha ao carregar não bloqueia — formulário vazio e aviso (US-10)', async () => {
+    mockedSaved.mockRejectedValue(new Error('rede'));
+    await render(<FoodScreen />);
+    expect(await screen.findByText(/Não foi possível carregar o que você já salvou/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await screen.findByLabelText('Japonesa')).not.toBeChecked();
+    await fireEvent.press(screen.getByLabelText('Japonesa'));
+    expect(screen.getByLabelText('Japonesa')).toBeChecked();
   });
 });

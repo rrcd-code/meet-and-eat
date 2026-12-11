@@ -1,12 +1,19 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { loadRestaurants, saveFavorites, type RestaurantOption } from '@/lib/onboarding';
+import {
+  loadRestaurants,
+  loadSavedFavorites,
+  saveFavorites,
+  type RestaurantOption,
+} from '@/lib/onboarding';
+import { useSavedDraft } from '@/lib/use-saved-draft';
 import { MAX_FAVORITES, toggleWithLimit } from '@/lib/onboarding-rules';
 import {
   Body,
   Chip,
   ChipGroup,
   ErrorText,
+  Notice,
   PrimaryButton,
   ScrollScreen,
   SecondaryButton,
@@ -19,6 +26,7 @@ export default function FavoritesScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draft = useSavedDraft(loadSavedFavorites, setSelected);
 
   useEffect(() => {
     loadRestaurants()
@@ -31,7 +39,9 @@ export default function FavoritesScreen() {
     setError(null);
     setBusy(true);
     try {
-      await saveFavorites(selected);
+      // favorito de restaurante que saiu da lista não volta a ser enviado
+      const available = new Set(options.map((o) => o.id));
+      await saveFavorites(selected.filter((id) => available.has(id)));
       router.push('/availability');
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
@@ -44,19 +54,26 @@ export default function FavoritesScreen() {
     <ScrollScreen
       footer={
         <>
-          <PrimaryButton title="Continuar" onPress={handleNext} loading={busy} />
+          <PrimaryButton
+            title="Continuar"
+            onPress={handleNext}
+            disabled={draft.loading || loading}
+            loading={busy}
+          />
           <SecondaryButton title="Pular" onPress={() => router.push('/availability')} />
         </>
       }
     >
       <StepHeader step={4} total={5} title="Restaurantes favoritos" />
       <Body>{`Opcional, até ${MAX_FAVORITES}. Favoritos em comum aumentam a compatibilidade e rendem assunto.`}</Body>
+      {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
+      {draft.error ? <Notice>{draft.error}</Notice> : null}
       {loading ? <Body>Carregando restaurantes…</Body> : null}
       {!loading && options.length === 0 && !error ? (
         <Body>Ainda não há restaurantes parceiros cadastrados. Você pode pular.</Body>
       ) : null}
       <ChipGroup>
-        {options.map((r) => (
+        {(draft.loading ? [] : options).map((r) => (
           <Chip
             key={r.id}
             label={`${r.name} · ${r.neighborhood}`}

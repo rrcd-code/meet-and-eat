@@ -48,6 +48,7 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - **Usuário (aprovação/conta externa):** Firebase para notificações push (US-14), quando quiser
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
+- PR #16 (endurecimento P3 do front, sem funcionalidade nova): retomada do onboarding preenchida (US-10 parcial), GK10-1..4, GK-8, GK11-2/3 — aguardando QA, Gatekeeper e autorização de merge
 
 ## Próximo passo
 Fechar os gates M2–M4 com evidência em aparelho/navegador. Depois, Marco 5 — administração e confiança (admin web, moderação, auditoria, retenção LGPD), mediante aprovação.

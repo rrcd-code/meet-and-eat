@@ -190,6 +190,48 @@ describe('Painel do restaurante', () => {
     expect(screen.queryByText(/Pedido de Ana recusado/)).toBeNull();
   });
 
+  it('recusa que falha não recarrega a lista; a que dá certo recarrega (GK11-2)', async () => {
+    mocked.decideReservation.mockRejectedValueOnce(new ReservationError('reservation_unavailable'));
+    const user = await renderPanel();
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Recusar pedido de Ana' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Recusar pedido' }));
+    await within(dialog).findByRole('alert');
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(1);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Recusar pedido' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(2));
+  });
+
+  it('clicar no fundo fecha o diálogo e devolve o foco (GK11-3)', async () => {
+    const user = await renderPanel();
+    const trigger = screen.getByRole('button', { name: 'Recusar pedido de Ana' });
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog');
+    // clique dentro do diálogo não fecha
+    await user.click(within(dialog).getByText('Motivo (opcional)'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(dialog.parentElement!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocked.decideReservation).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('clicar no fundo durante o envio não fecha (GK11-3)', async () => {
+    let resolve!: () => void;
+    mocked.decideReservation.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    const user = await renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Recusar pedido de Ana' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Recusar pedido' }));
+    await user.click(dialog.parentElement!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await act(async () => resolve());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('falha ao atualizar mantém a última lista e mostra aviso', async () => {
     const user = await renderPanel();
     mocked.getRestaurantRequests.mockRejectedValueOnce(new TypeError('Failed to fetch'));

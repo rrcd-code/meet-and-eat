@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { loadAccountState, touchActivity, type AccountState } from '@/lib/auth';
+import { loadAccountState, touchActivitySafely, type AccountState } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 interface SessionContextValue {
@@ -38,7 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const state = await loadAccountState(userId);
       setAccount(state);
       setError(null);
-      if (state.status === 'active') void touchActivity().catch(() => undefined);
+      if (state.status === 'active') void touchActivitySafely();
     } catch {
       setError('Não foi possível carregar sua conta. Tente novamente.');
     }

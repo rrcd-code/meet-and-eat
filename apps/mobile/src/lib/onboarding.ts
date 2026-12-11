@@ -1,5 +1,11 @@
 import { supabase } from './supabase';
-import { CONSENT_VERSION, type Gender, type Intent, type Slot } from './onboarding-rules';
+import {
+  CONSENT_VERSION,
+  type Gender,
+  type Intent,
+  type Period,
+  type Slot,
+} from './onboarding-rules';
 
 export interface CatalogItem {
   key: string;
@@ -200,4 +206,125 @@ export async function saveAvailability(slots: Slot[], radiusKm: number): Promise
 export async function completeOnboarding(): Promise<void> {
   const { error } = await supabase.rpc('complete_onboarding');
   if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Retomada do onboarding (US-10): lê o que já está salvo para preencher cada
+// passo. Só tabelas que o próprio usuário pode ler (RLS "select own").
+// ---------------------------------------------------------------------------
+
+export interface SavedBasics {
+  displayName: string;
+  gender: Gender | null;
+  seeking: Gender[];
+  neighborhood: string;
+}
+
+export async function loadSavedBasics(): Promise<SavedBasics> {
+  const profileId = await uid();
+  const [profile, priv] = await Promise.all([
+    supabase.from('profiles').select('display_name').eq('id', profileId).maybeSingle(),
+    supabase
+      .from('profile_private')
+      .select('gender, seeking, neighborhood')
+      .eq('profile_id', profileId)
+      .maybeSingle(),
+  ]);
+  const p = check(profile) as { display_name: string | null } | null;
+  const q = check(priv) as {
+    gender: Gender | null;
+    seeking: Gender[] | null;
+    neighborhood: string | null;
+  } | null;
+  return {
+    displayName: p?.display_name ?? '',
+    gender: q?.gender ?? null,
+    seeking: q?.seeking ?? [],
+    neighborhood: q?.neighborhood ?? '',
+  };
+}
+
+export interface SavedFood {
+  cuisines: string[];
+  outingStyles: string[];
+  priceRange: number | null;
+  intent: Intent | null;
+}
+
+export async function loadSavedFood(): Promise<SavedFood> {
+  const profileId = await uid();
+  const row = check(
+    await supabase
+      .from('food_profiles')
+      .select('cuisines, outing_styles, price_range, relationship_intent')
+      .eq('profile_id', profileId)
+      .maybeSingle(),
+  ) as {
+    cuisines: string[] | null;
+    outing_styles: string[] | null;
+    price_range: number | null;
+    relationship_intent: Intent | null;
+  } | null;
+  return {
+    cuisines: row?.cuisines ?? [],
+    outingStyles: row?.outing_styles ?? [],
+    priceRange: row?.price_range ?? null,
+    intent: row?.relationship_intent ?? null,
+  };
+}
+
+export interface SavedDietary {
+  restrictions: string[];
+  /** Consentimento de restrições alimentares ainda ativo. */
+  authorized: boolean;
+}
+
+export async function loadSavedDietary(): Promise<SavedDietary> {
+  const profileId = await uid();
+  const [row, consents] = await Promise.all([
+    supabase
+      .from('dietary_private')
+      .select('restrictions')
+      .eq('profile_id', profileId)
+      .maybeSingle(),
+    activeConsents(),
+  ]);
+  const r = check(row) as { restrictions: string[] | null } | null;
+  const authorized = consents.includes('restricoes_alimentares');
+  return { restrictions: authorized ? (r?.restrictions ?? []) : [], authorized };
+}
+
+export async function loadSavedFavorites(): Promise<string[]> {
+  const profileId = await uid();
+  const rows = check(
+    await supabase
+      .from('favorite_restaurants')
+      .select('restaurant_id')
+      .eq('profile_id', profileId)
+      .order('created_at'),
+  ) as { restaurant_id: string }[] | null;
+  return (rows ?? []).map((r) => r.restaurant_id);
+}
+
+export interface SavedAvailability {
+  slots: Slot[];
+  radiusKm: number | null;
+}
+
+export async function loadSavedAvailability(): Promise<SavedAvailability> {
+  const profileId = await uid();
+  const [slots, priv] = await Promise.all([
+    supabase
+      .from('availability')
+      .select('weekday, period')
+      .eq('profile_id', profileId)
+      .order('weekday'),
+    supabase.from('profile_private').select('radius_km').eq('profile_id', profileId).maybeSingle(),
+  ]);
+  const s = check(slots) as { weekday: number; period: Period }[] | null;
+  const p = check(priv) as { radius_km: number | null } | null;
+  return {
+    slots: (s ?? []).map((x) => ({ weekday: x.weekday, period: x.period })),
+    radiusKm: p?.radius_km ?? null,
+  };
 }

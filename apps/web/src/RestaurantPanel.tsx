@@ -170,12 +170,14 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
     setBusyId(request.request_id);
     setNotice(null);
     setDeclineError(null);
+    let ok = false;
     try {
       await decideReservation(request.request_id, confirm, reason);
       setNotice({
         kind: 'ok',
         text: `Pedido de ${request.contact_first_name} ${confirm ? 'confirmado' : 'recusado'}.`,
       });
+      ok = true;
       return true;
     } catch (e) {
       // Na recusa o erro aparece dentro do diálogo, que continua aberto.
@@ -185,8 +187,11 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
     } finally {
       submitting.current = false;
       setBusyId(null);
-      setHistoryVersion((v) => v + 1);
-      refresh();
+      // GK11-2: recusa que falhou não recarrega a lista (o diálogo segue aberto com o erro).
+      if (ok || confirm) {
+        setHistoryVersion((v) => v + 1);
+        refresh();
+      }
     }
   }
 
@@ -458,7 +463,13 @@ function DeclineDialog({ request, busy, error, onCancel, onSubmit }: DialogProps
   }
 
   return (
-    <div className="backdrop">
+    // GK11-3: clicar no fundo (fora do diálogo) fecha, como Esc e "Voltar".
+    <div
+      className="backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel();
+      }}
+    >
       <form
         className="card dialog"
         role="dialog"

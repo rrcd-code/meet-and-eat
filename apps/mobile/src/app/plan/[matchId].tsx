@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import {
   cancelReservation,
   loadMatches,
@@ -30,6 +30,7 @@ import {
   Chip,
   ChipGroup,
   ErrorText,
+  Notice,
   PrimaryButton,
   ScrollScreen,
   SecondaryButton,
@@ -52,8 +53,17 @@ export default function PlanScreen() {
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
-  const [slots, setSlots] = useState<string[] | null>(null);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
+  // Horários do par restaurante+dia: guardados com a chave da busca e derivados
+  // no render, sem setState síncrono no efeito (react-hooks/set-state-in-effect).
+  const [slotsResult, setSlotsResult] = useState<{
+    key: string;
+    slots: string[] | null;
+    error: string | null;
+  } | null>(null);
+  const slotsKey = restaurantId && date ? `${restaurantId}|${date}` : null;
+  const current = slotsResult && slotsResult.key === slotsKey ? slotsResult : null;
+  const slots = current?.slots ?? null;
+  const slotsError = current?.error ?? null;
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -63,6 +73,23 @@ export default function PlanScreen() {
   const inFlight = useRef(false);
   // id da outra pessoa para a denúncia: vem do parâmetro ou dos dados do match
   const [otherId, setOtherId] = useState<string | null>(other || null);
+  const [otherError, setOtherError] = useState(false);
+  // GK10-3: busca os matches uma vez por instância da tela (só tenta de novo após falha)
+  const matchesLoaded = useRef(false);
+
+  const loadOther = useCallback(async () => {
+    if (other || !matchId || matchesLoaded.current) return;
+    matchesLoaded.current = true;
+    try {
+      const all = await loadMatches();
+      setOtherId(all.find((x) => x.match_id === matchId)?.other_id ?? null);
+      setOtherError(false);
+    } catch {
+      // GK10-4: falha aqui só esconde o atalho de denúncia; os planos continuam visíveis
+      matchesLoaded.current = false;
+      setOtherError(true);
+    }
+  }, [matchId, other]);
 
   const load = useCallback(async () => {
     if (!matchId) return;
@@ -71,14 +98,12 @@ export default function PlanScreen() {
       setRestaurants(rs);
       setPlans(ps);
       setLoadError(null);
-      if (!other) {
-        const all = await loadMatches();
-        setOtherId(all.find((x) => x.match_id === matchId)?.other_id ?? null);
-      }
     } catch {
       setLoadError('Não foi possível carregar o planejamento. Puxe para atualizar.');
+      return;
     }
-  }, [matchId, other]);
+    await loadOther();
+  }, [matchId, loadOther]);
 
   // Sem push por enquanto (PENDENTE DE APROVAÇÃO): atualiza ao voltar para a tela e ao puxar.
   useFocusEffect(
@@ -94,18 +119,30 @@ export default function PlanScreen() {
   }
 
   useEffect(() => {
-    setSlot(null);
-    setSlots(null);
-    setSlotsError(null);
     if (!restaurantId || !date) return;
+    const key = `${restaurantId}|${date}`;
     let active = true;
     loadRestaurantSlots(restaurantId, date)
-      .then((s) => active && setSlots(s))
-      .catch((e) => active && setSlotsError(planErrorMessage(e)));
+      .then((s) => {
+        if (active) setSlotsResult({ key, slots: s, error: null });
+      })
+      .catch((e) => {
+        if (active) setSlotsResult({ key, slots: null, error: planErrorMessage(e) });
+      });
     return () => {
       active = false;
     };
   }, [restaurantId, date]);
+
+  // trocar restaurante ou dia descarta o horário escolhido (no evento, não num efeito)
+  function chooseRestaurant(id: string) {
+    setRestaurantId(id);
+    setSlot(null);
+  }
+  function chooseDate(d: string) {
+    setDate(d);
+    setSlot(null);
+  }
 
   async function submit() {
     if (!matchId || !restaurantId || !slot || inFlight.current) return;
@@ -116,6 +153,7 @@ export default function PlanScreen() {
       await proposeDate(matchId, restaurantId, slot);
       setRestaurantId(null);
       setDate(null);
+      setSlot(null);
       await load();
     } catch (e) {
       setFormError(planErrorMessage(e));
@@ -153,6 +191,18 @@ export default function PlanScreen() {
   }
 
   const state: PlanState = derivePlanState(plans ?? [], new Date());
+  const statusLabel = state.plan ? planStatusLabel(state) : null;
+
+  // GK10-2: anuncia ao leitor de tela quando o status muda (não na primeira carga)
+  const lastStatus = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (plans === null) return;
+    const previous = lastStatus.current;
+    lastStatus.current = statusLabel;
+    if (previous !== undefined && statusLabel && statusLabel !== previous) {
+      AccessibilityInfo.announceForAccessibility(statusLabel);
+    }
+  }, [plans, statusLabel]);
   const actions = allowedActions(state);
   const days = nextDays(new Date());
   const person = name || 'essa pessoa';
@@ -175,7 +225,7 @@ export default function PlanScreen() {
 
       {state.plan ? (
         <View style={styles.card} accessibilityLabel="Plano atual">
-          <Text style={styles.status}>{planStatusLabel(state)}</Text>
+          <Text style={styles.status}>{statusLabel}</Text>
           <Text style={styles.name}>{state.plan.restaurant_name}</Text>
           <Text style={styles.meta}>
             {state.plan.restaurant_neighborhood ? `${state.plan.restaurant_neighborhood} · ` : ''}
@@ -249,6 +299,10 @@ export default function PlanScreen() {
                 })
               }
             />
+          ) : otherError ? (
+            <Notice>
+              Não foi possível carregar o atalho de denúncia agora. Puxe para atualizar.
+            </Notice>
           ) : null}
         </View>
       ) : null}
@@ -266,7 +320,7 @@ export default function PlanScreen() {
                   single
                   label={`${r.name} · ${r.neighborhood}`}
                   selected={r.restaurant_id === restaurantId}
-                  onPress={() => setRestaurantId(r.restaurant_id)}
+                  onPress={() => chooseRestaurant(r.restaurant_id)}
                 />
               ))}
             </ChipGroup>
@@ -282,7 +336,7 @@ export default function PlanScreen() {
                     single
                     label={d.label}
                     selected={d.date === date}
-                    onPress={() => setDate(d.date)}
+                    onPress={() => chooseDate(d.date)}
                   />
                 ))}
               </ChipGroup>

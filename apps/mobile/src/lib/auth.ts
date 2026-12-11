@@ -43,9 +43,25 @@ export async function loadAccountState(userId: string): Promise<AccountState> {
   };
 }
 
-/** Abrir o app conta como atividade (BR-05); falha aqui não impede o uso. */
+/** Abrir o app conta como atividade (BR-05). Rejeita se o servidor recusar. */
 export async function touchActivity(): Promise<void> {
-  await supabase.rpc('touch_activity');
+  const { error } = await supabase.rpc('touch_activity');
+  if (error) throw error;
+}
+
+/**
+ * Versão não bloqueante (GK-8): nunca rejeita, mas em desenvolvimento registra
+ * a falha — só o código do erro, sem id de usuário ou outro dado pessoal.
+ */
+export async function touchActivitySafely(): Promise<void> {
+  try {
+    await touchActivity();
+  } catch (e) {
+    if (__DEV__) {
+      const code = (e as { code?: unknown } | null)?.code;
+      console.warn(`[touch_activity] falhou (${typeof code === 'string' ? code : 'sem código'})`);
+    }
+  }
 }
 
 export async function submitBirthDate(isoDate: string): Promise<ProfileStatus> {

@@ -9,14 +9,17 @@ import {
   toggleWithLimit,
   type Intent,
 } from '@/lib/onboarding-rules';
-import { loadCatalog, saveFood, type CatalogItem } from '@/lib/onboarding';
+import { loadCatalog, loadSavedFood, saveFood, type CatalogItem } from '@/lib/onboarding';
+import { useSavedDraft } from '@/lib/use-saved-draft';
 import {
+  Body,
   Chip,
   ChipGroup,
   ErrorText,
   PrimaryButton,
   ScrollScreen,
   Section,
+  Notice,
   StepHeader,
 } from '@/ui/components';
 
@@ -32,6 +35,12 @@ export default function FoodScreen() {
   const [intent, setIntent] = useState<Intent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draft = useSavedDraft(loadSavedFood, (saved) => {
+    setCuisines(saved.cuisines);
+    setStyles(saved.outingStyles);
+    setPrice(saved.priceRange);
+    setIntent(saved.intent);
+  });
 
   useEffect(() => {
     Promise.all([loadCatalog('catalog_cuisines'), loadCatalog('catalog_outing_styles')])
@@ -61,64 +70,75 @@ export default function FoodScreen() {
   return (
     <ScrollScreen
       footer={
-        <PrimaryButton title="Continuar" onPress={handleNext} disabled={!ready} loading={busy} />
+        <PrimaryButton
+          title="Continuar"
+          onPress={handleNext}
+          disabled={!ready || draft.loading}
+          loading={busy}
+        />
       }
     >
       <StepHeader step={2} total={5} title="O que você ama comer?" />
-      <Section
-        label="Culinárias"
-        hint={`Escolha de ${MIN_CUISINES} a ${MAX_CUISINES}. Selecionadas: ${cuisines.length}`}
-      >
-        <ChipGroup>
-          {cuisineOptions.map((c) => (
-            <Chip
-              key={c.key}
-              label={c.label}
-              selected={cuisines.includes(c.key)}
-              disabled={!cuisines.includes(c.key) && cuisines.length >= MAX_CUISINES}
-              onPress={() => setCuisines(toggleWithLimit(cuisines, c.key, MAX_CUISINES))}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
-      <Section label="Como você gosta de sair">
-        <ChipGroup>
-          {styleOptions.map((s) => (
-            <Chip
-              key={s.key}
-              label={s.label}
-              selected={styles.includes(s.key)}
-              onPress={() => setStyles(toggleWithLimit(styles, s.key, 7))}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
-      <Section label="Faixa de preço preferida">
-        <ChipGroup>
-          {PRICES.map((p) => (
-            <Chip
-              key={p}
-              label={PRICE_LABEL[p]}
-              single
-              selected={price === p}
-              onPress={() => setPrice(p)}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
-      <Section label="O que você procura">
-        <ChipGroup>
-          {INTENTS.map((i) => (
-            <Chip
-              key={i}
-              label={INTENT_LABEL[i]}
-              single
-              selected={intent === i}
-              onPress={() => setIntent(i)}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
+      {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
+      {draft.error ? <Notice>{draft.error}</Notice> : null}
+      {draft.loading ? null : (
+        <>
+          <Section
+            label="Culinárias"
+            hint={`Escolha de ${MIN_CUISINES} a ${MAX_CUISINES}. Selecionadas: ${cuisines.length}`}
+          >
+            <ChipGroup>
+              {cuisineOptions.map((c) => (
+                <Chip
+                  key={c.key}
+                  label={c.label}
+                  selected={cuisines.includes(c.key)}
+                  disabled={!cuisines.includes(c.key) && cuisines.length >= MAX_CUISINES}
+                  onPress={() => setCuisines(toggleWithLimit(cuisines, c.key, MAX_CUISINES))}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+          <Section label="Como você gosta de sair">
+            <ChipGroup>
+              {styleOptions.map((s) => (
+                <Chip
+                  key={s.key}
+                  label={s.label}
+                  selected={styles.includes(s.key)}
+                  onPress={() => setStyles(toggleWithLimit(styles, s.key, 7))}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+          <Section label="Faixa de preço preferida">
+            <ChipGroup>
+              {PRICES.map((p) => (
+                <Chip
+                  key={p}
+                  label={PRICE_LABEL[p]}
+                  single
+                  selected={price === p}
+                  onPress={() => setPrice(p)}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+          <Section label="O que você procura">
+            <ChipGroup>
+              {INTENTS.map((i) => (
+                <Chip
+                  key={i}
+                  label={INTENT_LABEL[i]}
+                  single
+                  selected={intent === i}
+                  onPress={() => setIntent(i)}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+        </>
+      )}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );

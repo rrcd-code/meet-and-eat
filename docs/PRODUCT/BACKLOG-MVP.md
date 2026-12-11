@@ -66,7 +66,7 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - G-08: fixar GitHub Actions por SHA + Dependabot.
 - G-09: login por senha do Supabase ativo por padrão; desativar no projeto hospedado (ADR-005, sem senha).
 - Leitura de `profiles` pelo admin com auditoria (M5).
-- PR #3 (QA, P3): ao retomar o app no meio do onboarding, os campos não vêm preenchidos (dados já salvos no servidor) — preencher no M3/edição de perfil (US-10).
+- ~~PR #3 (QA, P3): ao retomar o app no meio do onboarding, os campos não vêm preenchidos (dados já salvos no servidor) — preencher no M3/edição de perfil (US-10).~~ RESOLVIDO no PR #16 (cada passo carrega o que já está salvo; falha não bloqueia). A tela de edição de perfil (US-10) segue no backlog.
 - PR #3 (QA): evidência de EXIF removido e do limite de 5 MB em aparelho real + fluxo Maestro — PENDENTE (depende do emulador/aparelho do usuário).
 - PR #3 (QA/Gatekeeper, P3): tempo do onboarding medido desde a criação da conta (medir desde o aceite dos termos); revogar consentimento de gênero deixa conta ativa sem gênero (sair da descoberta e pedir novo aceite); moderação precisa remover a única foto de perfil ativo (função de admin no M5); raio gravado fora da RPC de disponibilidade.
 - OQ-15 (GK-08): retenção de `events` (proposta 13 meses) — criar rotina de expurgo antes do beta.
@@ -81,7 +81,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - OQ-17: mensagens de match desfeito ficam guardadas (fechadas para os dois); o inventário LGPD dizia "até exclusão do match" — decidir prazo com o jurídico.
 - PR #5 (QA, P3): `reports.reported_id` vira nulo quando o denunciado exclui a conta — o admin usa o arquivo de conversas; avaliar guardar um identificador pseudônimo.
 - PR #5: Edge Function `delete-account` sem teste automatizado — validar no emulador e criar teste de integração no M6.
-- GK-7/GK-8 (PR #4, P3): "pass" da denúncia conta no limite por minuto; `touchActivity` ignora erro sem registrar.
+- GK-7 (PR #4, P3): "pass" da denúncia conta no limite por minuto.
+- ~~GK-8 (PR #4, P3): `touchActivity` ignora erro sem registrar.~~ RESOLVIDO no PR #16 (continua não bloqueante; em dev registra só o código do erro).
 - PR #9 (QA, P3-4): notificações de reserva (US-21/22) ficam para o próximo PR. ~~Evento `reserva_confirmada` (US-33)~~ RESOLVIDO no PR #15 (com `proposta_encontro`; PROPOSTA: atribuído ao pseudo_id de quem propôs).
 - GK9-1 (PR #9, Gatekeeper, P3): US-31 convite por e-mail não implementado — `admin_link_operator` exige conta já existente. Desvio PROPOSTA, aguardando PO.
 - ~~GK9-2 (PR #9, Gatekeeper, P3): adicionar testes pgTAP com `anon` para as RPCs do M4 (devem falhar sem sessão).~~ RESOLVIDO no PR #15.
@@ -90,13 +91,15 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #15 (QA, P3): no Supabase real, conferir se `service_role` mantém EXECUTE nas funções de gatilho `private.validate_reservation_transition()` e `private.touch_proposal()` (privilégio padrão do projeto) e decidir se ele também deve ser revogado.
 - GK9-3 (PR #9, Gatekeeper, P3): rotina de expurgo de `reservation_requests` após 12 meses — PENDENTE.
 - GK9-4 (PR #9, Gatekeeper, P3): vínculo de operador pula a checagem de idade do onboarding — PO confirmar.
-- GK10-1 (PR #10, P3): timeout global do Jest subiu para 15 s por lentidão no CI; restringir às suítes de tela ou ajustar workers.
-- GK10-2 (PR #10, P3): mudanças de status do plano não são anunciadas ao leitor de tela.
-- GK10-3 (PR #10, P3): `get_my_matches` é buscado de novo a cada foco da tela do plano.
-- GK10-4 (PR #10, P3): se `get_my_matches` falha sem `other`, a tela do plano mostra erro geral mesmo com os planos carregados.
+- ~~GK10-1 (PR #10, P3): timeout global do Jest subiu para 15 s por lentidão no CI; restringir às suítes de tela ou ajustar workers.~~ RESOLVIDO no PR #16.
+- ~~GK10-2 (PR #10, P3): mudanças de status do plano não são anunciadas ao leitor de tela.~~ RESOLVIDO no PR #16.
+- ~~GK10-3 (PR #10, P3): `get_my_matches` é buscado de novo a cada foco da tela do plano.~~ RESOLVIDO no PR #16.
+- ~~GK10-4 (PR #10, P3): se `get_my_matches` falha sem `other`, a tela do plano mostra erro geral mesmo com os planos carregados.~~ RESOLVIDO no PR #16.
 - GK11-1 (PR #11, P3): histórico mostra o nome do operador — PO confirmar.
-- GK11-2 (PR #11, P3): a lista é recarregada mesmo quando a recusa falha.
-- GK11-3 (PR #11, P3): clicar fora do diálogo de recusa não o fecha.
+- ~~GK11-2 (PR #11, P3): a lista é recarregada mesmo quando a recusa falha.~~ RESOLVIDO no PR #16.
+- ~~GK11-3 (PR #11, P3): clicar fora do diálogo de recusa não o fecha.~~ RESOLVIDO no PR #16.
+- PR #16 (QA, P3): a política de SELECT de `dietary_private` não exige consentimento `restricoes_alimentares` ativo (o app filtra ao ler), e revogar o consentimento apaga as restrições em vez de só ocultá-las — avaliar checar consentimento na RLS e confirmar com o PO se a exclusão na revogação é o comportamento desejado.
+- ~~PR #16 (QA, P2): `pnpm lint` não rodava o ESLint do app (`expo lint` sob `pnpm -r` saía 0 sem analisar).~~ RESOLVIDO no PR #16 (script `eslint src`; erro `set-state-in-effect` da tela do plano corrigido).
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

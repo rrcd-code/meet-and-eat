@@ -11,6 +11,7 @@ import {
 } from '@/lib/onboarding-rules';
 import {
   listPhotos,
+  loadSavedBasics,
   removePhoto,
   saveBasics,
   signedPhotoUrl,
@@ -18,7 +19,9 @@ import {
   type PhotoRow,
 } from '@/lib/onboarding';
 import { PhotoTooLargeError, pickProfilePhoto } from '@/lib/photos';
+import { useSavedDraft } from '@/lib/use-saved-draft';
 import {
+  Body,
   Chip,
   ChipGroup,
   ErrorText,
@@ -26,6 +29,7 @@ import {
   PrimaryButton,
   ScrollScreen,
   Section,
+  Notice,
   StepHeader,
 } from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
@@ -40,6 +44,12 @@ export default function BasicsScreen() {
   const [photos, setPhotos] = useState<(PhotoRow & { url: string | null })[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draft = useSavedDraft(loadSavedBasics, (saved) => {
+    setDisplayName(saved.displayName);
+    setGender(saved.gender);
+    setSeeking(saved.seeking);
+    setNeighborhood(saved.neighborhood);
+  });
 
   useEffect(() => {
     listPhotos()
@@ -104,16 +114,25 @@ export default function BasicsScreen() {
   return (
     <ScrollScreen
       footer={
-        <PrimaryButton title="Continuar" onPress={handleNext} disabled={!ready} loading={busy} />
+        <PrimaryButton
+          title="Continuar"
+          onPress={handleNext}
+          disabled={!ready || draft.loading}
+          loading={busy}
+        />
       }
     >
       <StepHeader step={1} total={5} title="Sobre você" />
-      <Field
-        label="Como quer ser chamado(a)"
-        value={displayName}
-        onChangeText={setDisplayName}
-        maxLength={40}
-      />
+      {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
+      {draft.error ? <Notice>{draft.error}</Notice> : null}
+      {draft.loading ? null : (
+        <Field
+          label="Como quer ser chamado(a)"
+          value={displayName}
+          onChangeText={setDisplayName}
+          maxLength={40}
+        />
+      )}
       <Section
         label="Fotos"
         hint={`De 1 a ${MAX_PHOTOS}. A localização da foto é removida antes do envio.`}
@@ -143,38 +162,42 @@ export default function BasicsScreen() {
           ) : null}
         </View>
       </Section>
-      <Section label="Seu gênero">
-        <ChipGroup>
-          {GENDERS.map((g) => (
-            <Chip
-              key={g}
-              label={GENDER_LABEL[g]}
-              single
-              selected={gender === g}
-              onPress={() => setGender(g)}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
-      <Section label="Quero conhecer" hint="Pode escolher mais de uma opção.">
-        <ChipGroup>
-          {GENDERS.map((g) => (
-            <Chip
-              key={g}
-              label={SEEKING_LABEL[g]}
-              selected={seeking.includes(g)}
-              onPress={() => setSeeking(toggleWithLimit(seeking, g, 3))}
-            />
-          ))}
-        </ChipGroup>
-      </Section>
-      <Field
-        label="Bairro (opcional)"
-        value={neighborhood}
-        onChangeText={setNeighborhood}
-        maxLength={80}
-        placeholder="Ex.: Boa Viagem"
-      />
+      {draft.loading ? null : (
+        <>
+          <Section label="Seu gênero">
+            <ChipGroup>
+              {GENDERS.map((g) => (
+                <Chip
+                  key={g}
+                  label={GENDER_LABEL[g]}
+                  single
+                  selected={gender === g}
+                  onPress={() => setGender(g)}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+          <Section label="Quero conhecer" hint="Pode escolher mais de uma opção.">
+            <ChipGroup>
+              {GENDERS.map((g) => (
+                <Chip
+                  key={g}
+                  label={SEEKING_LABEL[g]}
+                  selected={seeking.includes(g)}
+                  onPress={() => setSeeking(toggleWithLimit(seeking, g, 3))}
+                />
+              ))}
+            </ChipGroup>
+          </Section>
+          <Field
+            label="Bairro (opcional)"
+            value={neighborhood}
+            onChangeText={setNeighborhood}
+            maxLength={80}
+            placeholder="Ex.: Boa Viagem"
+          />
+        </>
+      )}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );
