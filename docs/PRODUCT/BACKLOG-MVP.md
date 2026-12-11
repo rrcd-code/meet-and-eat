@@ -86,6 +86,13 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - GK9-2 (PR #9, Gatekeeper, P3): adicionar testes pgTAP com `anon` para as RPCs do M4 (devem falhar sem sessão).
 - GK9-3 (PR #9, Gatekeeper, P3): rotina de expurgo de `reservation_requests` após 12 meses — PENDENTE.
 - GK9-4 (PR #9, Gatekeeper, P3): vínculo de operador pula a checagem de idade do onboarding — PO confirmar.
+- GK10-1 (PR #10, P3): timeout global do Jest subiu para 15 s por lentidão no CI; restringir às suítes de tela ou ajustar workers.
+- GK10-2 (PR #10, P3): mudanças de status do plano não são anunciadas ao leitor de tela.
+- GK10-3 (PR #10, P3): `get_my_matches` é buscado de novo a cada foco da tela do plano.
+- GK10-4 (PR #10, P3): se `get_my_matches` falha sem `other`, a tela do plano mostra erro geral mesmo com os planos carregados.
+- GK11-1 (PR #11, P3): histórico mostra o nome do operador — PO confirmar.
+- GK11-2 (PR #11, P3): a lista é recarregada mesmo quando a recusa falha.
+- GK11-3 (PR #11, P3): clicar fora do diálogo de recusa não o fecha.
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.
