@@ -3,7 +3,10 @@ import DiscoverScreen from '@/app/(tabs)/index';
 import { interact, loadFeed, updateApproxLocation, type Candidate } from '@/lib/discovery';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
+jest.mock('expo-router', () => ({
+  router: { push: (...a: unknown[]) => mockPush(...a) },
+  useFocusEffect: jest.fn(),
+}));
 jest.mock('@/lib/discovery', () => ({
   interact: jest.fn(),
   isRateLimited: (e: { code?: string }) => e?.code === '53400',
@@ -47,7 +50,7 @@ describe('Descoberta (US-11, US-12, US-14)', () => {
     await render(<DiscoverScreen />);
     expect(await screen.findByText('87%')).toBeTruthy();
     expect(screen.getByText('• Vocês dois curtem Japonesa e Nordestina')).toBeTruthy();
-    expect(screen.getByText('a 3 km')).toBeTruthy();
+    expect(screen.getByText('até 3 km')).toBeTruthy();
   });
 
   it('curtida recíproca abre a tela do match', async () => {

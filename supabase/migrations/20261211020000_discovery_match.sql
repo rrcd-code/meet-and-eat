@@ -6,7 +6,8 @@
 -- ---------------------------------------------------------------------------
 alter table public.profile_private
   add column lat_rounded numeric(5, 2) check (lat_rounded between -90 and 90),
-  add column lng_rounded numeric(5, 2) check (lng_rounded between -180 and 180);
+  add column lng_rounded numeric(5, 2) check (lng_rounded between -180 and 180),
+  add column location_updated_at timestamptz;
 
 alter table public.restaurants
   add column lat numeric(8, 6) check (lat between -90 and 90),
@@ -45,9 +46,11 @@ begin
   if not (select private.can_edit_own(v_uid)) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  -- Contra trilateração (QA): a posição só muda a cada 15 minutos; chamadas antes disso são ignoradas.
   update public.profile_private
-    set lat_rounded = round(p_lat::numeric, 2), lng_rounded = round(p_lng::numeric, 2)
-    where profile_id = v_uid;
+    set lat_rounded = round(p_lat::numeric, 2), lng_rounded = round(p_lng::numeric, 2), location_updated_at = now()
+    where profile_id = v_uid
+      and (location_updated_at is null or location_updated_at < now() - interval '15 minutes');
 end;
 $$;
 
@@ -169,7 +172,26 @@ as $$
   ) and not (select private.is_blocked_between(viewer, candidate));
 $$;
 
--- Quem pode ver as fotos de quem: o dono, candidatos elegíveis e matches ativos
+-- Candidato visível = elegível + dentro do raio dos dois (feed, curtida, denúncia e fotos usam a mesma regra)
+create function private.visible_candidate(viewer uuid, candidate uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select private.mutually_eligible(viewer, candidate)) and exists (
+    select 1 from public.profile_private v, public.profile_private c
+    where v.profile_id = viewer and c.profile_id = candidate
+      and v.lat_rounded is not null and c.lat_rounded is not null
+      and private.distance_km(v.lat_rounded, v.lng_rounded, c.lat_rounded, c.lng_rounded)
+          <= least(v.radius_km, c.radius_km)
+  );
+$$;
+
+revoke all on function private.visible_candidate(uuid, uuid) from public, anon, authenticated;
+
+-- Quem pode ver as fotos de quem: o dono, candidatos visíveis e matches ativos (com o outro ativo)
 create function private.can_view_profile(viewer uuid, owner uuid)
 returns boolean
 language sql
@@ -178,9 +200,10 @@ security definer
 set search_path = ''
 as $$
   select viewer = owner
-    or (select private.mutually_eligible(viewer, owner))
+    or (select private.visible_candidate(viewer, owner))
     or exists (
       select 1 from public.matches m
+      join public.profiles o on o.id = owner and o.status = 'active'
       where m.status = 'active'
         and m.user_a = least(viewer, owner) and m.user_b = greatest(viewer, owner)
     );
@@ -220,6 +243,36 @@ as $$
   end;
 $$;
 
+create function private.valid_score_weights(w jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select w is not null and jsonb_typeof(w) = 'object'
+    and (select bool_and(jsonb_typeof(w -> k) = 'number' and (w ->> k)::numeric >= 0)
+         from unnest(array['gastronomia','estilo_saida','intencao','disponibilidade','preco','distancia']) k)
+    and (select sum((w ->> k)::numeric)
+         from unnest(array['gastronomia','estilo_saida','intencao','disponibilidade','preco','distancia']) k) > 0;
+$$;
+
+create function private.validate_app_config()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.key = 'score_weights' and not private.valid_score_weights(new.value) then
+    raise exception 'invalid score weights' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger app_config_validate
+  before insert or update on public.app_config
+  for each row execute function private.validate_app_config();
+
 create function private.compute_score(viewer uuid, candidate uuid)
 returns jsonb
 language plpgsql
@@ -228,8 +281,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  w jsonb := coalesce((select value from public.app_config where key = 'score_weights'),
-    '{"gastronomia":35,"estilo_saida":20,"intencao":15,"disponibilidade":15,"preco":10,"distancia":5}');
+  w jsonb := (select value from public.app_config where key = 'score_weights');
   fa public.food_profiles; fb public.food_profiles;
   pa public.profile_private; pb public.profile_private;
   v_fav_common int; v_cuisines text[]; v_styles text[]; v_slots int; v_slots_a int; v_slots_b int;
@@ -238,6 +290,10 @@ declare
   c_preco double precision; c_dist double precision; total double precision; score int;
   parts jsonb; reasons jsonb;
 begin
+  -- pesos inválidos nunca derrubam o feed: volta aos pesos iniciais (paridade com validateWeights)
+  if not (select private.valid_score_weights(w)) then
+    w := '{"gastronomia":35,"estilo_saida":20,"intencao":15,"disponibilidade":15,"preco":10,"distancia":5}';
+  end if;
   select * into fa from public.food_profiles where profile_id = viewer;
   select * into fb from public.food_profiles where profile_id = candidate;
   select * into pa from public.profile_private where profile_id = viewer;
@@ -301,17 +357,19 @@ begin
 
   score := greatest(0, least(100, round((select sum((e->>'p')::double precision) from jsonb_array_elements(parts) e))));
   reasons := coalesce((
-    select jsonb_agg(e->>'t' order by (e->>'p')::double precision desc)
+    select jsonb_agg(e->>'t' order by (e->>'p')::double precision desc, e->>'k')
     from (select e from jsonb_array_elements(parts) e
           where (e->>'p')::double precision > 0 and e->>'t' is not null
-          order by (e->>'p')::double precision desc limit 3) s(e)
+          order by (e->>'p')::double precision desc, e->>'k' limit 3) s(e)
   ), '[]'::jsonb);
 
   return jsonb_build_object(
     'score', score,
     'reasons', reasons,
     'has_common_slot', v_slots > 0,
-    'distance_km', case when v_dist is null then null else greatest(1, ceil(v_dist))::int end,
+    -- distância em faixas (até 2, 5, 10, 20, 30, 50 km) para dificultar trilateração (ADR-007, QA)
+    'distance_km', case when v_dist is null then null
+      else (select min(b) from unnest(array[2, 5, 10, 20, 30, 50]) b where b >= v_dist) end,
     'within_radius', v_dist is not null and v_dist <= v_limit
   );
 end;
@@ -355,7 +413,7 @@ begin
     from public.profiles p
     join public.profile_private pp on pp.profile_id = p.id
     where p.id <> v_uid
-      and private.mutually_eligible(v_uid, p.id)
+      and private.visible_candidate(v_uid, p.id)
       and not exists (select 1 from public.interactions i where i.actor_id = v_uid and i.target_id = p.id)
       and not exists (
         select 1 from public.matches m where m.user_a = least(v_uid, p.id) and m.user_b = greatest(v_uid, p.id)
@@ -395,9 +453,11 @@ declare
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   if p_target is null or p_type is null then raise exception 'invalid input' using errcode = '22023'; end if;
-  if not (select private.mutually_eligible(v_uid, p_target)) then
+  if not (select private.visible_candidate(v_uid, p_target)) then
     raise exception 'target not available' using errcode = '42501';
   end if;
+  -- trava por usuário antes de contar: requisições paralelas não furam o limite (US-28, QA)
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 4));
   if (select count(*) from public.interactions where actor_id = v_uid and created_at > now() - interval '1 minute') >= v_limit then
     raise exception 'rate limit' using errcode = '53400';
   end if;
@@ -431,6 +491,16 @@ revoke all on function public.interact(uuid, public.interaction_type) from publi
 grant execute on function public.interact(uuid, public.interaction_type) to authenticated;
 
 -- Desfazer o último "passar" (US-13, BR-06): só se for a interação mais recente e nos últimos 10 minutos
+create table public.pass_undos (
+  actor_id uuid not null references public.profiles (id) on delete cascade,
+  target_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (actor_id, target_id)
+);
+
+alter table public.pass_undos enable row level security;
+revoke all on public.pass_undos from anon, authenticated;
+
 create function public.undo_last_pass()
 returns uuid
 language plpgsql
@@ -446,6 +516,12 @@ begin
     where actor_id = v_uid order by created_at desc limit 1;
   if v_last is null or v_last.type <> 'pass' or v_last.created_at < now() - interval '10 minutes' then
     raise exception 'nothing to undo' using errcode = 'P0002';
+  end if;
+  -- uma vez por card (BR-06)
+  insert into public.pass_undos (actor_id, target_id) values (v_uid, v_last.target_id)
+  on conflict do nothing;
+  if not found then
+    raise exception 'already undone once' using errcode = 'P0002';
   end if;
   delete from public.interactions where actor_id = v_uid and target_id = v_last.target_id;
   return v_last.target_id;
@@ -548,9 +624,12 @@ begin
   if p_description is not null and char_length(p_description) > 2000 then
     raise exception 'description too long' using errcode = '22023';
   end if;
-  -- só denuncia quem a pessoa pôde ver: candidato, match (ativo ou encerrado) ou já interagido
+  if (select count(*) from public.reports where reporter_id = v_uid and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'rate limit' using errcode = '53400';
+  end if;
+  -- só denuncia quem a pessoa pôde ver: candidato visível, match (ativo ou encerrado) ou já interagido
   if not (
-    (select private.mutually_eligible(v_uid, p_target))
+    (select private.visible_candidate(v_uid, p_target))
     or exists (select 1 from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target))
     or exists (select 1 from public.interactions where actor_id = v_uid and target_id = p_target)
   ) then
@@ -645,7 +724,8 @@ alter table public.report_evidence enable row level security;
 revoke all on public.interactions, public.matches, public.blocks, public.reports, public.report_evidence
   from anon, authenticated;
 
-grant select on public.interactions, public.matches, public.blocks, public.reports to authenticated;
+-- matches não é legível direto: o status 'blocked' revelaria o bloqueio (BR-03). Use get_my_matches().
+grant select on public.interactions, public.blocks, public.reports to authenticated;
 grant update (status, handled_by) on public.reports to authenticated;
 grant select on public.report_evidence to authenticated;
 
@@ -653,8 +733,6 @@ grant select on public.report_evidence to authenticated;
 create policy interactions_select_own on public.interactions
   for select to authenticated using (actor_id = (select auth.uid()));
 
-create policy matches_select_participant on public.matches
-  for select to authenticated using ((select auth.uid()) in (user_a, user_b));
 
 -- bloqueios: o bloqueado não sabe que foi bloqueado (BR-03)
 create policy blocks_select_own on public.blocks

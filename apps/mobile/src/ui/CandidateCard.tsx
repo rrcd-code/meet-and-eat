@@ -16,11 +16,7 @@ export function CandidateCard({ candidate }: { candidate: Candidate }) {
 
   const name = candidate.display_name ?? 'Sem nome';
   return (
-    <View
-      style={styles.card}
-      accessible
-      accessibilityLabel={`${name}, ${candidate.age} anos, compatibilidade ${candidate.score} por cento`}
-    >
+    <View style={styles.card}>
       <View style={styles.photo}>
         {uri ? (
           <Image source={{ uri }} style={styles.image} accessibilityIgnoresInvertColors />
@@ -30,11 +26,15 @@ export function CandidateCard({ candidate }: { candidate: Candidate }) {
         </View>
       </View>
       <View style={styles.body}>
-        <Text style={styles.name}>
+        <Text
+          style={styles.name}
+          accessibilityRole="header"
+          accessibilityLabel={`${name}, ${candidate.age} anos, compatibilidade ${candidate.score} por cento`}
+        >
           {name}, {candidate.age}
         </Text>
         {candidate.distance_km !== null ? (
-          <Text style={styles.meta}>a {candidate.distance_km} km</Text>
+          <Text style={styles.meta}>até {candidate.distance_km} km</Text>
         ) : null}
         {candidate.reasons.map((r) => (
           <Text key={r} style={styles.reason}>

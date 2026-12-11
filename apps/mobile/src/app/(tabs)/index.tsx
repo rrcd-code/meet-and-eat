@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import {
   interact,
@@ -59,6 +59,20 @@ export default function DiscoverScreen() {
       active = false;
     };
   }, [apply]);
+
+  // ao voltar da denúncia/match, recarrega o feed (quem foi bloqueado some)
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      loadFeed()
+        .then((f) => setFeed(f))
+        .catch(() => undefined);
+    }, []),
+  );
 
   function refresh() {
     setError(null);
@@ -125,7 +139,7 @@ export default function DiscoverScreen() {
         current ? (
           <View style={styles.actions}>
             <View style={styles.action}>
-              <PrimaryButton title="Passar" onPress={() => void act('pass')} loading={busy} />
+              <SecondaryButton title="Passar" onPress={() => void act('pass')} />
             </View>
             <View style={styles.action}>
               <PrimaryButton title="Curtir" onPress={() => void act('like')} loading={busy} />
@@ -147,7 +161,7 @@ export default function DiscoverScreen() {
             }
           />
         </>
-      ) : (
+      ) : error ? null : (
         <>
           <Title>Por enquanto é só</Title>
           <Body>Não há mais pessoas compatíveis perto de você agora. Volte mais tarde.</Body>
@@ -157,7 +171,12 @@ export default function DiscoverScreen() {
       {canUndo ? (
         <SecondaryButton title="Desfazer último passar" onPress={() => void undo()} />
       ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? (
+        <>
+          <ErrorText>{error}</ErrorText>
+          <PrimaryButton title="Tentar de novo" onPress={refresh} />
+        </>
+      ) : null}
     </ScrollScreen>
   );
 }

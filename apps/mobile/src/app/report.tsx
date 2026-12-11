@@ -21,6 +21,8 @@ export default function ReportScreen() {
   const [description, setDescription] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(true);
   const [busy, setBusy] = useState(false);
+  // evita denúncia duplicada se só o bloqueio falhar e a pessoa tentar de novo
+  const [reported, setReported] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
@@ -29,11 +31,22 @@ export default function ReportScreen() {
     setBusy(true);
     try {
       const ctx = context === 'chat' || context === 'encontro' ? context : 'card';
-      await reportUser({ targetId: target, context: ctx, category, description });
+      if (!reported) {
+        await reportUser({ targetId: target, context: ctx, category, description });
+        setReported(true);
+      }
+    } catch {
+      setError('Não foi possível enviar a denúncia. Tente novamente.');
+      setBusy(false);
+      return;
+    }
+    try {
       if (alsoBlock) await blockUser(target);
       router.back();
     } catch {
-      setError('Não foi possível enviar a denúncia. Tente novamente.');
+      setError(
+        'Denúncia enviada, mas não foi possível bloquear. Toque de novo para tentar bloquear.',
+      );
     } finally {
       setBusy(false);
     }
@@ -43,7 +56,7 @@ export default function ReportScreen() {
     <ScrollScreen
       footer={
         <PrimaryButton
-          title="Enviar denúncia"
+          title={reported ? 'Bloquear' : 'Enviar denúncia'}
           onPress={submit}
           disabled={!category}
           loading={busy}

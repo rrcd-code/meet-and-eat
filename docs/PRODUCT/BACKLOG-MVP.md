@@ -72,6 +72,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - OQ-15 (GK-08): retenção de `events` (proposta 13 meses) — criar rotina de expurgo antes do beta.
 - PR #3 (Gatekeeper, P3): N-01 teste de delete no storage sem controle positivo; N-02 rotina de limpeza de arquivos órfãos no storage.
 - PR #4: usuários sem localização não aparecem na descoberta (raio exige distância) — avaliar fallback por bairro.
+- PR #4 (QA, P2 registrado): US-14 "ambos notificados" — notificação push depende do Firebase Cloud Messaging (ADR-006), conta externa que o usuário precisa criar e aprovar. Até lá, o match aparece na aba Matches de quem curtiu primeiro. PENDENTE DE APROVAÇÃO.
+- PR #4 (QA, P3): limite diário de denúncias definido em 10 (PROPOSTA); contexto "encontro" ainda sem tela (chega com as reservas no M4).
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

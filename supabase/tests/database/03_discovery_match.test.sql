@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(31);
+select plan(37);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A: mulher que busca homens · B: homem que busca mulheres (compatível) · C: homem que busca homens (incompatível)
@@ -69,7 +69,7 @@ select ok(not exists (select 1 from public.get_discovery_feed() where profile_id
   ('30000000-0000-4000-8000-00000000000e', '30000000-0000-4000-8000-000000000009')),
   'feed não mostra perfil pendente nem admin');
 select results_eq($$ select score, distance_km, age from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000b' $$,
-  $$ values (100, 1, 31) $$, 'perfis idênticos no mesmo lugar: score 100, distância mínima 1 km, idade');
+  $$ values (100, 2, 31) $$, 'perfis idênticos no mesmo lugar: score 100, distância em faixa (até 2 km), idade');
 select results_eq($$ select score from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000f' $$,
   $$ values (72) $$, 'paridade com packages/shared: vetor de referência dá 72 (G-06)');
 select results_eq($$ select jsonb_array_length(reasons) <= 3 from public.get_discovery_feed() limit 1 $$, $$ values (true) $$,
@@ -88,6 +88,10 @@ select lives_ok($$ select public.interact('30000000-0000-4000-8000-000000000007'
 select results_eq($$ select public.undo_last_pass()::text $$, $$ values ('30000000-0000-4000-8000-000000000007') $$,
   'desfazer o último passar (US-13)');
 select throws_ok($$ select public.undo_last_pass() $$, 'P0002', null, 'não há o que desfazer duas vezes');
+select lives_ok($$ select public.interact('30000000-0000-4000-8000-000000000007', 'pass') $$, 'passar de novo o mesmo card');
+select throws_ok($$ select public.undo_last_pass() $$, 'P0002', null, 'desfazer só uma vez por card (BR-06)');
+select throws_ok($$ select public.interact('30000000-0000-4000-8000-00000000000d', 'like') $$, '42501', null,
+  'não curte quem está fora do raio');
 reset role;
 
 -- ---------------------------------------------------------------- B curte de volta → match
@@ -96,7 +100,8 @@ select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-0000000
 select results_eq($$ select count(*)::int from public.interactions $$, $$ values (0) $$,
   'B não vê quem curtiu B (só as próprias interações)');
 select ok(public.interact('30000000-0000-4000-8000-00000000000a', 'like') is not null, 'like recíproco cria match (US-14)');
-select results_eq($$ select count(*)::int from public.matches $$, $$ values (1) $$, 'um único match para o par');
+select results_eq($$ select count(*)::int from public.get_my_matches() $$, $$ values (1) $$, 'um único match para o par');
+select throws_ok($$ select status from public.matches $$, '42501', null, 'tabela matches não é legível direto (BR-03)');
 select ok(exists (select 1 from storage.objects where name = '30000000-0000-4000-8000-00000000000a/a.jpg'),
   'match vê a foto do outro no storage');
 reset role;
@@ -144,8 +149,15 @@ select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-0000000
 select throws_ok($$ select public.interact('30000000-0000-4000-8000-000000000007', 'like') $$, '53400', null,
   'limite de curtidas por minuto (US-28)');
 select lives_ok($$ select public.set_approx_location(-8.123456, -34.901234) $$, 'registrar localização aproximada');
+select lives_ok($$ select public.set_approx_location(-8.50, -35.20) $$, 'segunda mudança em menos de 15 min é aceita mas ignorada');
 select results_eq($$ select lat_rounded::text || ',' || lng_rounded::text from public.profile_private $$,
   $$ values ('-8.12,-34.90') $$, 'localização guardada arredondada (~1 km, ADR-007)');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select throws_ok($$ update public.app_config set value = '{"gastronomia":0,"estilo_saida":0,"intencao":0,"disponibilidade":0,"preco":0,"distancia":0}' where key = 'score_weights' $$,
+  '22023', null, 'pesos inválidos são recusados');
 reset role;
 
 select * from finish();
