@@ -73,6 +73,8 @@ begin
   if v_body = '' or char_length(v_body) > v_max_chars then
     raise exception 'invalid message' using errcode = '22023';
   end if;
+  -- trava por usuário antes de contar (paralelismo não fura o limite)
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 5));
   if (select count(*) from public.messages where sender_id = v_uid and created_at > now() - interval '1 minute') >= v_per_minute then
     raise exception 'rate limit' using errcode = '53400';
   end if;
@@ -158,8 +160,12 @@ begin
   if p_description is not null and char_length(p_description) > 2000 then
     raise exception 'description too long' using errcode = '22023';
   end if;
+  if (select count(*) from public.reports where reporter_id = v_uid and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'rate limit' using errcode = '53400';
+  end if;
+  -- só denuncia quem a pessoa pôde ver: candidato visível, match (ativo ou encerrado) ou já interagido
   if not (
-    (select private.mutually_eligible(v_uid, p_target))
+    (select private.visible_candidate(v_uid, p_target))
     or exists (select 1 from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target))
     or exists (select 1 from public.interactions where actor_id = v_uid and target_id = p_target)
   ) then
@@ -172,6 +178,7 @@ begin
   values (v_uid, p_target, v_match, p_context, p_category, nullif(btrim(p_description), ''))
   returning id into v_report;
 
+  -- evidência: cópia das mensagens do match (US-26, F-04)
   if v_match is not null then
     select coalesce(jsonb_agg(jsonb_build_object(
              'id', m.id,
@@ -183,6 +190,11 @@ begin
     insert into public.report_evidence (report_id, snapshot) values (v_report, v_snapshot);
   end if;
 
+  -- quem denunciou deixa de ver o card na descoberta (GK-6)
+  insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, 'pass')
+  on conflict (actor_id, target_id) do nothing;
+
+  -- Evidência (US-26): cópia das mensagens do match é anexada aqui quando o chat existir (próximo PR).
   insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
   values (v_uid, 'report_created', 'reports', v_report::text, jsonb_build_object('category', p_category, 'context', p_context));
   return v_report;
