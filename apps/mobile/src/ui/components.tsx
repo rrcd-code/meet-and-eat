@@ -71,16 +71,21 @@ export function Chip({
   selected,
   onPress,
   disabled,
+  single,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
   disabled?: boolean;
+  /** Escolha única (radio) em vez de múltipla (checkbox). */
+  single?: boolean;
 }) {
   return (
     <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: selected, disabled: !!disabled }}
+      accessibilityRole={single ? 'radio' : 'checkbox'}
+      accessibilityState={
+        single ? { selected, disabled: !!disabled } : { checked: selected, disabled: !!disabled }
+      }
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}

@@ -4,6 +4,7 @@ import { completeOnboarding, saveAvailability } from '@/lib/onboarding';
 import {
   describeMissing,
   PERIOD_LABEL,
+  RADIUS_OPTIONS,
   slotKey,
   toggleSlot,
   WEEKDAY_SHORT,
@@ -11,7 +12,16 @@ import {
   type Slot,
 } from '@/lib/onboarding-rules';
 import { useSession } from '@/providers/session';
-import { Body, Chip, ErrorText, PrimaryButton, ScrollScreen, StepHeader } from '@/ui/components';
+import {
+  Body,
+  Chip,
+  ChipGroup,
+  ErrorText,
+  PrimaryButton,
+  ScrollScreen,
+  Section,
+  StepHeader,
+} from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
 
 const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
@@ -19,6 +29,7 @@ const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
 export default function AvailabilityScreen() {
   const { refreshAccount } = useSession();
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [radius, setRadius] = useState<number>(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const keys = new Set(slots.map(slotKey));
@@ -27,7 +38,7 @@ export default function AvailabilityScreen() {
     setError(null);
     setBusy(true);
     try {
-      await saveAvailability(slots);
+      await saveAvailability(slots, radius);
       await completeOnboarding();
       await refreshAccount(); // status vira "active" e a navegação leva à tela inicial
     } catch (e) {
@@ -55,7 +66,7 @@ export default function AvailabilityScreen() {
         />
       }
     >
-      <StepHeader step={5} total={5} title="Quando você costuma estar livre?" />
+      <StepHeader step={5} total={5} title="Disponibilidade e distância" />
       <Body>Marque os dias e períodos em que topa um encontro. Isso conta na compatibilidade.</Body>
       {WEEKDAY_SHORT.map((day, weekday) => (
         <View key={day} style={styles.row}>
@@ -70,6 +81,19 @@ export default function AvailabilityScreen() {
           ))}
         </View>
       ))}
+      <Section label="Distância máxima para encontros">
+        <ChipGroup>
+          {RADIUS_OPTIONS.map((r) => (
+            <Chip
+              key={r}
+              label={`${r} km`}
+              single
+              selected={radius === r}
+              onPress={() => setRadius(r)}
+            />
+          ))}
+        </ChipGroup>
+      </Section>
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );

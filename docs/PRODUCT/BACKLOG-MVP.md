@@ -66,6 +66,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - G-08: fixar GitHub Actions por SHA + Dependabot.
 - G-09: login por senha do Supabase ativo por padrão; desativar no projeto hospedado (ADR-005, sem senha).
 - Leitura de `profiles` pelo admin com auditoria (M5).
+- PR #3 (QA, P3): ao retomar o app no meio do onboarding, os campos não vêm preenchidos (dados já salvos no servidor) — preencher no M3/edição de perfil (US-10).
+- PR #3 (QA): evidência de EXIF removido e do limite de 5 MB em aparelho real + fluxo Maestro — PENDENTE (depende do emulador/aparelho do usuário).
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

@@ -2,6 +2,9 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 const MAX_SIDE = 1080;
+const MAX_BYTES = 5 * 1024 * 1024;
+
+export class PhotoTooLargeError extends Error {}
 
 /**
  * Abre a galeria e devolve um JPEG de no máximo 1080 px.
@@ -24,5 +27,7 @@ export async function pickProfilePhoto(): Promise<string | null> {
   const context = ImageManipulator.manipulate(asset.uri).resize(resize);
   const image = await context.renderAsync();
   const saved = await image.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+  const size = (await (await fetch(saved.uri)).blob()).size;
+  if (size > MAX_BYTES) throw new PhotoTooLargeError('Foto acima de 5 MB');
   return saved.uri;
 }

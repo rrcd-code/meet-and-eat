@@ -121,7 +121,7 @@ create table public.profile_photos (
   position smallint not null check (position between 0 and 5),
   created_at timestamptz not null default now(),
   unique (profile_id, position),
-  constraint photo_path_owner check (split_part(path, '/', 1) = profile_id::text)
+  constraint photo_path_owner check (path ~ ('^' || profile_id::text || '/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$'))
 );
 
 -- ---------------------------------------------------------------------------
@@ -266,13 +266,46 @@ create policy profile_photos_select_own on storage.objects
   for select to authenticated
   using (bucket_id = 'profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
-create policy profile_photos_insert_own on storage.objects
-  for insert to authenticated
-  with check (bucket_id = 'profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
-create policy profile_photos_delete_own on storage.objects
-  for delete to authenticated
-  using (bucket_id = 'profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- ---------------------------------------------------------------------------
+-- Eventos de métrica pseudonimizados (US-33; LGPD-DATA-INVENTORY: ID pseudônimo estável)
+-- ---------------------------------------------------------------------------
+create table private.settings (key text primary key, value text not null);
+revoke all on private.settings from public, anon, authenticated;
+insert into private.settings (key, value) values ('pseudo_salt', gen_random_uuid()::text || gen_random_uuid()::text);
+
+create table public.events (
+  id bigint generated always as identity primary key,
+  name text not null check (name ~ '^[a-z][a-z0-9_]*$'),
+  user_pseudo_id text not null,
+  props jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index events_name_created_idx on public.events (name, created_at);
+
+create function private.pseudo_id(p_uid uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select encode(sha256(convert_to(p_uid::text || (select value from private.settings where key = 'pseudo_salt'), 'UTF8')), 'hex');
+$$;
+
+revoke all on function private.pseudo_id(uuid) from public, anon, authenticated;
+
+create function private.log_event(p_uid uuid, p_name text, p_props jsonb default '{}'::jsonb)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.events (name, user_pseudo_id, props) values (p_name, private.pseudo_id(p_uid), coalesce(p_props, '{}'));
+$$;
+
+revoke all on function private.log_event(uuid, text, jsonb) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- RPC: concluir onboarding (US-09) — valida tudo no servidor e ativa o perfil
@@ -332,6 +365,8 @@ begin
   end if;
 
   update public.profiles set status = 'active', last_active_at = now() where id = v_uid;
+  perform private.log_event(v_uid, 'onboarding_concluido', jsonb_build_object(
+    'segundos', extract(epoch from now() - (select created_at from public.profiles where id = v_uid))::int));
   return 'active';
 end;
 $$;
@@ -351,11 +386,16 @@ alter table public.dietary_private enable row level security;
 alter table public.availability enable row level security;
 alter table public.favorite_restaurants enable row level security;
 alter table public.profile_photos enable row level security;
+alter table public.events enable row level security;
 
 revoke all on public.catalog_cuisines, public.catalog_outing_styles, public.catalog_dietary_restrictions,
   public.restaurants, public.food_profiles, public.dietary_private, public.availability,
-  public.favorite_restaurants, public.profile_photos
+  public.favorite_restaurants, public.profile_photos, public.events
   from anon, authenticated;
+
+-- events: leitura agregada só pelo admin; escrita só por funções do servidor
+grant select on public.events to authenticated;
+create policy events_admin_read on public.events for select to authenticated using ((select private.is_admin()));
 
 -- Catálogos: leitura para autenticados; escrita só admin
 grant select, insert, update on public.catalog_cuisines, public.catalog_outing_styles,
@@ -398,6 +438,107 @@ $$;
 
 revoke all on function private.can_edit_own(uuid) from public, anon;
 grant execute on function private.can_edit_own(uuid) to authenticated;
+
+-- Fotos no storage: só o dono e só com a conta liberada (QA: menor/suspenso não envia foto)
+create policy profile_photos_insert_own on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and (select private.can_edit_own((select auth.uid())))
+  );
+
+create policy profile_photos_delete_own on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------------------------------------------------------------------------
+-- Perfil ativo mantém os requisitos do onboarding (QA): verificação no fim da transação
+-- ---------------------------------------------------------------------------
+create function private.assert_active_profile_complete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pid uuid := coalesce(new.profile_id, old.profile_id);
+begin
+  if not exists (select 1 from public.profiles where id = v_pid and status = 'active') then
+    return null;
+  end if;
+  if not exists (select 1 from public.profile_photos where profile_id = v_pid) then
+    raise exception 'active profile needs at least one photo' using errcode = '23514';
+  end if;
+  if not exists (select 1 from public.availability where profile_id = v_pid) then
+    raise exception 'active profile needs availability' using errcode = '23514';
+  end if;
+  if not exists (
+    select 1 from public.food_profiles
+    where profile_id = v_pid and cardinality(cuisines) >= 3 and cardinality(outing_styles) >= 1
+      and price_range is not null and relationship_intent is not null
+  ) then
+    raise exception 'active profile needs a complete food profile' using errcode = '23514';
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function private.assert_active_profile_complete() from public, anon, authenticated;
+
+create constraint trigger profile_photos_active_check
+  after delete on public.profile_photos deferrable initially deferred
+  for each row execute function private.assert_active_profile_complete();
+create constraint trigger availability_active_check
+  after delete on public.availability deferrable initially deferred
+  for each row execute function private.assert_active_profile_complete();
+create constraint trigger food_profiles_active_check
+  after update or delete on public.food_profiles deferrable initially deferred
+  for each row execute function private.assert_active_profile_complete();
+
+-- ---------------------------------------------------------------------------
+-- RPCs atômicas para substituir listas (QA: apagar e inserir sem transação perdia dados)
+-- ---------------------------------------------------------------------------
+create function public.set_availability(p_slots jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if jsonb_typeof(p_slots) is distinct from 'array' or jsonb_array_length(p_slots) > 21 then
+    raise exception 'invalid slots' using errcode = '22023';
+  end if;
+  delete from public.availability where profile_id = v_uid;
+  insert into public.availability (profile_id, weekday, period)
+  select distinct v_uid, (e->>'weekday')::smallint, (e->>'period')::public.day_period
+  from jsonb_array_elements(p_slots) e;
+end;
+$$;
+
+create function public.set_favorites(p_restaurant_ids uuid[])
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  delete from public.favorite_restaurants where profile_id = v_uid;
+  insert into public.favorite_restaurants (profile_id, restaurant_id)
+  select v_uid, r from (select distinct unnest(coalesce(p_restaurant_ids, '{}')) as r) s;
+end;
+$$;
+
+revoke all on function public.set_availability(jsonb) from public, anon;
+revoke all on function public.set_favorites(uuid[]) from public, anon;
+grant execute on function public.set_availability(jsonb) to authenticated;
+grant execute on function public.set_favorites(uuid[]) to authenticated;
 
 grant select, insert (profile_id, cuisines, outing_styles, price_range, relationship_intent),
   update (cuisines, outing_styles, price_range, relationship_intent) on public.food_profiles to authenticated;

@@ -1,11 +1,10 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   basicsComplete,
   GENDER_LABEL,
   MAX_PHOTOS,
-  RADIUS_OPTIONS,
   SEEKING_LABEL,
   toggleWithLimit,
   type Gender,
@@ -18,7 +17,7 @@ import {
   uploadPhoto,
   type PhotoRow,
 } from '@/lib/onboarding';
-import { pickProfilePhoto } from '@/lib/photos';
+import { PhotoTooLargeError, pickProfilePhoto } from '@/lib/photos';
 import {
   Chip,
   ChipGroup,
@@ -38,7 +37,6 @@ export default function BasicsScreen() {
   const [gender, setGender] = useState<Gender | null>(null);
   const [seeking, setSeeking] = useState<Gender[]>([]);
   const [neighborhood, setNeighborhood] = useState('');
-  const [radius, setRadius] = useState<number>(10);
   const [photos, setPhotos] = useState<(PhotoRow & { url: string | null })[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +48,7 @@ export default function BasicsScreen() {
           await Promise.all(rows.map(async (r) => ({ ...r, url: await signedPhotoUrl(r.path) }))),
         ),
       )
-      .catch(() => undefined);
+      .catch(() => setError('Não foi possível carregar suas fotos.'));
   }, []);
 
   async function addPhoto() {
@@ -62,9 +60,20 @@ export default function BasicsScreen() {
       const position = [0, 1, 2, 3, 4, 5].find((p) => !used.has(p)) ?? photos.length;
       const row = await uploadPhoto(uri, position);
       setPhotos((prev) => [...prev, { ...row, url: uri }]);
-    } catch {
-      setError('Não foi possível enviar a foto. Use JPG ou PNG de até 5 MB.');
+    } catch (e) {
+      setError(
+        e instanceof PhotoTooLargeError
+          ? 'A foto passou de 5 MB. Escolha outra.'
+          : 'Não foi possível enviar a foto. Tente novamente.',
+      );
     }
+  }
+
+  function confirmDelete(photo: PhotoRow) {
+    Alert.alert('Remover foto?', 'A foto será apagada do seu perfil.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Remover', style: 'destructive', onPress: () => void deletePhoto(photo) },
+    ]);
   }
 
   async function deletePhoto(photo: PhotoRow) {
@@ -83,7 +92,7 @@ export default function BasicsScreen() {
     setError(null);
     setBusy(true);
     try {
-      await saveBasics({ displayName, gender, seeking, neighborhood, radiusKm: radius });
+      await saveBasics({ displayName, gender, seeking, neighborhood });
       router.push('/food');
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
@@ -115,7 +124,7 @@ export default function BasicsScreen() {
               key={p.id}
               accessibilityRole="button"
               accessibilityLabel={`Remover foto ${p.position + 1}`}
-              onPress={() => void deletePhoto(p)}
+              onPress={() => confirmDelete(p)}
               style={styles.photo}
             >
               {p.url ? <Image source={{ uri: p.url }} style={styles.photoImage} /> : null}
@@ -140,6 +149,7 @@ export default function BasicsScreen() {
             <Chip
               key={g}
               label={GENDER_LABEL[g]}
+              single
               selected={gender === g}
               onPress={() => setGender(g)}
             />
@@ -165,13 +175,6 @@ export default function BasicsScreen() {
         maxLength={80}
         placeholder="Ex.: Boa Viagem"
       />
-      <Section label="Distância máxima">
-        <ChipGroup>
-          {RADIUS_OPTIONS.map((r) => (
-            <Chip key={r} label={`${r} km`} selected={radius === r} onPress={() => setRadius(r)} />
-          ))}
-        </ChipGroup>
-      </Section>
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );

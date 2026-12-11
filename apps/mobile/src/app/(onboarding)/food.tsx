@@ -99,6 +99,7 @@ export default function FoodScreen() {
             <Chip
               key={p}
               label={PRICE_LABEL[p]}
+              single
               selected={price === p}
               onPress={() => setPrice(p)}
             />
@@ -111,6 +112,7 @@ export default function FoodScreen() {
             <Chip
               key={i}
               label={INTENT_LABEL[i]}
+              single
               selected={intent === i}
               onPress={() => setIntent(i)}
             />

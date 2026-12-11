@@ -74,7 +74,6 @@ export async function saveBasics(input: {
   gender: Gender;
   seeking: Gender[];
   neighborhood: string;
-  radiusKm: number;
 }): Promise<void> {
   const profileId = await uid();
   check(
@@ -90,7 +89,6 @@ export async function saveBasics(input: {
         gender: input.gender,
         seeking: input.seeking,
         neighborhood: input.neighborhood.trim() || null,
-        radius_km: input.radiusKm,
       })
       .eq('profile_id', profileId),
   );
@@ -117,19 +115,23 @@ export async function uploadPhoto(localUri: string, position: number): Promise<P
     .from('profile-photos')
     .upload(path, body, { contentType: 'image/jpeg', upsert: false });
   if (error) throw error;
-  const row = check(
-    await supabase
-      .from('profile_photos')
-      .insert({ profile_id: profileId, path, position })
-      .select('id, path, position')
-      .single(),
-  ) as PhotoRow;
-  return row;
+  const inserted = await supabase
+    .from('profile_photos')
+    .insert({ profile_id: profileId, path, position })
+    .select('id, path, position')
+    .single();
+  if (inserted.error) {
+    // não deixa arquivo órfão no storage se o registro falhar
+    await supabase.storage.from('profile-photos').remove([path]);
+    throw inserted.error;
+  }
+  return inserted.data as PhotoRow;
 }
 
 export async function removePhoto(photo: PhotoRow): Promise<void> {
   check(await supabase.from('profile_photos').delete().eq('id', photo.id));
-  await supabase.storage.from('profile-photos').remove([photo.path]);
+  const { error } = await supabase.storage.from('profile-photos').remove([photo.path]);
+  if (error) throw error;
 }
 
 export async function signedPhotoUrl(path: string): Promise<string | null> {
@@ -166,29 +168,19 @@ export async function saveDietary(restrictions: string[]): Promise<void> {
 }
 
 export async function saveFavorites(restaurantIds: string[]): Promise<void> {
-  const profileId = await uid();
-  check(await supabase.from('favorite_restaurants').delete().eq('profile_id', profileId));
-  if (restaurantIds.length > 0) {
-    check(
-      await supabase
-        .from('favorite_restaurants')
-        .insert(restaurantIds.map((id) => ({ profile_id: profileId, restaurant_id: id }))),
-    );
-  }
+  check(await supabase.rpc('set_favorites', { p_restaurant_ids: restaurantIds }));
 }
 
-export async function saveAvailability(slots: Slot[]): Promise<void> {
+/** Troca a disponibilidade numa única transação no servidor. */
+export async function saveAvailability(slots: Slot[], radiusKm: number): Promise<void> {
   const profileId = await uid();
-  check(await supabase.from('availability').delete().eq('profile_id', profileId));
-  if (slots.length > 0) {
-    check(
-      await supabase
-        .from('availability')
-        .insert(
-          slots.map((s) => ({ profile_id: profileId, weekday: s.weekday, period: s.period })),
-        ),
-    );
-  }
+  check(await supabase.rpc('set_availability', { p_slots: slots }));
+  check(
+    await supabase
+      .from('profile_private')
+      .update({ radius_km: radiusKm })
+      .eq('profile_id', profileId),
+  );
 }
 
 export async function completeOnboarding(): Promise<void> {

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(36);
+select plan(44);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -83,6 +83,8 @@ select throws_ok($$ insert into public.availability (profile_id, weekday, period
 -- fotos
 select throws_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000b/x.jpg', 0) $$,
   '23514', null, 'foto precisa estar na pasta do próprio usuário');
+select throws_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/../10000000-0000-4000-8000-00000000000b/x.jpg', 0) $$,
+  '23514', null, 'caminho com ../ é recusado');
 select lives_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/f1.jpg', 0) $$,
   'usuário registra a própria foto');
 select lives_ok($$ insert into storage.objects (bucket_id, name) values ('profile-photos', '10000000-0000-4000-8000-00000000000a/f1.jpg') $$,
@@ -98,6 +100,14 @@ select lives_ok($$ insert into public.consents (profile_id, type, version) value
 select lives_ok($$ update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = '10000000-0000-4000-8000-00000000000a' $$,
   'usuário define gênero e quem quer conhecer');
 select results_eq($$ select public.complete_onboarding()::text $$, $$ values ('active') $$, 'onboarding completo ativa o perfil');
+select throws_ok($$ delete from public.profile_photos where profile_id = '10000000-0000-4000-8000-00000000000a'; set constraints all immediate $$,
+  '23514', null, 'perfil ativo não fica sem foto');
+select throws_ok($$ update public.food_profiles set cuisines = '{arabe}' where profile_id = '10000000-0000-4000-8000-00000000000a'; set constraints all immediate $$,
+  '23514', null, 'perfil ativo não fica com menos de 3 culinárias');
+select lives_ok($$ select public.set_availability('[{"weekday":1,"period":"manha"},{"weekday":1,"period":"manha"}]'::jsonb); set constraints all immediate $$,
+  'troca de disponibilidade atômica (sem duplicar)');
+select throws_ok($$ select public.set_availability('[]'::jsonb); set constraints all immediate $$,
+  '23514', null, 'perfil ativo não fica sem disponibilidade');
 select throws_ok($$ select public.complete_onboarding() $$, '42501', null, 'onboarding não roda duas vezes');
 reset role;
 
@@ -118,6 +128,8 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-00000000000d","role":"authenticated"}', true);
 select throws_ok($$ insert into public.food_profiles (profile_id) values ('10000000-0000-4000-8000-00000000000d') $$,
   '42501', null, 'conta underage não cria perfil gastronômico');
+select throws_ok($$ insert into storage.objects (bucket_id, name) values ('profile-photos', '10000000-0000-4000-8000-00000000000d/a.jpg') $$,
+  '42501', null, 'conta underage não envia foto (QA)');
 reset role;
 
 -- ---------------------------------------------------------------- admin
@@ -127,7 +139,10 @@ select lives_ok($$ insert into public.restaurants (name, neighborhood, address, 
   'admin cadastra restaurante (US-30)');
 select results_eq($$ select count(*)::int from public.food_profiles $$, $$ values (0) $$,
   'admin não lê perfil gastronômico direto (só via funções futuras)');
+select results_eq($$ select count(*)::int from public.events where name = 'onboarding_concluido' $$, $$ values (1) $$,
+  'conclusão do onboarding gera evento pseudonimizado (US-09/US-33)');
 reset role;
+select ok((select user_pseudo_id from public.events where name = 'onboarding_concluido') !~ '10000000', 'evento não contém o id real');
 
 select * from finish();
 rollback;
