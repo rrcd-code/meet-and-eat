@@ -19,9 +19,8 @@
 - D-07 conta Google Play criada pelo usuário só para publicar
 - D-09 aprovação do M0/M1; D-10 merges e desenvolvimento contínuo autorizados (gastos, contas externas e publicação ainda exigem aprovação)
 
-- D-11 pedido de reserva (US-19 a US-24) no Marco 4 — CONFIRMADO pelo usuário ("pode continuar o desenvolvimento", 2026-12-11 11:17, após o próximo passo ser apresentado como M4)
-
 ## Decisões para o usuário confirmar
+- **D-11** (ADOTADO, aceite implícito): pedido de reserva (US-19 a US-24) no Marco 4 — o usuário disse "pode continuar o desenvolvimento" (2026-12-11 11:17) após o M4 ser apresentado como próximo passo.
 - **D-08** (ADOTADO pelo Orquestrador): ao excluir a conta, o match e a conversa somem também para o outro participante (exclusão completa). Substituiu "mostrar conta removida" no US-04.
 
 ## Entregue no M3
@@ -49,11 +48,6 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - **Usuário (aprovação/conta externa):** Firebase para notificações push (US-14), quando quiser
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
-
-## Marco 4 — app (em andamento)
-- Branch `feat/m4-reservations-app`: tela "Planejar encontro" (restaurante sugerido → dia → horário → proposta), aceitar/recusar/retirar, status do pedido no restaurante (pendente/confirmado/recusado com motivo), cancelar reserva com confirmação, dicas de encontro seguro na confirmação (US-19, US-20, US-21 status, US-22, US-24). Atualiza ao focar e ao puxar (sem push, pendente de aprovação). Aguarda QA e Gatekeeper.
-- Branch `feat/m4-restaurant-panel`: área do restaurante no painel web (US-21, US-23, US-29) — seletor de restaurante, filtros por status, Confirmar/Recusar com motivo (≤ 200), histórico por pedido, pendente vencido marcado "horário passou", atualização manual e a cada 30 s com a aba visível; só campos do contrato. QA PASS; correções P3 do QA (foco preso no diálogo, erro da recusa dentro do diálogo, falha de atualização mantém a lista) — 36 testes no painel. OPEN QUESTION M4-11 (admin na área do restaurante) fica para o Marco 5. Aguarda Gatekeeper. Admin segue para o Marco 5.
-- Notas do Gatekeeper do PR #9 (GK9-1..4) registradas no backlog P3.
 
 ## Próximo passo
 Fechar os gates M2–M4 com evidência em aparelho/navegador. Depois, Marco 5 — administração e confiança (admin web, moderação, auditoria, retenção LGPD), mediante aprovação.

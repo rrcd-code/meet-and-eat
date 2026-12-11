@@ -15,7 +15,7 @@ Estado das decisões: **CONFIRMADO** = dito pelo usuário; **ADOTADO** = resolvi
 | D-07 | Conta Google Play será criada pelo usuário apenas na hora de publicar. |
 | D-09 | Usuário aprovou seguir com o Marco 0 e o Marco 1 ("pode começar a fazer", 2026-12-11 01:32) e a stack/licença ("pode continuar", 02:03). |
 | D-10 | Usuário autorizou o Orquestrador a fazer os merges de PRs aprovados e a seguir desenvolvendo sem nova aprovação a cada marco ("dou todas as autorizações", 2026-12-11 02:43). Gastos, contas externas e publicação continuam exigindo aprovação. |
-| D-11 | CONFIRMADO (usuário, 2026-12-11 11:17: "pode continuar o desenvolvimento", com o M4 apresentado como próximo passo): pedido de reserva (US-19 a US-24) sai do Marco 3 e vai para o Marco 4, junto com o painel do restaurante que confirma o pedido. |
+| D-11 | ADOTADO (aceite implícito: o usuário disse "pode continuar o desenvolvimento" em 2026-12-11 11:17, com o M4 apresentado como próximo passo; aguarda confirmação explícita): pedido de reserva (US-19 a US-24) sai do Marco 3 e vai para o Marco 4, junto com o painel do restaurante que confirma o pedido. |
 | D-08 | ADOTADO (PO/Orquestrador, autorização geral do usuário em 2026-12-11): ao concluir a exclusão de conta, o match e a conversa somem também para o outro participante (exclusão completa, LGPD). Substitui o critério "mostrar conta removida" do US-04. Revisável. |
 
 ## Conflitos resolvidos (ADOTADO)
