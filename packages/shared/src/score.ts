@@ -62,11 +62,20 @@ export function intentCompatibility(a: RelationshipIntent, b: RelationshipIntent
   return 0;
 }
 
+/** Faixas de distância (km) — iguais às do servidor e às opções de raio do app (ADR-007). */
+export const DISTANCE_BUCKETS = [3, 5, 10, 20, 30] as const;
+
+export function distanceBucket(distanceKm: number): number | null {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
+  return DISTANCE_BUCKETS.find((b) => b >= distanceKm) ?? 9999;
+}
+
+/** Usa só a faixa da distância (nunca o valor exato), como o servidor. */
 export function distanceFactor(distanceKm: number, radiusA: number, radiusB: number): number {
   const limit = Math.min(radiusA, radiusB);
-  if (!Number.isFinite(distanceKm) || distanceKm < 0 || limit <= 0) return 0;
-  if (distanceKm >= limit) return 0;
-  return 1 - distanceKm / limit;
+  const bucket = distanceBucket(distanceKm);
+  if (bucket === null || limit <= 0 || bucket > limit) return 0;
+  return 1 - (bucket - 3) / Math.max(limit, 3);
 }
 
 function validateWeights(weights: ScoreWeights): void {

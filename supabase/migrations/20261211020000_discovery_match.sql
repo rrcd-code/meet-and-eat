@@ -9,6 +9,21 @@ alter table public.profile_private
   add column lng_rounded numeric(5, 2) check (lng_rounded between -180 and 180),
   add column location_updated_at timestamptz;
 
+-- Raio só nas faixas oferecidas pelo app; as mesmas faixas são usadas na distância (contra trilateração)
+update public.profile_private set radius_km = 10 where radius_km not in (3, 5, 10, 20, 30);
+alter table public.profile_private
+  add constraint radius_options check (radius_km in (3, 5, 10, 20, 30));
+
+create function private.distance_bucket(d double precision)
+returns int
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when d is null then null
+    else coalesce((select min(b) from unnest(array[3, 5, 10, 20, 30]) b where b >= d), 9999) end;
+$$;
+
 alter table public.restaurants
   add column lat numeric(8, 6) check (lat between -90 and 90),
   add column lng numeric(9, 6) check (lng between -180 and 180);
@@ -184,7 +199,7 @@ as $$
     select 1 from public.profile_private v, public.profile_private c
     where v.profile_id = viewer and c.profile_id = candidate
       and v.lat_rounded is not null and c.lat_rounded is not null
-      and private.distance_km(v.lat_rounded, v.lng_rounded, c.lat_rounded, c.lng_rounded)
+      and private.distance_bucket(private.distance_km(v.lat_rounded, v.lng_rounded, c.lat_rounded, c.lng_rounded))
           <= least(v.radius_km, c.radius_km)
   );
 $$;
@@ -313,7 +328,8 @@ begin
     join public.availability y on y.profile_id = candidate and y.weekday = x.weekday and y.period = x.period
     where x.profile_id = viewer order by x.weekday, x.period limit 1;
 
-  v_dist := private.distance_km(pa.lat_rounded, pa.lng_rounded, pb.lat_rounded, pb.lng_rounded);
+  -- só a faixa entra no cálculo: nem o score nem o raio revelam a distância exata
+  v_dist := private.distance_bucket(private.distance_km(pa.lat_rounded, pa.lng_rounded, pb.lat_rounded, pb.lng_rounded));
   v_limit := least(pa.radius_km, pb.radius_km);
 
   c_gas := least(1, private.overlap_ratio(fa.cuisines, fb.cuisines) + case when v_fav_common > 0 then 0.2 else 0 end);
@@ -326,7 +342,7 @@ begin
   c_disp := case when v_slots = 0 then 0 else v_slots::double precision / least(v_slots_a, v_slots_b) end;
   c_preco := case when fa.price_range is null or fb.price_range is null then 0
     else 1 - abs(fa.price_range - fb.price_range) / 3.0 end;
-  c_dist := case when v_dist is null or v_limit <= 0 or v_dist >= v_limit then 0 else 1 - v_dist / v_limit end;
+  c_dist := case when v_dist is null or v_limit <= 0 or v_dist > v_limit then 0 else 1 - (v_dist - 3) / greatest(v_limit, 3)::double precision end;
 
   total := (w->>'gastronomia')::double precision + (w->>'estilo_saida')::double precision
     + (w->>'intencao')::double precision + (w->>'disponibilidade')::double precision
@@ -367,9 +383,8 @@ begin
     'score', score,
     'reasons', reasons,
     'has_common_slot', v_slots > 0,
-    -- distância em faixas (até 2, 5, 10, 20, 30, 50 km) para dificultar trilateração (ADR-007, QA)
-    'distance_km', case when v_dist is null then null
-      else (select min(b) from unnest(array[2, 5, 10, 20, 30, 50]) b where b >= v_dist) end,
+    -- distância em faixas (até 3, 5, 10, 20, 30 km) para dificultar trilateração (ADR-007, QA)
+    'distance_km', v_dist::int,
     'within_radius', v_dist is not null and v_dist <= v_limit
   );
 end;

@@ -139,7 +139,7 @@ export default function DiscoverScreen() {
         current ? (
           <View style={styles.actions}>
             <View style={styles.action}>
-              <SecondaryButton title="Passar" onPress={() => void act('pass')} />
+              <SecondaryButton title="Passar" onPress={() => void act('pass')} disabled={busy} />
             </View>
             <View style={styles.action}>
               <PrimaryButton title="Curtir" onPress={() => void act('like')} loading={busy} />

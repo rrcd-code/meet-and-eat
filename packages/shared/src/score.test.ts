@@ -121,8 +121,10 @@ describe('helpers', () => {
     expect(intentCompatibility('ainda_decidindo', 'relacionamento_serio')).toBe(0.5);
     expect(intentCompatibility('conhecer_pessoas', 'relacionamento_serio')).toBe(0);
   });
-  it('distanceFactor usa o menor raio e trata entradas inválidas', () => {
-    expect(distanceFactor(5, 10, 20)).toBe(0.5);
+  it('distanceFactor usa a faixa, o menor raio e trata entradas inválidas', () => {
+    expect(distanceFactor(4.2, 10, 20)).toBeCloseTo(0.8);
+    expect(distanceFactor(1, 10, 20)).toBe(1);
+    expect(distanceFactor(11, 10, 20)).toBe(0);
     expect(distanceFactor(-1, 10, 10)).toBe(0);
     expect(distanceFactor(Number.NaN, 10, 10)).toBe(0);
   });

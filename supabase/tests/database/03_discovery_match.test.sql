@@ -69,7 +69,7 @@ select ok(not exists (select 1 from public.get_discovery_feed() where profile_id
   ('30000000-0000-4000-8000-00000000000e', '30000000-0000-4000-8000-000000000009')),
   'feed não mostra perfil pendente nem admin');
 select results_eq($$ select score, distance_km, age from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000b' $$,
-  $$ values (100, 2, 31) $$, 'perfis idênticos no mesmo lugar: score 100, distância em faixa (até 2 km), idade');
+  $$ values (100, 3, 31) $$, 'perfis idênticos no mesmo lugar: score 100, distância em faixa (até 3 km), idade');
 select results_eq($$ select score from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000f' $$,
   $$ values (72) $$, 'paridade com packages/shared: vetor de referência dá 72 (G-06)');
 select results_eq($$ select jsonb_array_length(reasons) <= 3 from public.get_discovery_feed() limit 1 $$, $$ values (true) $$,

@@ -54,7 +54,7 @@ select throws_ok($$ update public.profile_private set gender = 'mulher', seeking
   '42501', null, 'gênero exige consentimento específico (G-02)');
 select lives_ok($$ insert into public.consents (profile_id, type, version) values ('00000000-0000-4000-8000-00000000000a', 'genero_preferencia', 'v1') $$,
   'usuário consente com uso de gênero/preferência');
-select lives_ok($$ update public.profile_private set gender = 'mulher', seeking = '{homem}', radius_km = 8 where profile_id = '00000000-0000-4000-8000-00000000000a' $$,
+select lives_ok($$ update public.profile_private set gender = 'mulher', seeking = '{homem}', radius_km = 10 where profile_id = '00000000-0000-4000-8000-00000000000a' $$,
   'com consentimento, usuário edita gênero, preferência e raio próprios');
 select results_eq($$ select public.set_birth_date('1995-05-01')::text $$, $$ values ('pending_onboarding') $$,
   'adulto registra data de nascimento');
