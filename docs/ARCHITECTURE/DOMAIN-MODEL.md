@@ -54,17 +54,19 @@ Todas as RPCs são `security definer`, `search_path = ''`, executáveis só por 
 |---|---|---|
 | `get_restaurant_slots(restaurant, date)` | autenticado | slots de 30 min do dia (horário de Recife), início até 30 min antes de fechar, ≥ agora + 1 h, ≤ 30 dias, restaurante ativo |
 | `propose_date(match, restaurant, starts_at)` | participante de match ativo (2 perfis ativos, `platform_role = user`, sem bloqueio) | `match_unavailable`, `restaurant_unavailable`, `past_date`, `too_far`, `outside_hours`, `open_plan_exists`; trava o match (`FOR UPDATE`) |
-| `respond_date_proposal(proposal, accept)` | só quem não propôs | aceitar cria o pedido `pending` com o primeiro nome de quem propôs; `proposal_unavailable`, `match_unavailable` |
+| `respond_date_proposal(proposal, accept)` | só quem não propôs | aceitar confere de novo restaurante ativo (`restaurant_unavailable`) e horário válido (`proposal_unavailable`) e cria o pedido `pending` com o primeiro nome de quem propôs; `proposal_unavailable`, `match_unavailable` |
 | `withdraw_date_proposal(proposal)` | só quem propôs, enquanto pendente | `proposal_unavailable` |
 | `cancel_reservation(request)` | participante, de `pending`/`confirmed`, antes do horário | `reservation_unavailable` |
 | `get_match_plans(match)` | participante | até 10, mais recentes primeiro |
 | `get_operator_restaurants()` | operador ativo vinculado / admin (todos) | |
-| `get_restaurant_requests(restaurant, status?)` | operador do restaurante / admin | só as 8 colunas do US-23; pendentes primeiro; até 200; `not_allowed` |
-| `decide_reservation(request, confirm, reason?)` | operador do restaurante / admin | só de `pending` e antes do horário; `FOR UPDATE` (uma decisão vence, a outra recebe `reservation_unavailable`); auditado |
+| `get_restaurant_requests(restaurant, status?)` | operador do restaurante / admin | só as 8 colunas do US-23; pendentes futuros primeiro, depois o resto (inclusive pendentes vencidos) por data desc; até 200; `not_allowed` |
+| `decide_reservation(request, confirm, reason?)` | operador do restaurante / admin | só de `pending` e antes do horário; motivo (≤ 200) só na recusa, ignorado na confirmação; `FOR UPDATE` (uma decisão vence, a outra recebe `reservation_unavailable`); auditado |
 | `get_request_history(request)` | operador do restaurante / admin | `not_allowed` |
-| `admin_link_operator(email, restaurant)` / `admin_unlink_operator(user, restaurant)` | admin | auditados (`operator_linked`/`operator_unlinked`); `not_allowed`, `user_not_found`, `restaurant_unavailable` |
+| `admin_link_operator(email, restaurant)` / `admin_unlink_operator(user, restaurant)` | admin | auditados (`operator_linked`/`operator_unlinked`); `not_allowed`, `user_not_found`, `restaurant_unavailable`, `account_in_use` (conta comum já usada) |
 
-Cancelamento automático: um gatilho em `matches` (status saindo de `active`, ou linha apagada) cancela propostas pendentes e pedidos `pending/confirmed` do match com ator `sistema`. Isso cobre `unmatch`, `block_user`, `prepare_account_deletion` e a remoção do usuário no Auth. Se quem propôs excluiu a conta, o nome no pedido vira `Cliente`.
+Cancelamento automático: um gatilho em `matches` (status saindo de `active`, ou linha apagada) cancela propostas pendentes e pedidos `pending/confirmed` do match com ator `sistema`. Isso cobre `unmatch`, `block_user`, `prepare_account_deletion` e a remoção do usuário no Auth. Se quem propôs excluiu a conta, o nome no pedido vira `Cliente`. Desativar o restaurante (gatilho em `restaurants`) cancela as propostas pendentes e os pedidos futuros pendentes/confirmados dele. Proposta pendente já vencida é gravada como `expired`, não `cancelled`.
+
+Só contas `platform_role = 'user'` usam as funções de usuário (match, chat, fotos, descoberta, encontro); operador e admin recebem erro ou lista vazia.
 
 Proposta vencida: uma proposta pendente com horário a menos de 1 h aparece como `expired` em `get_match_plans`, não pode ser respondida e é marcada `expired` na próxima `propose_date` do match (o erro de `respond_date_proposal` desfaz a transação, então a marcação não pode ser feita ali).
 

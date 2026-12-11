@@ -81,6 +81,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #5 (QA, P3): `reports.reported_id` vira nulo quando o denunciado exclui a conta — o admin usa o arquivo de conversas; avaliar guardar um identificador pseudônimo.
 - PR #5: Edge Function `delete-account` sem teste automatizado — validar no emulador e criar teste de integração no M6.
 - GK-7/GK-8 (PR #4, P3): "pass" da denúncia conta no limite por minuto; `touchActivity` ignora erro sem registrar.
+- PR #9 (QA, P3-1): quem propôs e exclui a conta depois de o match já ter sido encerrado continua com o primeiro nome visível ao restaurante (pedido já cancelado) até a remoção no Auth — anonimizar também em `prepare_account_deletion`.
+- PR #9 (QA, P3-4): evento `reserva_confirmada` (US-33) e notificações de reserva (US-21/22) ficam para o próximo PR.
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

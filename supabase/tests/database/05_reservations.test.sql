@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(101);
+select plan(134);
 
 -- ---------------------------------------------------------------- fixtures
 -- A–B (M1), D–E (M2: bloqueio), F–G (M3: desfazer match), H–I (M4: exclusão de conta), C de fora,
@@ -22,7 +22,10 @@ insert into auth.users (id, email) values
   ('70000000-0000-4000-8000-000000000001', 'o1@example.test'),
   ('70000000-0000-4000-8000-000000000002', 'o2@example.test'),
   ('70000000-0000-4000-8000-000000000003', 'Novo.Operador@example.test'),
-  ('70000000-0000-4000-8000-000000000009', 'z@example.test');
+  ('70000000-0000-4000-8000-000000000009', 'z@example.test'),
+  ('70000000-0000-4000-8000-000000000013', 'j@example.test'),
+  ('70000000-0000-4000-8000-000000000014', 'k@example.test'),
+  ('70000000-0000-4000-8000-000000000015', 'l@example.test');
 update public.profiles set status = 'active', display_name = 'Pessoa Teste' where id::text like '70000000%';
 update public.profiles set display_name = 'Ana Maria Teste' where id = '70000000-0000-4000-8000-00000000000a';
 update public.profiles set display_name = 'Helena Teste' where id = '70000000-0000-4000-8000-000000000011';
@@ -31,7 +34,8 @@ update public.profiles set platform_role = 'restaurant_operator', display_name =
   where id = '70000000-0000-4000-8000-000000000001';
 update public.profiles set platform_role = 'restaurant_operator', display_name = 'Otto Operador'
   where id = '70000000-0000-4000-8000-000000000002';
-update public.profiles set status = 'pending_onboarding' where id = '70000000-0000-4000-8000-000000000003';
+update public.profiles set status = 'pending_onboarding'
+  where id in ('70000000-0000-4000-8000-000000000003', '70000000-0000-4000-8000-000000000015');
 
 -- dados de usuário que o operador NÃO pode ler
 insert into public.consents (profile_id, type, version) values ('70000000-0000-4000-8000-00000000000a', 'restricoes_alimentares', 'v1');
@@ -48,12 +52,15 @@ insert into public.profile_photos (profile_id, path, position)
 insert into public.restaurants (id, name, neighborhood, address, cuisines, price_range, status) values
   ('71000000-0000-4000-8000-000000000001', 'Teste Um', 'Boa Viagem', 'Rua de Teste, 1', '{japonesa}', 2, 'active'),
   ('71000000-0000-4000-8000-000000000002', 'Teste Dois', 'Graças', 'Rua de Teste, 2', '{italiana}', 2, 'active'),
-  ('71000000-0000-4000-8000-000000000003', 'Teste Três', 'Derby', 'Rua de Teste, 3', '{pizza}', 2, 'inactive');
+  ('71000000-0000-4000-8000-000000000003', 'Teste Três', 'Derby', 'Rua de Teste, 3', '{pizza}', 2, 'inactive'),
+  ('71000000-0000-4000-8000-000000000004', 'Teste Quatro', 'Derby', 'Rua de Teste, 4', '{pizza}', 2, 'active'),
+  ('71000000-0000-4000-8000-000000000005', 'Teste Cinco', 'Derby', 'Rua de Teste, 5', '{pizza}', 2, 'active');
 insert into public.restaurant_hours (restaurant_id, weekday, opens, closes)
 select r, d, o, c from generate_series(0, 6) d,
   (values ('71000000-0000-4000-8000-000000000001'::uuid, time '00:00', time '24:00'),
           ('71000000-0000-4000-8000-000000000002'::uuid, time '12:00', time '13:00'),
-          ('71000000-0000-4000-8000-000000000003'::uuid, time '00:00', time '24:00')) v(r, o, c);
+          ('71000000-0000-4000-8000-000000000003'::uuid, time '00:00', time '24:00'),
+          ('71000000-0000-4000-8000-000000000004'::uuid, time '00:00', time '24:00')) v(r, o, c);
 insert into public.restaurant_members (restaurant_id, user_id) values
   ('71000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001'),
   ('71000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000002');
@@ -62,7 +69,10 @@ insert into public.matches (id, user_a, user_b) values
   ('72000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000000a', '70000000-0000-4000-8000-00000000000b'),
   ('72000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-00000000000d', '70000000-0000-4000-8000-00000000000e'),
   ('72000000-0000-4000-8000-000000000003', '70000000-0000-4000-8000-00000000000f', '70000000-0000-4000-8000-000000000010'),
-  ('72000000-0000-4000-8000-000000000004', '70000000-0000-4000-8000-000000000011', '70000000-0000-4000-8000-000000000012');
+  ('72000000-0000-4000-8000-000000000004', '70000000-0000-4000-8000-000000000011', '70000000-0000-4000-8000-000000000012'),
+  ('72000000-0000-4000-8000-000000000005', '70000000-0000-4000-8000-000000000013', '70000000-0000-4000-8000-000000000014');
+insert into public.interactions (actor_id, target_id, type)
+  values ('70000000-0000-4000-8000-000000000015', '70000000-0000-4000-8000-00000000000a', 'like');
 insert into public.messages (match_id, sender_id, body)
   values ('72000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000000a', 'mensagem privada');
 
@@ -194,8 +204,8 @@ select throws_ok($$ select public.decide_reservation(
   (select request_id from public.get_restaurant_requests('71000000-0000-4000-8000-000000000001') limit 1), false, repeat('x', 201)) $$,
   '22023', null, 'motivo com mais de 200 caracteres é recusado');
 select lives_ok($$ select public.decide_reservation(
-  (select request_id from public.get_restaurant_requests('71000000-0000-4000-8000-000000000001') limit 1), true, 'ignorado') $$,
-  'operador confirma (US-30)');
+  (select request_id from public.get_restaurant_requests('71000000-0000-4000-8000-000000000001') limit 1), true, repeat('x', 300)) $$,
+  'operador confirma (US-30); motivo é ignorado na confirmação, mesmo longo');
 select throws_ok($$ select public.decide_reservation(
   (select request_id from public.get_restaurant_requests('71000000-0000-4000-8000-000000000001') limit 1), false) $$,
   'P0001', 'reservation_unavailable', 'segunda decisão sobre o mesmo pedido recebe reservation_unavailable');
@@ -414,6 +424,126 @@ select throws_ok($$ select * from public.get_restaurant_requests('71000000-0000-
   'P0001', 'not_allowed', 'desvinculado perde o acesso');
 select throws_ok($$ select public.admin_unlink_operator('70000000-0000-4000-8000-000000000002', '71000000-0000-4000-8000-000000000002') $$,
   'P0001', 'not_allowed', 'não admin não desvincula');
+reset role;
+
+-- ---------------------------------------------------------------- correções QA: participante suspenso/menor (M5: J–K)
+update public.profiles set status = 'suspended' where id = '70000000-0000-4000-8000-000000000014';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select throws_ok($$ select public.propose_date('72000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000004', date_trunc('hour', now()) + interval '3 hours') $$,
+  'P0001', 'match_unavailable', 'outro participante suspenso: não propõe');
+reset role;
+update public.profiles set status = 'underage' where id = '70000000-0000-4000-8000-000000000014';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select throws_ok($$ select public.propose_date('72000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000004', date_trunc('hour', now()) + interval '3 hours') $$,
+  'P0001', 'match_unavailable', 'outro participante menor de idade: não propõe');
+reset role;
+update public.profiles set status = 'active' where id = '70000000-0000-4000-8000-000000000014';
+
+-- ---------------------------------------------------------------- QA P2-1: restaurante muda depois da proposta
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select ok(public.propose_date('72000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000004', date_trunc('hour', now()) + interval '3 hours') is not null, 'J propõe no R4');
+reset role;
+delete from public.restaurant_hours where restaurant_id = '71000000-0000-4000-8000-000000000004';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select throws_ok($$ select public.respond_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000005') limit 1), true) $$,
+  'P0001', 'proposal_unavailable', 'horário deixou de existir: aceite recusado');
+reset role;
+insert into public.restaurant_hours (restaurant_id, weekday, opens, closes) select '71000000-0000-4000-8000-000000000004', d, '00:00', '24:00' from generate_series(0, 6) d;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select ok(public.respond_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000005') limit 1), true) is not null,
+  'K aceita com o horário de volta');
+reset role;
+update public.restaurants set status = 'inactive' where id = '71000000-0000-4000-8000-000000000004';
+select results_eq($$ select rr.status, h.actor_kind from public.reservation_requests rr
+  join public.reservation_status_history h on h.request_id = rr.id and h.to_status = 'cancelled'
+  where rr.match_id = '72000000-0000-4000-8000-000000000005' $$, $$ values ('cancelled'::text, 'sistema'::text) $$,
+  'desativar o restaurante cancela o pedido futuro (sistema)');
+update public.restaurants set status = 'active' where id = '71000000-0000-4000-8000-000000000004';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select ok(public.propose_date('72000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000004', date_trunc('hour', now()) + interval '4 hours') is not null, 'J propõe de novo');
+reset role;
+update public.restaurants set status = 'inactive' where id = '71000000-0000-4000-8000-000000000004';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select results_eq($$ select proposal_status from public.get_match_plans('72000000-0000-4000-8000-000000000005') limit 1 $$, $$ values ('cancelled'::text) $$,
+  'desativar o restaurante cancela a proposta pendente');
+select throws_ok($$ select public.respond_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000005') limit 1), true) $$,
+  'P0001', 'proposal_unavailable', 'proposta cancelada não é aceita');
+reset role;
+update public.restaurants set status = 'active' where id = '71000000-0000-4000-8000-000000000004';
+
+-- ---------------------------------------------------------------- QA P3-5: proposta vencida aparece e fica como expired
+insert into public.date_proposals (match_id, proposer_id, restaurant_id, starts_at)
+  values ('72000000-0000-4000-8000-000000000005', '70000000-0000-4000-8000-000000000013', '71000000-0000-4000-8000-000000000004', now() + interval '30 minutes');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select results_eq($$ select proposal_status from public.get_match_plans('72000000-0000-4000-8000-000000000005') limit 1 $$, $$ values ('expired'::text) $$,
+  'proposta pendente vencida aparece como expired');
+select throws_ok($$ select public.withdraw_date_proposal((select proposal_id from public.get_match_plans('72000000-0000-4000-8000-000000000005') limit 1)) $$,
+  'P0001', 'proposal_unavailable', 'proposta vencida não é retirada');
+reset role;
+
+-- ---------------------------------------------------------------- QA P2-2: conta em uso não vira operador
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select throws_ok($$ select public.admin_link_operator('a@example.test', '71000000-0000-4000-8000-000000000001') $$,
+  'P0001', 'account_in_use', 'conta ativa com match não vira operador');
+select throws_ok($$ select public.admin_link_operator('l@example.test', '71000000-0000-4000-8000-000000000001') $$,
+  'P0001', 'account_in_use', 'conta com curtida não vira operador');
+select lives_ok($$ select public.admin_link_operator('o2@example.test', '71000000-0000-4000-8000-000000000001') $$,
+  'operador existente pode ser vinculado a outro restaurante');
+reset role;
+
+-- defesa em profundidade: conta que deixou de ser 'user' perde as funções de usuário
+insert into public.messages (match_id, sender_id, body) values ('72000000-0000-4000-8000-000000000005', '70000000-0000-4000-8000-000000000013', 'oi K');
+update public.profiles set platform_role = 'restaurant_operator' where id = '70000000-0000-4000-8000-000000000014';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select is((select count(*) from public.get_my_matches()), 0::bigint, 'não usuário: get_my_matches vazio');
+select is((select count(*) from public.messages), 0::bigint, 'não usuário: não lê mensagens');
+select throws_ok($$ select public.send_message('72000000-0000-4000-8000-000000000005', 'oi') $$, '42501', null, 'não usuário: não envia mensagem');
+select throws_ok($$ select * from public.get_icebreakers('72000000-0000-4000-8000-000000000005') $$, '42501', null, 'não usuário: sem quebra-gelo');
+select is(private.can_view_profile('70000000-0000-4000-8000-000000000013'), false, 'não usuário: não vê fotos do match');
+select is((select count(*) from public.get_match_plans('72000000-0000-4000-8000-000000000005')), 0::bigint, 'não usuário: get_match_plans vazio');
+select throws_ok($$ select public.propose_date('72000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000004', date_trunc('hour', now()) + interval '6 hours') $$,
+  'P0001', 'match_unavailable', 'não usuário: não propõe');
+select throws_ok(format('select public.cancel_reservation(%L)', current_setting('t.r1')), 'P0001', 'reservation_unavailable',
+  'não usuário: não cancela reserva');
+select throws_ok($$ select * from public.get_discovery_feed() $$, '42501', null, 'não usuário: sem descoberta');
+select throws_ok($$ select public.interact('70000000-0000-4000-8000-000000000013', 'like') $$, '42501', null, 'não usuário: não curte');
+select throws_ok($$ select public.undo_last_pass() $$, '42501', null, 'não usuário: não desfaz passar');
+select throws_ok($$ select * from public.get_match_restaurants('72000000-0000-4000-8000-000000000005') $$, '42501', null, 'não usuário: sem restaurantes do match');
+select throws_ok($$ select public.unmatch('72000000-0000-4000-8000-000000000005') $$, '42501', null, 'não usuário: não desfaz match');
+select throws_ok($$ select public.block_user('70000000-0000-4000-8000-000000000013') $$, '42501', null, 'não usuário: não bloqueia');
+select throws_ok($$ select public.report_user('70000000-0000-4000-8000-000000000013', 'chat', 'outro') $$, '42501', null, 'não usuário: não denuncia');
+reset role;
+
+update public.matches set status = 'unmatched' where id = '72000000-0000-4000-8000-000000000005';
+select is((select status from public.date_proposals where match_id = '72000000-0000-4000-8000-000000000005' order by created_at desc limit 1), 'expired'::text,
+  'cancelamento automático grava a proposta vencida como expired');
+
+-- ---------------------------------------------------------------- QA P3-2: ordem do painel e operador suspenso
+insert into public.reservation_requests (restaurant_id, starts_at, contact_first_name, status) values
+  ('71000000-0000-4000-8000-000000000005', now() - interval '1 hour', 'Passado', 'pending'),
+  ('71000000-0000-4000-8000-000000000005', now() + interval '3 days', 'Conf', 'confirmed'),
+  ('71000000-0000-4000-8000-000000000005', now() + interval '2 days', 'Futuro', 'pending');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select results_eq($$ select contact_first_name from public.get_restaurant_requests('71000000-0000-4000-8000-000000000005') $$,
+  $$ values ('Futuro'::text), ('Conf'), ('Passado') $$, 'pendentes futuros primeiro; pendente vencido vai para baixo');
+reset role;
+update public.profiles set status = 'suspended' where id = '70000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"70000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select throws_ok($$ select * from public.get_restaurant_requests('71000000-0000-4000-8000-000000000001') $$,
+  'P0001', 'not_allowed', 'operador suspenso perde o acesso');
+select is((select count(*) from public.get_operator_restaurants()), 0::bigint, 'operador suspenso não lista restaurantes');
 reset role;
 
 select * from finish();

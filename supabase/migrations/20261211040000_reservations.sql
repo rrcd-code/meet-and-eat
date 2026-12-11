@@ -211,6 +211,20 @@ $$;
 
 revoke all on function private.biz_error(text) from public, anon, authenticated;
 
+-- Quem está logado é conta de usuário comum (operador e admin não usam as funções de usuário — QA P2-2)
+create function private.is_regular_user()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.platform_role = 'user');
+$$;
+
+revoke all on function private.is_regular_user() from public, anon;
+grant execute on function private.is_regular_user() to authenticated;
+
 -- Quem está logado é participante de um match ativo, os dois ativos, usuários comuns e sem bloqueio
 create function private.can_plan_in_match(p_match uuid)
 returns boolean
@@ -308,7 +322,9 @@ as $$
 declare
   r record;
 begin
-  update public.date_proposals set status = 'cancelled' where match_id = p_match and status = 'pending';
+  update public.date_proposals
+    set status = case when starts_at < now() + interval '1 hour' then 'expired' else 'cancelled' end
+    where match_id = p_match and status = 'pending';
   for r in
     select rr.id, dp.proposer_id from public.reservation_requests rr
     left join public.date_proposals dp on dp.id = rr.proposal_id
@@ -354,6 +370,38 @@ create trigger matches_cancel_plans_on_close
 create trigger matches_cancel_plans_on_delete
   before delete on public.matches
   for each row execute function private.on_match_closed();
+
+-- Restaurante desativado: propostas pendentes e pedidos futuros pendentes/confirmados são cancelados (sistema)
+create function private.on_restaurant_deactivated()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+begin
+  if old.status = 'active' and new.status <> 'active' then
+    update public.date_proposals
+      set status = case when starts_at < now() + interval '1 hour' then 'expired' else 'cancelled' end
+      where restaurant_id = new.id and status = 'pending';
+    for r in
+      select rr.id from public.reservation_requests rr
+      where rr.restaurant_id = new.id and rr.status in ('pending', 'confirmed') and rr.starts_at > now()
+      for update
+    loop
+      perform private.set_reservation_status(r.id, 'cancelled', 'sistema', null);
+    end loop;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.on_restaurant_deactivated() from public, anon, authenticated;
+
+create trigger restaurants_cancel_plans_on_deactivate
+  after update of status on public.restaurants
+  for each row execute function private.on_restaurant_deactivated();
 
 -- ---------------------------------------------------------------------------
 -- RPCs do usuário
@@ -478,6 +526,15 @@ begin
   if v_p.status <> 'pending' or v_p.proposer_id = v_uid or v_p.starts_at < now() + interval '1 hour' then
     perform private.biz_error('proposal_unavailable');
   end if;
+  -- o restaurante pode ter sido desativado ou mudado o horário depois da proposta (QA P2-1)
+  if p_accept then
+    if not exists (select 1 from public.restaurants r where r.id = v_p.restaurant_id and r.status = 'active') then
+      perform private.biz_error('restaurant_unavailable');
+    end if;
+    if not (select private.is_valid_slot(v_p.restaurant_id, v_p.starts_at)) then
+      perform private.biz_error('proposal_unavailable');
+    end if;
+  end if;
 
   if not p_accept then
     update public.date_proposals set status = 'declined' where id = p_proposal_id;
@@ -512,8 +569,10 @@ declare
   v_uid uuid := (select auth.uid());
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  -- proposta vencida não é retirada (aparece como 'expired')
   update public.date_proposals set status = 'withdrawn'
-    where id = p_proposal_id and proposer_id = v_uid and status = 'pending';
+    where id = p_proposal_id and proposer_id = v_uid and status = 'pending'
+      and starts_at >= now() + interval '1 hour' and (select private.is_regular_user());
   if not found then perform private.biz_error('proposal_unavailable'); end if;
 end;
 $$;
@@ -533,7 +592,7 @@ declare
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   select * into v_r from public.reservation_requests where id = p_request_id for update;
-  if v_r.id is null or v_r.status not in ('pending', 'confirmed') or v_r.starts_at <= now()
+  if v_r.id is null or not (select private.is_regular_user()) or v_r.status not in ('pending', 'confirmed') or v_r.starts_at <= now()
      or not exists (
        select 1 from public.matches m where m.id = v_r.match_id and v_uid in (m.user_a, m.user_b)
      ) then
@@ -578,6 +637,7 @@ as $$
   join public.restaurants r on r.id = dp.restaurant_id
   left join public.reservation_requests rr on rr.proposal_id = dp.id
   where dp.match_id = p_match_id and (select auth.uid()) in (m.user_a, m.user_b)
+    and (select private.is_regular_user())
   order by dp.created_at desc
   limit 10;
 $$;
@@ -637,8 +697,10 @@ begin
   from public.reservation_requests rr
   where rr.restaurant_id = p_restaurant_id
     and (p_status is null or rr.status = p_status)
-  order by (rr.status = 'pending') desc,
-    case when rr.status = 'pending' then rr.starts_at end asc,
+  -- pendentes ainda futuros primeiro (mais próximos antes); o resto, inclusive pendentes que já passaram
+  -- do horário (não podem mais ser decididos), por data desc
+  order by (rr.status = 'pending' and rr.starts_at > now()) desc,
+    case when rr.status = 'pending' and rr.starts_at > now() then rr.starts_at end asc,
     rr.starts_at desc
   limit 200;
 end;
@@ -665,7 +727,9 @@ begin
   select restaurant_id into v_restaurant from public.reservation_requests where id = p_request_id;
   if v_restaurant is null then perform private.biz_error('reservation_unavailable'); end if;
   if not (select private.can_operate_restaurant(v_restaurant)) then perform private.biz_error('not_allowed'); end if;
-  if v_reason is not null and char_length(v_reason) > 200 then
+  if p_confirm then
+    v_reason := null; -- na confirmação o motivo é ignorado
+  elsif v_reason is not null and char_length(v_reason) > 200 then
     raise exception 'reason too long' using errcode = '22023';
   end if;
 
@@ -745,6 +809,15 @@ begin
   if v_role = 'admin' or v_status in ('suspended', 'underage', 'deleted') then
     perform private.biz_error('not_allowed');
   end if;
+  -- conta já usada como usuário comum (onboarding concluído, match ou curtida) não vira operador (QA P2-2):
+  -- o operador precisa de uma conta dedicada
+  if v_role = 'user' and (
+    v_status <> 'pending_onboarding'
+    or exists (select 1 from public.matches m where v_target in (m.user_a, m.user_b))
+    or exists (select 1 from public.interactions i where v_target in (i.actor_id, i.target_id))
+  ) then
+    perform private.biz_error('account_in_use');
+  end if;
 
   -- operador nunca aparece na descoberta (mutually_eligible exige platform_role = 'user')
   update public.profiles set platform_role = 'restaurant_operator',
@@ -785,3 +858,277 @@ $$;
 
 revoke all on function public.admin_unlink_operator(uuid, uuid) from public, anon;
 grant execute on function public.admin_unlink_operator(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Defesa em profundidade (QA P2-2): funções de usuário recusam ou devolvem vazio quando
+-- quem chama não é platform_role = 'user' (operador e admin). A descoberta (get_discovery_feed,
+-- mutually_eligible → interact, visible_candidate) já exigia isso desde o M3.
+-- ---------------------------------------------------------------------------
+create or replace function private.is_active_match_participant(p_match uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  -- match ativo, os dois participantes com conta ativa e quem chama é usuário comum
+  -- (cobre a RLS de messages, send_message e get_icebreakers)
+  select (select private.is_regular_user()) and exists (
+    select 1 from public.matches m
+    join public.profiles pa on pa.id = m.user_a and pa.status = 'active'
+    join public.profiles pb on pb.id = m.user_b and pb.status = 'active'
+    where m.id = p_match and m.status = 'active' and (select auth.uid()) in (m.user_a, m.user_b)
+  );
+$$;
+
+create or replace function private.can_view_profile(owner uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  -- o visualizador é sempre quem está logado (GK-5); fora o dono, só usuário comum vê fotos de outros
+  with v as (select (select auth.uid()) as viewer)
+  select coalesce((select viewer from v) = owner, false)
+    or ((select private.is_regular_user()) and (
+      coalesce((select private.visible_candidate((select viewer from v), owner)), false)
+      or exists (
+        select 1 from public.matches m
+        join public.profiles o on o.id = owner and o.status = 'active'
+        where m.status = 'active'
+          and m.user_a = least((select viewer from v), owner) and m.user_b = greatest((select viewer from v), owner)
+      )
+    ));
+$$;
+
+create or replace function public.get_my_matches()
+returns table (match_id uuid, other_id uuid, display_name text, photo_path text, created_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.id,
+    o.id,
+    o.display_name,
+    (select ph.path from public.profile_photos ph where ph.profile_id = o.id order by ph.position limit 1),
+    m.created_at
+  from public.matches m
+  join public.profiles o on o.id = case when m.user_a = (select auth.uid()) then m.user_b else m.user_a end
+  where (select auth.uid()) in (m.user_a, m.user_b)
+    and m.status = 'active'
+    and o.status = 'active'
+    and (select private.is_regular_user())
+  order by m.created_at desc;
+$$;
+
+create function private.require_regular_user()
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (select private.is_regular_user()) then
+    raise exception 'not allowed for this account' using errcode = '42501';
+  end if;
+end;
+$$;
+
+revoke all on function private.require_regular_user() from public, anon;
+grant execute on function private.require_regular_user() to authenticated;
+
+create or replace function public.unmatch(p_match uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  perform private.require_regular_user();
+  update public.matches set status = 'unmatched', ended_at = now()
+    where id = p_match and v_uid in (user_a, user_b) and status = 'active';
+  if not found then raise exception 'match not found' using errcode = 'P0002'; end if;
+end;
+$$;
+
+create or replace function public.block_user(p_target uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not exists (select 1 from public.profiles where id = v_uid and status in ('active', 'suspended') and platform_role = 'user') then
+    raise exception 'profile not allowed' using errcode = '42501';
+  end if;
+  if p_target is null or p_target = v_uid or not exists (select 1 from public.profiles where id = p_target) then
+    raise exception 'invalid target' using errcode = '22023';
+  end if;
+  insert into public.blocks (blocker_id, blocked_id) values (v_uid, p_target) on conflict do nothing;
+  update public.matches set status = 'blocked', ended_at = now()
+    where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target) and status = 'active';
+end;
+$$;
+
+create or replace function public.report_user(
+  p_target uuid,
+  p_context public.report_context,
+  p_category public.report_category,
+  p_description text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_match uuid;
+  v_report uuid;
+  v_snapshot jsonb;
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not exists (select 1 from public.profiles where id = v_uid and status in ('active', 'suspended') and platform_role = 'user') then
+    raise exception 'profile not allowed' using errcode = '42501';
+  end if;
+  if p_target is null or p_target = v_uid or not exists (select 1 from public.profiles where id = p_target) then
+    raise exception 'invalid target' using errcode = '22023';
+  end if;
+  if p_description is not null and char_length(p_description) > 2000 then
+    raise exception 'description too long' using errcode = '22023';
+  end if;
+  if (select count(*) from public.reports where reporter_id = v_uid and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'rate limit' using errcode = '53400';
+  end if;
+  -- só denuncia quem a pessoa pôde ver: candidato visível, match (ativo ou encerrado) ou já interagido
+  if not (
+    (select private.visible_candidate(v_uid, p_target))
+    or exists (select 1 from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target))
+    or exists (select 1 from public.interactions where actor_id = v_uid and target_id = p_target)
+  ) then
+    raise exception 'target not visible' using errcode = '42501';
+  end if;
+
+  select id into v_match from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target);
+
+  insert into public.reports (reporter_id, reported_id, match_id, context, category, description)
+  values (v_uid, p_target, v_match, p_context, p_category, nullif(btrim(p_description), ''))
+  returning id into v_report;
+
+  -- evidência: cópia das mensagens do match (US-26, F-04)
+  if v_match is not null then
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', m.id,
+             'de', case when m.sender_id = v_uid then 'denunciante' when m.sender_id = p_target then 'denunciado' else 'removido' end,
+             'texto', m.body,
+             'em', m.created_at) order by m.id), '[]'::jsonb)
+      into v_snapshot
+      from public.messages m where m.match_id = v_match;
+    insert into public.report_evidence (report_id, snapshot) values (v_report, v_snapshot);
+  end if;
+
+  -- quem denunciou deixa de ver o card na descoberta (GK-6)
+  insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, 'pass')
+  on conflict (actor_id, target_id) do nothing;
+
+  insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+  values (v_uid, 'report_created', 'reports', v_report::text, jsonb_build_object('category', p_category, 'context', p_context));
+  return v_report;
+end;
+$$;
+
+
+create or replace function public.undo_last_pass()
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_last record;
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  perform private.require_regular_user();
+  select target_id, type, created_at into v_last from public.interactions
+    where actor_id = v_uid order by created_at desc limit 1;
+  if v_last is null or v_last.type <> 'pass' or v_last.created_at < now() - interval '10 minutes' then
+    raise exception 'nothing to undo' using errcode = 'P0002';
+  end if;
+  -- denúncia esconde o card com um "pass"; esse não pode ser desfeito (QA)
+  if exists (select 1 from public.reports r where r.reporter_id = v_uid and r.reported_id = v_last.target_id) then
+    raise exception 'nothing to undo' using errcode = 'P0002';
+  end if;
+  -- uma vez por card (BR-06)
+  insert into public.pass_undos (actor_id, target_id) values (v_uid, v_last.target_id)
+  on conflict do nothing;
+  if not found then
+    raise exception 'already undone once' using errcode = 'P0002';
+  end if;
+  delete from public.interactions where actor_id = v_uid and target_id = v_last.target_id;
+  return v_last.target_id;
+end;
+$$;
+
+create or replace function public.get_match_restaurants(p_match uuid)
+returns table (restaurant_id uuid, name text, neighborhood text, address text, reason text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_a uuid; v_b uuid;
+  fa public.food_profiles; fb public.food_profiles;
+  pa public.profile_private; pb public.profile_private;
+  v_restrictions text[];
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  perform private.require_regular_user();
+  select user_a, user_b into v_a, v_b from public.matches where id = p_match and status = 'active' and v_uid in (user_a, user_b);
+  if v_a is null then raise exception 'match not found' using errcode = 'P0002'; end if;
+
+  select * into fa from public.food_profiles where profile_id = v_a;
+  select * into fb from public.food_profiles where profile_id = v_b;
+  select * into pa from public.profile_private where profile_id = v_a;
+  select * into pb from public.profile_private where profile_id = v_b;
+  v_restrictions := coalesce((select array_agg(distinct r) from public.dietary_private d, unnest(d.restrictions) r
+    where d.profile_id in (v_a, v_b)), '{}');
+
+  return query
+  select r.id, r.name, r.neighborhood, r.address,
+    case
+      when exists (select 1 from public.favorite_restaurants f where f.restaurant_id = r.id and f.profile_id = v_a)
+       and exists (select 1 from public.favorite_restaurants f where f.restaurant_id = r.id and f.profile_id = v_b)
+        then 'Favorito de vocês dois'
+      when r.cuisines && fa.cuisines and r.cuisines && fb.cuisines then 'Combina com o gosto de vocês dois'
+      else 'Combina com o perfil de vocês'
+    end
+  from public.restaurants r
+  where r.status = 'active'
+    and r.dietary_options @> v_restrictions
+    and (fa.price_range is null or abs(r.price_range - fa.price_range) <= 1)
+    and (fb.price_range is null or abs(r.price_range - fb.price_range) <= 1)
+    and (r.lat is null or pa.lat_rounded is null
+         or private.distance_km(r.lat, r.lng, pa.lat_rounded, pa.lng_rounded) <= pa.radius_km)
+    and (r.lat is null or pb.lat_rounded is null
+         or private.distance_km(r.lat, r.lng, pb.lat_rounded, pb.lng_rounded) <= pb.radius_km)
+  order by
+    (exists (select 1 from public.favorite_restaurants f where f.restaurant_id = r.id and f.profile_id = v_a)
+      and exists (select 1 from public.favorite_restaurants f where f.restaurant_id = r.id and f.profile_id = v_b)) desc,
+    (r.cuisines && fa.cuisines and r.cuisines && fb.cuisines) desc,
+    cardinality(array(select unnest(r.cuisines) intersect select unnest(fa.cuisines || fb.cuisines))) desc,
+    r.name
+  limit 3;
+end;
+$$;
