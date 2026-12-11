@@ -23,6 +23,23 @@ function check<T>(res: { data: T; error: unknown }): T {
   return res.data;
 }
 
+/**
+ * Grava a linha 1:1 do próprio perfil sem `upsert`: o upsert do PostgREST
+ * também tenta atualizar `profile_id`, e o banco só concede UPDATE nas colunas
+ * editáveis (42501). Atualiza se existir; senão, insere.
+ */
+async function saveOwnRow(
+  table: 'food_profiles' | 'dietary_private',
+  profileId: string,
+  values: Record<string, unknown>,
+): Promise<void> {
+  const updated = check(
+    await supabase.from(table).update(values).eq('profile_id', profileId).select('profile_id'),
+  ) as unknown[] | null;
+  if (updated && updated.length > 0) return;
+  check(await supabase.from(table).insert({ profile_id: profileId, ...values }));
+}
+
 export async function loadCatalog(
   table: 'catalog_cuisines' | 'catalog_outing_styles' | 'catalog_dietary_restrictions',
 ): Promise<CatalogItem[]> {
@@ -146,15 +163,12 @@ export async function saveFood(input: {
   intent: Intent;
 }): Promise<void> {
   const profileId = await uid();
-  check(
-    await supabase.from('food_profiles').upsert({
-      profile_id: profileId,
-      cuisines: input.cuisines,
-      outing_styles: input.outingStyles,
-      price_range: input.priceRange,
-      relationship_intent: input.intent,
-    }),
-  );
+  await saveOwnRow('food_profiles', profileId, {
+    cuisines: input.cuisines,
+    outing_styles: input.outingStyles,
+    price_range: input.priceRange,
+    relationship_intent: input.intent,
+  });
 }
 
 export async function saveDietary(restrictions: string[]): Promise<void> {
@@ -164,7 +178,7 @@ export async function saveDietary(restrictions: string[]): Promise<void> {
     return;
   }
   await grantConsents(['restricoes_alimentares']);
-  check(await supabase.from('dietary_private').upsert({ profile_id: profileId, restrictions }));
+  await saveOwnRow('dietary_private', profileId, { restrictions });
 }
 
 export async function saveFavorites(restaurantIds: string[]): Promise<void> {
