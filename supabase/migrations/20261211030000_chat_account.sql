@@ -8,7 +8,10 @@ create table public.messages (
   id bigint generated always as identity primary key,
   match_id uuid not null references public.matches (id) on delete cascade,
   sender_id uuid references public.profiles (id) on delete set null,
-  body text not null check (char_length(body) between 1 and 1000 and btrim(body) <> ''),
+  body text not null check (
+    char_length(body) between 1 and 1000
+    and btrim(body, E' \t\n\r\u00a0\u200b\u2028\u2029\ufeff') <> ''
+  ),
   created_at timestamptz not null default clock_timestamp()
 );
 
@@ -22,8 +25,11 @@ stable
 security definer
 set search_path = ''
 as $$
+  -- match ativo e os dois participantes com conta ativa (suspenso não lê nem recebe)
   select exists (
     select 1 from public.matches m
+    join public.profiles pa on pa.id = m.user_a and pa.status = 'active'
+    join public.profiles pb on pb.id = m.user_b and pb.status = 'active'
     where m.id = p_match and m.status = 'active' and (select auth.uid()) in (m.user_a, m.user_b)
   );
 $$;
@@ -60,7 +66,7 @@ declare
   v_limits jsonb := coalesce((select value from public.app_config where key = 'limits'), '{}');
   v_max_chars int := coalesce((v_limits ->> 'message_max_chars')::int, 1000);
   v_per_minute int := coalesce((v_limits ->> 'messages_per_minute')::int, 20);
-  v_body text := btrim(coalesce(p_body, ''));
+  v_body text := btrim(coalesce(p_body, ''), E' \t\n\r\u00a0\u200b\u2028\u2029\ufeff');
   v_id bigint;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
@@ -154,6 +160,9 @@ declare
   v_snapshot jsonb;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not exists (select 1 from public.profiles where id = v_uid and status in ('active', 'suspended')) then
+    raise exception 'profile not allowed' using errcode = '42501';
+  end if;
   if p_target is null or p_target = v_uid or not exists (select 1 from public.profiles where id = p_target) then
     raise exception 'invalid target' using errcode = '22023';
   end if;
@@ -205,8 +214,28 @@ $$;
 -- Exclusão de conta (US-04)
 -- 1) prepare_account_deletion(): apaga/anonimiza no banco e marca 'deleted' (some da descoberta na hora).
 -- 2) A Edge Function delete-account remove os arquivos do storage e o usuário do Auth;
---    o "on delete cascade" apaga o restante. Cópias em report_evidence ficam (denúncia aberta, F-04).
+--    o "on delete cascade" apaga o restante — inclusive o match e a conversa para o outro lado (D-08).
+--    Cópias em report_evidence e deleted_conversation_archive ficam (F-04, OQ-16).
 -- ---------------------------------------------------------------------------
+-- Arquivo de conversas de contas excluídas (P2-3 do QA): guarda o que a pessoa excluída enviou,
+-- para apurar denúncias posteriores do outro participante. Só admin lê. Retenção PROPOSTA de 90 dias,
+-- PENDENTE da revisão jurídica (OQ-16).
+create table public.deleted_conversation_archive (
+  id bigint generated always as identity primary key,
+  remaining_user_id uuid references public.profiles (id) on delete cascade,
+  snapshot jsonb not null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '90 days'
+);
+
+create index deleted_conversation_archive_user_idx on public.deleted_conversation_archive (remaining_user_id);
+
+alter table public.deleted_conversation_archive enable row level security;
+revoke all on public.deleted_conversation_archive from anon, authenticated;
+grant select on public.deleted_conversation_archive to authenticated;
+create policy deleted_archive_admin on public.deleted_conversation_archive
+  for select to authenticated using ((select private.is_admin()));
+
 create function public.prepare_account_deletion()
 returns text[]
 language plpgsql
@@ -220,6 +249,21 @@ begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
 
   select coalesce(array_agg(path), '{}') into v_paths from public.profile_photos where profile_id = v_uid;
+
+  -- idempotente: se já foi preparada, só devolve os arquivos restantes (retentativa da Edge Function)
+  if exists (select 1 from public.profiles where id = v_uid and status = 'deleted') then
+    return v_paths;
+  end if;
+
+  insert into public.deleted_conversation_archive (remaining_user_id, snapshot)
+  select case when m.user_a = v_uid then m.user_b else m.user_a end,
+    jsonb_agg(jsonb_build_object(
+      'de', case when x.sender_id = v_uid then 'conta_excluida' else 'participante' end,
+      'texto', x.body, 'em', x.created_at) order by x.id)
+  from public.matches m
+  join public.messages x on x.match_id = m.id
+  where v_uid in (m.user_a, m.user_b)
+  group by m.id, m.user_a, m.user_b;
 
   update public.profiles set status = 'deleted', display_name = null, bio = null where id = v_uid;
   update public.matches set status = 'unmatched', ended_at = now()
@@ -242,3 +286,28 @@ $$;
 
 revoke all on function public.prepare_account_deletion() from public, anon;
 grant execute on function public.prepare_account_deletion() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Conta excluída/menor não bloqueia ninguém (QA P3)
+-- ---------------------------------------------------------------------------
+create or replace function public.block_user(p_target uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not exists (select 1 from public.profiles where id = v_uid and status in ('active', 'suspended')) then
+    raise exception 'profile not allowed' using errcode = '42501';
+  end if;
+  if p_target is null or p_target = v_uid or not exists (select 1 from public.profiles where id = p_target) then
+    raise exception 'invalid target' using errcode = '22023';
+  end if;
+  insert into public.blocks (blocker_id, blocked_id) values (v_uid, p_target) on conflict do nothing;
+  update public.matches set status = 'blocked', ended_at = now()
+    where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target) and status = 'active';
+end;
+$$;

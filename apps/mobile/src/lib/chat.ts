@@ -16,14 +16,17 @@ function check<T>(res: { data: T; error: unknown }): T {
 }
 
 export async function loadMessages(matchId: string): Promise<Message[]> {
-  return check(
-    await supabase
-      .from('messages')
-      .select('id, match_id, sender_id, body, created_at')
-      .eq('match_id', matchId)
-      .order('id', { ascending: true })
-      .limit(200),
-  ) as Message[];
+  return (
+    check(
+      await supabase
+        .from('messages')
+        .select('id, match_id, sender_id, body, created_at')
+        .eq('match_id', matchId)
+        // as 200 mais recentes, exibidas em ordem cronológica
+        .order('id', { ascending: false })
+        .limit(200),
+    ) as Message[]
+  ).reverse();
 }
 
 export async function sendMessage(matchId: string, body: string): Promise<void> {

@@ -44,6 +44,7 @@ export default function ProfileScreen() {
       <SecondaryButton
         title={busy ? 'Excluindo…' : 'Excluir minha conta'}
         onPress={confirmDelete}
+        disabled={busy}
       />
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>

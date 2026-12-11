@@ -3,6 +3,8 @@
 // 2. Chama prepare_account_deletion() como o próprio usuário (apaga/anonimiza no banco, marca 'deleted').
 // 3. Com a service role (só no servidor), apaga os arquivos do storage e o usuário do Auth;
 //    o "on delete cascade" remove o restante. Nunca expor a service role ao app.
+// Todas as etapas são idempotentes: se algo falhar no meio, o app pode chamar de novo
+// (a conta fica 'deleted' e a tela de bloqueio oferece "Concluir exclusão").
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const json = (status: number, body: unknown) =>
@@ -30,7 +32,10 @@ Deno.serve(async (req) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
   // Arquivos registrados + qualquer sobra na pasta do usuário
-  const { data: listed } = await admin.storage.from('profile-photos').list(userId, { limit: 100 });
+  const { data: listed, error: listError } = await admin.storage
+    .from('profile-photos')
+    .list(userId, { limit: 100 });
+  if (listError) return json(500, { error: 'could not list photos' });
   const toRemove = new Set<string>([...((paths as string[] | null) ?? [])]);
   for (const f of listed ?? []) toRemove.add(`${userId}/${f.name}`);
   if (toRemove.size > 0) {

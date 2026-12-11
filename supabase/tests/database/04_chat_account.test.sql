@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(22);
+select plan(28);
 
 -- ---------------------------------------------------------------- fixtures: A e B com match ativo; C de fora
 insert into auth.users (id, email) values
@@ -32,6 +32,7 @@ select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-0000000
 select ok(public.send_message('60000000-0000-4000-8000-000000000001', '  Oi! Bora de japonesa?  ') is not null, 'participante envia mensagem (US-16)');
 select results_eq($$ select body from public.messages $$, $$ values ('Oi! Bora de japonesa?') $$, 'mensagem sem espaços extras');
 select throws_ok($$ select public.send_message('60000000-0000-4000-8000-000000000001', '   ') $$, '22023', null, 'mensagem vazia é recusada');
+select throws_ok($$ select public.send_message('60000000-0000-4000-8000-000000000001', E'\n\t\u00a0\u200b') $$, '22023', null, 'mensagem só com espaços invisíveis é recusada');
 select throws_ok($$ select public.send_message('60000000-0000-4000-8000-000000000001', repeat('x', 1001)) $$, '22023', null, 'mais de 1.000 caracteres é recusado');
 select throws_ok($$ insert into public.messages (match_id, sender_id, body) values ('60000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-00000000000a', 'direto') $$,
   '42501', null, 'mensagem só pela RPC (sem insert direto)');
@@ -72,6 +73,8 @@ select results_eq($$ select public.prepare_account_deletion() $$, $$ values (arr
   'preparar exclusão devolve os arquivos a remover (US-04)');
 reset role;
 
+select is((select count(*) from public.deleted_conversation_archive where remaining_user_id = '50000000-0000-4000-8000-00000000000b'),
+  1::bigint, 'conversa da conta excluída fica arquivada para apuração (OQ-16)');
 select results_eq($$ select status::text, display_name from public.profiles where id = '50000000-0000-4000-8000-00000000000a' $$,
   $$ values ('deleted', null::text) $$, 'conta marcada como excluída e anonimizada');
 select is((select (select count(*) from public.messages where sender_id = '50000000-0000-4000-8000-00000000000a')
@@ -82,6 +85,14 @@ select is((select (select count(*) from public.messages where sender_id = '50000
 select results_eq($$ select jsonb_array_length(snapshot) from public.report_evidence $$, $$ values (2) $$,
   'evidência da denúncia continua guardada');
 select is((select count(*) from public.audit_log where action = 'account_deletion_requested'), 1::bigint, 'exclusão auditada');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select results_eq($$ select public.prepare_account_deletion() $$, $$ values ('{}'::text[]) $$, 'preparar de novo é idempotente (retentativa)');
+select throws_ok($$ select public.report_user('50000000-0000-4000-8000-00000000000b', 'chat', 'outro') $$, '42501', null, 'conta excluída não denuncia');
+select throws_ok($$ select public.block_user('50000000-0000-4000-8000-00000000000b') $$, '42501', null, 'conta excluída não bloqueia');
+reset role;
+select results_eq($$ select count(*)::int from public.deleted_conversation_archive $$, $$ values (1) $$, 'retentativa não duplica o arquivo');
 
 select * from finish();
 rollback;

@@ -9,7 +9,7 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 | US-01 | Como pessoa, quero criar conta com e-mail (código por e-mail) ou Google, para entrar no app | Conta criada e sessão ativa; e-mail duplicado não cria segunda conta; token de acesso expira em 1 h e renova automaticamente; sessão expira após 30 dias sem uso |
 | US-02 | Como plataforma, preciso confirmar 18+ | Data de nascimento obrigatória; menor de 18 é bloqueado no servidor e não chega ao onboarding; a conta fica com status `underage` e o mesmo login não consegue refazer o cadastro; a tentativa vai para `audit_log`; o usuário não consegue alterar a data de nascimento depois (só o admin, auditado) |
 | US-03 | Como pessoa, quero aceitar termos e consentimentos separados | Termos obrigatórios; consentimento de gênero/"quero conhecer" e de restrições registrados com data e versão; recusar restrições não impede usar o app |
-| US-04 | Como pessoa, quero sair e excluir minha conta | Exclusão pelo app remove perfil da descoberta na hora; dados apagados ou anonimizados conforme o inventário LGPD; matches e chats do outro lado mostram "conta removida"; mensagens da conta excluída são apagadas, exceto cópias já guardadas em `report_evidence` de denúncia aberta |
+| US-04 | Como pessoa, quero sair e excluir minha conta | Exclusão pelo app remove perfil da descoberta na hora; dados apagados ou anonimizados conforme o inventário LGPD; o match e a conversa somem também para o outro lado (D-08); as mensagens da conta excluída são apagadas, exceto as cópias em `report_evidence` e em `deleted_conversation_archive` (OQ-16); a exclusão pode ser retomada se falhar no meio |
 
 ## Épico E2 — Onboarding gastronômico (Must)
 | US-05 | Passo 1: nome, fotos (1–6), gênero, "quero conhecer", bairro/raio | Sem ao menos 1 foto não avança; foto acima de 5 MB é recusada no app e no servidor; metadados EXIF removidos (verificado no arquivo salvo) |
@@ -74,6 +74,11 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - PR #4: usuários sem localização não aparecem na descoberta (raio exige distância) — avaliar fallback por bairro.
 - PR #4 (QA, P2 registrado): US-14 "ambos notificados" — notificação push depende do Firebase Cloud Messaging (ADR-006), conta externa que o usuário precisa criar e aprovar. Até lá, o match aparece na aba Matches de quem curtiu primeiro. PENDENTE DE APROVAÇÃO.
 - PR #4 (QA, P3): limite diário de denúncias definido em 10 (PROPOSTA); contexto "encontro" ainda sem tela (chega com as reservas no M4).
+- OQ-16: retenção do arquivo de conversas de contas excluídas (`deleted_conversation_archive`, PROPOSTA 90 dias) e de evidências — jurídico; criar rotina de expurgo.
+- OQ-17: mensagens de match desfeito ficam guardadas (fechadas para os dois); o inventário LGPD dizia "até exclusão do match" — decidir prazo com o jurídico.
+- PR #5 (QA, P3): `reports.reported_id` vira nulo quando o denunciado exclui a conta — o admin usa o arquivo de conversas; avaliar guardar um identificador pseudônimo.
+- PR #5: Edge Function `delete-account` sem teste automatizado — validar no emulador e criar teste de integração no M6.
+- GK-7/GK-8 (PR #4, P3): "pass" da denúncia conta no limite por minuto; `touchActivity` ignora erro sem registrar.
 
 ## Could / Won't (MVP)
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.

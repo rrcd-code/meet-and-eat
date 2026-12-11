@@ -15,6 +15,7 @@ Documento técnico, não parecer jurídico. Revisão jurídica externa obrigató
 | Localização aproximada (bairro / raio) — bairro nunca exibido a outros | Usuário | Distância e restaurantes | Consentimento (permissão do Android) | Não, mas risco de rotina | Outros veem só distância arredondada (ex.: "a 3 km") | Atualizada; não guardar histórico |
 | Likes, passes, matches, bloqueios | Usuário | Funcionamento | Contrato | Não | Só os envolvidos | Até exclusão; bloqueios mantidos para segurança |
 | Mensagens do chat | Usuário | Conversa | Contrato | Pode conter | Só os dois participantes | Até exclusão da conta ou do match |
+| Arquivo de conversas de conta excluída (`deleted_conversation_archive`) | Participante restante / conta excluída | Apurar denúncias posteriores | Legítimo interesse / exercício regular de direitos | Pode conter | Só admin | 90 dias (PROPOSTA, OQ-16) |
 | Evidência de denúncia (cópia das mensagens) | Usuário/denunciado | Apurar denúncia | Legítimo interesse / exercício regular de direitos | Pode conter | Só admin, auditado | Até encerrar a denúncia + prazo a definir com jurídico |
 | Eventos de métrica (ID pseudônimo) | Usuário | Medir retenção D30 e funil do beta | Legítimo interesse (com aviso na política) | Não | Admin, agregado | 13 meses (proposta) |
 | Denúncias e evidências | Usuário/denunciado | Segurança e moderação | Legítimo interesse + proteção | Pode conter | Admin | Definir com jurídico |
