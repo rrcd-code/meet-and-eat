@@ -1,5 +1,5 @@
 # ADR-010 — Painel web do restaurante e do admin
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 | Critério | React + Vite (SPA) | Next.js | Telas no mesmo app Expo |

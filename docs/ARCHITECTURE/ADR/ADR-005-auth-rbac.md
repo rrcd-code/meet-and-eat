@@ -1,5 +1,5 @@
 # ADR-005 — Autenticação, RBAC e sessão
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 1. Supabase Auth: código por e-mail (OTP) + Google.

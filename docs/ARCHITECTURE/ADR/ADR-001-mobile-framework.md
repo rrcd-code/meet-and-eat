@@ -1,5 +1,5 @@
 # ADR-001 — Framework do app mobile
-Estado: PROPOSTO · Data: 2026-12-11 · Restrição: D-01 / ADR-000 no índice (somente Android agora, iOS depois)
+Estado: APROVADO (usuário, 2026-12-11) · Data: 2026-12-11 · Restrição: D-01 / ADR-000 no índice (somente Android agora, iOS depois)
 
 ## Opções
 | Critério | React Native + Expo + TypeScript | Kotlin + Jetpack Compose | Flutter (Dart) |

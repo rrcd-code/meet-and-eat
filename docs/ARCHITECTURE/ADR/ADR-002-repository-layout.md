@@ -1,5 +1,5 @@
 # ADR-002 — Monorepo vs repositórios separados
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 1. **Monorepo** `meet-and-eat` com pnpm workspaces: `apps/mobile`, `apps/web` (painel), `supabase/` (migrações, políticas, funções), `packages/shared` (tipos e regras de score compartilhadas).

@@ -1,0 +1,155 @@
+import type {
+  MatchProfile,
+  RelationshipIntent,
+  ScoreComponent,
+  ScoreReason,
+  ScoreResult,
+  ScoreWeights,
+  Slot,
+} from './types';
+
+export const DEFAULT_WEIGHTS: ScoreWeights = {
+  gastronomia: 35,
+  estilo_saida: 20,
+  intencao: 15,
+  disponibilidade: 15,
+  preco: 10,
+  distancia: 5,
+};
+
+const PERIOD_LABEL = { manha: 'de manhã', tarde: 'à tarde', noite: 'à noite' } as const;
+const WEEKDAY_LABEL = [
+  'domingo',
+  'segunda',
+  'terça',
+  'quarta',
+  'quinta',
+  'sexta',
+  'sábado',
+] as const;
+
+/** Sobreposição relativa ao menor conjunto: 1 quando o menor está contido no maior. */
+export function overlapRatio(a: readonly string[], b: readonly string[]): number {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let common = 0;
+  for (const item of setA) if (setB.has(item)) common += 1;
+  return common / Math.min(setA.size, setB.size);
+}
+
+export function commonItems(a: readonly string[], b: readonly string[]): string[] {
+  const setB = new Set(b);
+  return [...new Set(a)].filter((item) => setB.has(item));
+}
+
+const slotKey = (s: Slot) => `${s.weekday}-${s.period}`;
+
+export function commonSlots(a: readonly Slot[], b: readonly Slot[]): Slot[] {
+  const keysB = new Set(b.map(slotKey));
+  const seen = new Set<string>();
+  return a.filter((s) => {
+    const k = slotKey(s);
+    if (!keysB.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+export function intentCompatibility(a: RelationshipIntent, b: RelationshipIntent): number {
+  if (a === b) return 1;
+  if (a === 'ainda_decidindo' || b === 'ainda_decidindo') return 0.5;
+  return 0;
+}
+
+export function distanceFactor(distanceKm: number, radiusA: number, radiusB: number): number {
+  const limit = Math.min(radiusA, radiusB);
+  if (!Number.isFinite(distanceKm) || distanceKm < 0 || limit <= 0) return 0;
+  if (distanceKm >= limit) return 0;
+  return 1 - distanceKm / limit;
+}
+
+function validateWeights(weights: ScoreWeights): void {
+  const values = Object.values(weights);
+  if (values.some((w) => !Number.isFinite(w) || w < 0)) {
+    throw new Error('Pesos do score devem ser números não negativos');
+  }
+  if (values.reduce((sum, w) => sum + w, 0) <= 0) {
+    throw new Error('A soma dos pesos do score deve ser maior que zero');
+  }
+}
+
+/**
+ * Score de compatibilidade explicável (0–100). Função pura: o servidor é a fonte da verdade;
+ * este código é compartilhado para que app e servidor mostrem os mesmos motivos.
+ */
+export function computeScore(
+  a: MatchProfile,
+  b: MatchProfile,
+  distanceKm: number,
+  weights: ScoreWeights = DEFAULT_WEIGHTS,
+): ScoreResult {
+  validateWeights(weights);
+
+  const cuisines = commonItems(a.cuisines, b.cuisines);
+  const favorites = commonItems(a.favoriteRestaurantIds, b.favoriteRestaurantIds);
+  const styles = commonItems(a.outingStyles, b.outingStyles);
+  const slots = commonSlots(a.availability, b.availability);
+
+  const components: Record<ScoreComponent, number> = {
+    // Pitch v3: favoritos em comum dão bônus (+0,2) dentro do componente gastronômico, limitado a 1.
+    gastronomia: Math.min(
+      1,
+      overlapRatio(a.cuisines, b.cuisines) + (favorites.length > 0 ? 0.2 : 0),
+    ),
+    estilo_saida: overlapRatio(a.outingStyles, b.outingStyles),
+    intencao: intentCompatibility(a.intent, b.intent),
+    disponibilidade:
+      slots.length === 0
+        ? 0
+        : slots.length /
+          Math.min(
+            new Set(a.availability.map(slotKey)).size,
+            new Set(b.availability.map(slotKey)).size,
+          ),
+    preco: 1 - Math.abs(a.priceRange - b.priceRange) / 3,
+    distancia: distanceFactor(distanceKm, a.radiusKm, b.radiusKm),
+  };
+
+  const totalWeight = Object.values(weights).reduce((sum, w) => sum + w, 0);
+  const weighted = (Object.keys(components) as ScoreComponent[]).map((key) => ({
+    key,
+    points: (components[key] * weights[key] * 100) / totalWeight,
+  }));
+  const score = Math.round(weighted.reduce((sum, c) => sum + c.points, 0));
+
+  const texts: Record<ScoreComponent, string | null> = {
+    gastronomia:
+      favorites.length > 0
+        ? 'Vocês têm restaurante favorito em comum'
+        : cuisines.length > 0
+          ? `Vocês dois curtem ${cuisines.slice(0, 2).join(' e ')}`
+          : null,
+    estilo_saida: styles.length > 0 ? `Mesmo estilo de saída: ${styles[0]}` : null,
+    intencao: a.intent === b.intent ? 'Buscam o mesmo tipo de relação' : null,
+    disponibilidade:
+      slots[0] !== undefined
+        ? `Ambos livres ${WEEKDAY_LABEL[slots[0].weekday]} ${PERIOD_LABEL[slots[0].period]}`
+        : null,
+    preco: a.priceRange === b.priceRange ? 'Mesma faixa de preço' : null,
+    distancia: components.distancia >= 0.5 ? 'Vocês estão perto' : null,
+  };
+
+  const reasons: ScoreReason[] = weighted
+    .filter((c) => c.points > 0 && texts[c.key] !== null)
+    .sort((x, y) => y.points - x.points)
+    .slice(0, 3)
+    .map((c) => ({ component: c.key, text: texts[c.key] as string }));
+
+  return {
+    score: Math.max(0, Math.min(100, score)),
+    components,
+    reasons,
+    hasCommonSlot: slots.length > 0,
+  };
+}

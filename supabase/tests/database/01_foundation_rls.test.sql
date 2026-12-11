@@ -1,0 +1,99 @@
+-- Testes de RLS e privilégios da fundação (pgTAP). Rodar com: pnpm db:test
+-- Cobre RBAC-MATRIX (células ✘ da fundação), US-02 (18+), US-03 (consentimentos), F-01, F-05.
+-- Dados 100% sintéticos.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+
+select plan(24);
+
+-- ---------------------------------------------------------------- fixtures
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-8000-00000000000a', 'ana@example.test'),
+  ('00000000-0000-4000-8000-00000000000b', 'bruno@example.test'),
+  ('00000000-0000-4000-8000-00000000000c', 'admin@example.test');
+
+update public.profiles set platform_role = 'admin', status = 'active'
+  where id = '00000000-0000-4000-8000-00000000000c';
+
+select is(
+  (select count(*) from public.profiles where id in (
+    '00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b',
+    '00000000-0000-4000-8000-00000000000c')),
+  3::bigint, 'cadastro no Auth cria profiles');
+select is(
+  (select count(*) from public.profile_private where profile_id in (
+    '00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b')),
+  2::bigint, 'cadastro no Auth cria profile_private');
+
+-- ---------------------------------------------------------------- anon
+set local role anon;
+select throws_ok($$ select * from public.profiles $$, '42501', null, 'anon não lê profiles');
+select throws_ok($$ select * from public.profile_private $$, '42501', null, 'anon não lê profile_private');
+select throws_ok($$ select public.set_birth_date('1990-01-01') $$, '42501', null, 'anon não chama set_birth_date');
+reset role;
+
+-- ---------------------------------------------------------------- usuária A
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+
+select results_eq($$ select count(*)::int from public.profiles $$, $$ values (1) $$,
+  'usuário lê só o próprio profile');
+select results_eq($$ select count(*)::int from public.profile_private $$, $$ values (1) $$,
+  'usuário lê só o próprio profile_private');
+select results_eq(
+  $$ with u as (update public.profiles set display_name = 'x' where id = '00000000-0000-4000-8000-00000000000b' returning 1) select count(*)::int from u $$,
+  $$ values (0) $$, 'usuário não altera profile de outro');
+select throws_ok($$ update public.profiles set platform_role = 'admin' where id = '00000000-0000-4000-8000-00000000000a' $$,
+  '42501', null, 'usuário não altera o próprio papel');
+select throws_ok($$ update public.profiles set status = 'active' where id = '00000000-0000-4000-8000-00000000000a' $$,
+  '42501', null, 'usuário não altera o próprio status');
+select throws_ok($$ update public.profile_private set birth_date = '1980-01-01' where profile_id = '00000000-0000-4000-8000-00000000000a' $$,
+  '42501', null, 'data de nascimento não é editável direto (F-05)');
+select lives_ok($$ update public.profile_private set gender = 'mulher', seeking = '{homem}', radius_km = 8 where profile_id = '00000000-0000-4000-8000-00000000000a' $$,
+  'usuário edita gênero, preferência e raio próprios');
+select results_eq($$ select public.set_birth_date('1995-05-01')::text $$, $$ values ('pending_onboarding') $$,
+  'adulto registra data de nascimento');
+select throws_ok($$ select public.set_birth_date('1990-01-01') $$, '42501', null,
+  'data de nascimento não pode ser trocada depois');
+select throws_ok($$ insert into public.consents (profile_id, type, version) values ('00000000-0000-4000-8000-00000000000b', 'termos', 'v1') $$,
+  '42501', null, 'usuário não registra consentimento de outro');
+select lives_ok($$ insert into public.consents (profile_id, type, version) values ('00000000-0000-4000-8000-00000000000a', 'termos', 'v1') $$,
+  'usuário registra o próprio consentimento');
+select results_eq($$ select count(*)::int from public.audit_log $$, $$ values (0) $$,
+  'usuário comum não lê audit_log');
+select results_eq(
+  $$ with u as (update public.app_config set value = '{}' where key = 'limits' returning 1) select count(*)::int from u $$,
+  $$ values (0) $$, 'usuário comum não altera app_config');
+reset role;
+
+-- ---------------------------------------------------------------- usuário B, menor de idade
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+select results_eq(
+  format($$ select public.set_birth_date(%L)::text $$, (current_date - interval '17 years')::date),
+  $$ values ('underage') $$, 'menor de 18 vira underage (US-02)');
+select results_eq(
+  $$ with u as (update public.profiles set display_name = 'B' where id = '00000000-0000-4000-8000-00000000000b' returning 1) select count(*)::int from u $$,
+  $$ values (0) $$, 'conta underage não edita o perfil');
+reset role;
+
+select is(
+  (select count(*) from public.audit_log where action = 'underage_attempt' and entity_id = '00000000-0000-4000-8000-00000000000b'),
+  1::bigint, 'tentativa de menor fica na auditoria');
+
+-- ---------------------------------------------------------------- admin
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select results_eq($$ select (count(*) >= 1) from public.audit_log $$, $$ values (true) $$,
+  'admin lê audit_log');
+select results_eq(
+  $$ select count(*)::int from public.profile_private where profile_id <> '00000000-0000-4000-8000-00000000000c' $$,
+  $$ values (0) $$, 'admin não lê dados sensíveis de outros (RBAC)');
+select results_eq(
+  $$ with u as (update public.app_config set value = '{"likes_per_minute":30}' where key = 'limits' returning 1) select count(*)::int from u $$,
+  $$ values (1) $$, 'admin altera app_config');
+reset role;
+
+select * from finish();
+rollback;

@@ -1,5 +1,5 @@
 # ADR-003 — Backend e API
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 | Critério | Supabase (Postgres + Auth + RLS + Realtime + Storage + Edge Functions) | NestJS + Postgres próprio (Railway/Render/VPS) |

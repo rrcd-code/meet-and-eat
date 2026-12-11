@@ -1,0 +1,11 @@
+docs/
+playbooks/
+.claude/
+.github/
+supabase/
+pnpm-lock.yaml
+**/dist/
+**/.expo/
+**/android/
+*.md
+LICENSE

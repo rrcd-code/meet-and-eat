@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeScore,
+  DEFAULT_WEIGHTS,
+  distanceFactor,
+  intentCompatibility,
+  overlapRatio,
+} from './score';
+import type { MatchProfile } from './types';
+
+const base: MatchProfile = {
+  cuisines: ['nordestina', 'japonesa', 'frutos_do_mar'],
+  outingStyles: ['jantar_romantico'],
+  favoriteRestaurantIds: ['r1'],
+  intent: 'relacionamento_serio',
+  availability: [{ weekday: 5, period: 'noite' }],
+  priceRange: 2,
+  radiusKm: 10,
+};
+
+describe('computeScore', () => {
+  it('dá 100 para perfis idênticos a distância zero', () => {
+    expect(computeScore(base, base, 0).score).toBe(100);
+  });
+
+  it('dá 0 para perfis sem nada em comum e fora do raio', () => {
+    const a: MatchProfile = { ...base, priceRange: 1 };
+    const b: MatchProfile = {
+      cuisines: ['italiana'],
+      outingStyles: ['boteco'],
+      favoriteRestaurantIds: [],
+      intent: 'conhecer_pessoas',
+      availability: [{ weekday: 1, period: 'manha' }],
+      priceRange: 4,
+      radiusKm: 5,
+    };
+    const result = computeScore(a, b, 50);
+    expect(result.score).toBe(0);
+    expect(result.reasons).toHaveLength(0);
+    expect(result.hasCommonSlot).toBe(false);
+  });
+
+  it('favorito em comum compensa culinárias parcialmente diferentes', () => {
+    const other: MatchProfile = { ...base, cuisines: ['japonesa', 'italiana', 'arabe'] };
+    const withFav = computeScore(base, other, 0).components.gastronomia;
+    const withoutFav = computeScore(base, { ...other, favoriteRestaurantIds: [] }, 0).components
+      .gastronomia;
+    expect(withFav).toBeCloseTo(withoutFav + 0.2);
+  });
+
+  it('é simétrico', () => {
+    const other: MatchProfile = {
+      ...base,
+      cuisines: ['japonesa', 'italiana'],
+      priceRange: 3,
+      intent: 'ainda_decidindo',
+    };
+    expect(computeScore(base, other, 3).score).toBe(computeScore(other, base, 3).score);
+  });
+
+  it('fica entre 0 e 100 e é inteiro', () => {
+    const other: MatchProfile = {
+      ...base,
+      cuisines: ['japonesa'],
+      availability: [],
+      priceRange: 1,
+    };
+    const { score } = computeScore(base, other, 4);
+    expect(Number.isInteger(score)).toBe(true);
+    expect(score).toBeGreaterThanOrEqual(0);
+    expect(score).toBeLessThanOrEqual(100);
+  });
+
+  it('retorna no máximo 3 motivos, ordenados pelo peso', () => {
+    const { reasons } = computeScore(base, base, 0);
+    expect(reasons).toHaveLength(3);
+    expect(reasons[0]?.component).toBe('gastronomia');
+    expect(reasons[0]?.text).toBe('Vocês têm restaurante favorito em comum');
+  });
+
+  it('marca ausência de horário em comum sem zerar o score (OQ-04)', () => {
+    const other: MatchProfile = { ...base, availability: [{ weekday: 0, period: 'manha' }] };
+    const result = computeScore(base, other, 1);
+    expect(result.hasCommonSlot).toBe(false);
+    expect(result.score).toBeGreaterThan(70);
+  });
+
+  it('respeita pesos configurados', () => {
+    const onlyPrice = {
+      ...DEFAULT_WEIGHTS,
+      gastronomia: 0,
+      estilo_saida: 0,
+      intencao: 0,
+      disponibilidade: 0,
+      distancia: 0,
+      preco: 10,
+    };
+    expect(computeScore(base, { ...base, cuisines: ['x'] }, 99, onlyPrice).score).toBe(100);
+  });
+
+  it('rejeita pesos inválidos', () => {
+    expect(() => computeScore(base, base, 0, { ...DEFAULT_WEIGHTS, preco: -1 })).toThrow();
+    const zero = {
+      gastronomia: 0,
+      estilo_saida: 0,
+      intencao: 0,
+      disponibilidade: 0,
+      preco: 0,
+      distancia: 0,
+    };
+    expect(() => computeScore(base, base, 0, zero)).toThrow();
+  });
+});
+
+describe('helpers', () => {
+  it('overlapRatio usa o menor conjunto e ignora duplicados', () => {
+    expect(overlapRatio(['a', 'a', 'b'], ['a'])).toBe(1);
+    expect(overlapRatio([], ['a'])).toBe(0);
+  });
+  it('intentCompatibility', () => {
+    expect(intentCompatibility('ainda_decidindo', 'relacionamento_serio')).toBe(0.5);
+    expect(intentCompatibility('conhecer_pessoas', 'relacionamento_serio')).toBe(0);
+  });
+  it('distanceFactor usa o menor raio e trata entradas inválidas', () => {
+    expect(distanceFactor(5, 10, 20)).toBe(0.5);
+    expect(distanceFactor(-1, 10, 10)).toBe(0);
+    expect(distanceFactor(Number.NaN, 10, 10)).toBe(0);
+  });
+});

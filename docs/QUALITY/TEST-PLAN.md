@@ -1,8 +1,8 @@
-# Plano de testes — PROPOSTO
+# Plano de testes
 
 | Camada | Ferramenta | Cobre | Quando |
 |---|---|---|---|
-| Unitário (TS) | Jest | Cálculo do score, regras de onboarding, formatação | Todo PR |
+| Unitário (TS) | Vitest (`packages/shared`, `apps/web`) e Jest + jest-expo (`apps/mobile`) | Cálculo do score, regras de onboarding, formatação | Todo PR |
 | Componentes (app) | React Native Testing Library | Telas e estados carregando/erro/vazio | Todo PR |
 | Banco e RLS | pgTAP via `supabase test db` | Toda célula ✘ da RBAC-MATRIX, testes por coluna (nenhum dado sensível de outro usuário retornado por qualquer função/tabela), unicidade de interações/matches, transições de reserva | Todo PR que toca `supabase/` |
 | Concorrência | Scripts SQL/TS contra banco de teste | Likes simultâneos → 1 match; 2 confirmações simultâneas | Todo PR de match/reserva |

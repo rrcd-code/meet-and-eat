@@ -1,5 +1,5 @@
 # ADR-004 — PostgreSQL e isolamento por restaurante
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 1. Schema único, coluna `restaurant_id` nas tabelas do restaurante + Row Level Security.

@@ -1,5 +1,5 @@
 # ADR-007 — Mapas, geolocalização e privacidade
-Estado: PROPOSTO
+Estado: APROVADO (usuário, 2026-12-11)
 
 ## Opções
 1. Sem SDK de mapas no MVP: usuário escolhe bairro ou permite localização aproximada; distância calculada no servidor; endereço do restaurante abre o app de mapas do celular.
