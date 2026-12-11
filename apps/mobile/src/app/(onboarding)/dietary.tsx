@@ -9,6 +9,7 @@ import {
   ErrorText,
   PrimaryButton,
   ScrollScreen,
+  Section,
   SecondaryButton,
   StepHeader,
 } from '@/ui/components';
@@ -16,13 +17,16 @@ import {
 export default function DietaryScreen() {
   const [options, setOptions] = useState<CatalogItem[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [authorized, setAuthorized] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadCatalog('catalog_dietary_restrictions')
       .then(setOptions)
-      .catch(() => setError('Não foi possível carregar as opções.'));
+      .catch(() => setError('Não foi possível carregar as opções.'))
+      .finally(() => setLoading(false));
   }, []);
 
   async function handleNext() {
@@ -43,8 +47,9 @@ export default function DietaryScreen() {
       footer={
         <>
           <PrimaryButton
-            title={selected.length ? 'Autorizar e continuar' : 'Continuar'}
+            title="Continuar"
             onPress={handleNext}
+            disabled={selected.length > 0 && !authorized}
             loading={busy}
           />
           <SecondaryButton title="Pular" onPress={() => router.push('/favorites')} />
@@ -54,8 +59,12 @@ export default function DietaryScreen() {
       <StepHeader step={3} total={5} title="Restrições alimentares" />
       <Body>
         Opcional. Usamos só para filtrar restaurantes — nunca para escolher pessoas, e ninguém mais
-        vê. Ao salvar, você autoriza esse uso e pode revogar quando quiser.
+        vê. Você pode revogar quando quiser, e as restrições são apagadas.
       </Body>
+      {loading ? <Body>Carregando opções…</Body> : null}
+      {!loading && options.length === 0 && !error ? (
+        <Body>Nenhuma opção disponível agora.</Body>
+      ) : null}
       <ChipGroup>
         {options.map((o) => (
           <Chip
@@ -66,6 +75,18 @@ export default function DietaryScreen() {
           />
         ))}
       </ChipGroup>
+      {selected.length > 0 ? (
+        <Section
+          label="Autorização (LGPD)"
+          hint="Restrições como halal, kosher ou alergias podem revelar religião ou saúde."
+        >
+          <Chip
+            label="Autorizo o uso das minhas restrições só para filtrar restaurantes"
+            selected={authorized}
+            onPress={() => setAuthorized(!authorized)}
+          />
+        </Section>
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(44);
+select plan(54);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -85,10 +85,17 @@ select throws_ok($$ insert into public.profile_photos (profile_id, path, positio
   '23514', null, 'foto precisa estar na pasta do próprio usuário');
 select throws_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/../10000000-0000-4000-8000-00000000000b/x.jpg', 0) $$,
   '23514', null, 'caminho com ../ é recusado');
-select lives_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/f1.jpg', 0) $$,
-  'usuário registra a própria foto');
+select throws_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/semarquivo.jpg', 0) $$,
+  '23503', null, 'registro de foto sem arquivo no storage é recusado (GK-01)');
 select lives_ok($$ insert into storage.objects (bucket_id, name) values ('profile-photos', '10000000-0000-4000-8000-00000000000a/f1.jpg') $$,
   'upload na própria pasta do storage');
+select lives_ok($$ insert into public.profile_photos (profile_id, path, position) values ('10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8000-00000000000a/f1.jpg', 0) $$,
+  'usuário registra a própria foto');
+select results_eq($$ with d as (delete from storage.objects where name = '10000000-0000-4000-8000-00000000000a/f1.jpg' returning 1) select count(*)::int from d $$,
+  $$ values (0) $$, 'arquivo referenciado não pode ser apagado do storage (GK-01)');
+select throws_ok($$ select public.set_favorites(array['20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000006']::uuid[]) $$,
+  '22023', null, 'set_favorites recusa mais de 5');
+select results_eq($$ select count(*)::int from public.favorite_restaurants $$, $$ values (5) $$, 'favoritos anteriores preservados após recusa');
 select throws_ok($$ insert into storage.objects (bucket_id, name) values ('profile-photos', '10000000-0000-4000-8000-00000000000b/f1.jpg') $$,
   '42501', null, 'upload na pasta de outro é recusado');
 
@@ -143,6 +150,21 @@ select results_eq($$ select count(*)::int from public.events where name = 'onboa
   'conclusão do onboarding gera evento pseudonimizado (US-09/US-33)');
 reset role;
 select ok((select user_pseudo_id from public.events where name = 'onboarding_concluido') !~ '10000000', 'evento não contém o id real');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select results_eq($$ select count(*)::int from public.events $$, $$ values (0) $$, 'usuário comum não lê events');
+select throws_ok($$ select * from private.settings $$, '42501', null, 'usuário não lê o sal');
+select throws_ok($$ select private.pseudo_id('10000000-0000-4000-8000-00000000000a') $$, '42501', null, 'usuário não chama pseudo_id');
+select throws_ok($$ insert into public.events (name, user_pseudo_id) values ('x', 'y') $$, '42501', null, 'usuário não grava events');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select results_eq($$ select count(*)::int from public.dietary_private $$, $$ values (0) $$, 'admin não lê restrições alimentares');
+select throws_ok($$ insert into public.restaurants (name, neighborhood, address, price_range, cuisines) values ('X', 'Y', 'Z', 2, '{inventada}') $$,
+  '22023', null, 'restaurante com culinária fora do catálogo é recusado (GK-04)');
+reset role;
 
 select * from finish();
 rollback;

@@ -16,13 +16,15 @@ import {
 export default function FavoritesScreen() {
   const [options, setOptions] = useState<RestaurantOption[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRestaurants()
       .then(setOptions)
-      .catch(() => setError('Não foi possível carregar os restaurantes.'));
+      .catch(() => setError('Não foi possível carregar os restaurantes.'))
+      .finally(() => setLoading(false));
   }, []);
 
   async function handleNext() {
@@ -49,6 +51,10 @@ export default function FavoritesScreen() {
     >
       <StepHeader step={4} total={5} title="Restaurantes favoritos" />
       <Body>{`Opcional, até ${MAX_FAVORITES}. Favoritos em comum aumentam a compatibilidade e rendem assunto.`}</Body>
+      {loading ? <Body>Carregando restaurantes…</Body> : null}
+      {!loading && options.length === 0 && !error ? (
+        <Body>Ainda não há restaurantes parceiros cadastrados. Você pode pular.</Body>
+      ) : null}
       <ChipGroup>
         {options.map((r) => (
           <Chip

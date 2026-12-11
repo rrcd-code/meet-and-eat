@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   hint: { fontSize: 13, color: colors.muted },
   chipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
-    minHeight: 40,
+    minHeight: 48,
     paddingHorizontal: spacing.md,
     borderRadius: 20,
     borderWidth: 1,

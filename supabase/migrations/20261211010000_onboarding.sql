@@ -64,6 +64,28 @@ create table public.restaurants (
 
 create index restaurants_status_idx on public.restaurants (status);
 
+create function private.validate_restaurant()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.cuisines := coalesce((select array_agg(distinct c order by c) from unnest(new.cuisines) c), '{}');
+  new.dietary_options := coalesce((select array_agg(distinct d order by d) from unnest(new.dietary_options) d), '{}');
+  if exists (select 1 from unnest(new.cuisines) c where not exists (select 1 from public.catalog_cuisines k where k.key = c)) then
+    raise exception 'unknown cuisine' using errcode = '22023';
+  end if;
+  if exists (select 1 from unnest(new.dietary_options) d where not exists (select 1 from public.catalog_dietary_restrictions k where k.key = d)) then
+    raise exception 'unknown dietary option' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger restaurants_validate
+  before insert or update on public.restaurants
+  for each row execute function private.validate_restaurant();
+
 create trigger restaurants_set_updated_at
   before update on public.restaurants
   for each row execute function private.set_updated_at();
@@ -238,11 +260,19 @@ create trigger favorite_restaurants_validate
 create function private.validate_photo_count()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
   v_max int := coalesce(((select value from public.app_config where key = 'limits') ->> 'max_photos')::int, 6);
 begin
+  if new.path !~ ('^' || new.profile_id::text || '/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$') then
+    raise exception 'invalid photo path' using errcode = '23514';
+  end if;
+  -- o arquivo precisa existir no storage antes do registro (GK-01)
+  if not exists (select 1 from storage.objects o where o.bucket_id = 'profile-photos' and o.name = new.path) then
+    raise exception 'photo file not uploaded' using errcode = '23503';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(new.profile_id::text, 2));
   if (select count(*) from public.profile_photos p where p.profile_id = new.profile_id) >= v_max then
     raise exception 'too many photos' using errcode = '22023';
@@ -250,6 +280,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function private.validate_photo_count() from public, anon, authenticated;
 
 create trigger profile_photos_validate
   before insert on public.profile_photos
@@ -448,9 +480,14 @@ create policy profile_photos_insert_own on storage.objects
     and (select private.can_edit_own((select auth.uid())))
   );
 
+-- arquivo ainda referenciado por profile_photos não pode ser apagado (GK-01): apague o registro primeiro
 create policy profile_photos_delete_own on storage.objects
   for delete to authenticated
-  using (bucket_id = 'profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+  using (
+    bucket_id = 'profile-photos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and not exists (select 1 from public.profile_photos ph where ph.path = name)
+  );
 
 -- ---------------------------------------------------------------------------
 -- Perfil ativo mantém os requisitos do onboarding (QA): verificação no fim da transação
@@ -463,8 +500,11 @@ set search_path = ''
 as $$
 declare
   v_pid uuid := coalesce(new.profile_id, old.profile_id);
+  v_status public.profile_status;
 begin
-  if not exists (select 1 from public.profiles where id = v_pid and status = 'active') then
+  -- trava a linha do perfil para não correr com complete_onboarding (GK-03)
+  select status into v_status from public.profiles where id = v_pid for update;
+  if v_status is distinct from 'active' then
     return null;
   end if;
   if not exists (select 1 from public.profile_photos where profile_id = v_pid) then
