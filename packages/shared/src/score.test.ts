@@ -76,6 +76,12 @@ describe('computeScore', () => {
     expect(reasons).toHaveLength(3);
     expect(reasons[0]?.component).toBe('gastronomia');
     expect(reasons[0]?.text).toBe('Vocês têm restaurante favorito em comum');
+    // empate entre intenção e disponibilidade (15 x 15): desempate alfabético, igual ao servidor
+    expect(reasons.map((r) => r.component)).toEqual([
+      'gastronomia',
+      'estilo_saida',
+      'disponibilidade',
+    ]);
   });
 
   it('marca ausência de horário em comum sem zerar o score (OQ-04)', () => {
@@ -154,5 +160,18 @@ describe('paridade com o servidor (G-06)', () => {
       radiusKm: 20,
     };
     expect(computeScore(a, f, 0).score).toBe(72);
+  });
+
+  it('meio ponto arredonda para cima nos dois lados: 92,5 → 93 (GK-1)', () => {
+    const a: MatchProfile = {
+      cuisines: ['frutos_do_mar', 'japonesa', 'nordestina'],
+      outingStyles: ['jantar_romantico'],
+      favoriteRestaurantIds: [],
+      intent: 'relacionamento_serio',
+      availability: [{ weekday: 5, period: 'noite' }],
+      priceRange: 2,
+      radiusKm: 10,
+    };
+    expect(computeScore(a, { ...a, intent: 'ainda_decidindo' }, 0).score).toBe(93);
   });
 });

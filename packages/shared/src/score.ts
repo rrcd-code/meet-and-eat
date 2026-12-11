@@ -151,7 +151,8 @@ export function computeScore(
 
   const reasons: ScoreReason[] = weighted
     .filter((c) => c.points > 0 && texts[c.key] !== null)
-    .sort((x, y) => y.points - x.points)
+    // desempate pelo nome do componente, igual ao servidor (GK-2)
+    .sort((x, y) => y.points - x.points || x.key.localeCompare(y.key))
     .slice(0, 3)
     .map((c) => ({ component: c.key, text: texts[c.key] as string }));
 

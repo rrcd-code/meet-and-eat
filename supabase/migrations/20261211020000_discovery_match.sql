@@ -61,6 +61,7 @@ begin
   if not (select private.can_edit_own(v_uid)) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  update public.profiles set last_active_at = now() where id = v_uid;
   -- Contra trilateração (QA): a posição só muda a cada 15 minutos; chamadas antes disso são ignoradas.
   update public.profile_private
     set lat_rounded = round(p_lat::numeric, 2), lng_rounded = round(p_lng::numeric, 2), location_updated_at = now()
@@ -68,6 +69,20 @@ begin
       and (location_updated_at is null or location_updated_at < now() - interval '15 minutes');
 end;
 $$;
+
+-- Abrir o app conta como atividade (BR-05: perfil inativo volta ao abrir o app — GK-3)
+create function public.touch_activity()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.profiles set last_active_at = now()
+  where id = (select auth.uid()) and status = 'active';
+$$;
+
+revoke all on function public.touch_activity() from public, anon;
+grant execute on function public.touch_activity() to authenticated;
 
 revoke all on function public.set_approx_location(double precision, double precision) from public, anon;
 grant execute on function public.set_approx_location(double precision, double precision) to authenticated;
@@ -207,35 +222,37 @@ $$;
 revoke all on function private.visible_candidate(uuid, uuid) from public, anon, authenticated;
 
 -- Quem pode ver as fotos de quem: o dono, candidatos visíveis e matches ativos (com o outro ativo)
-create function private.can_view_profile(viewer uuid, owner uuid)
+create function private.can_view_profile(owner uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select viewer = owner
-    or (select private.visible_candidate(viewer, owner))
+  -- o visualizador é sempre quem está logado (GK-5): não aceita id de terceiros
+  with v as (select (select auth.uid()) as viewer)
+  select coalesce((select viewer from v) = owner, false)
+    or coalesce((select private.visible_candidate((select viewer from v), owner)), false)
     or exists (
       select 1 from public.matches m
       join public.profiles o on o.id = owner and o.status = 'active'
       where m.status = 'active'
-        and m.user_a = least(viewer, owner) and m.user_b = greatest(viewer, owner)
+        and m.user_a = least((select viewer from v), owner) and m.user_b = greatest((select viewer from v), owner)
     );
 $$;
 
-revoke all on function private.is_blocked_between(uuid, uuid) from public, anon;
+revoke all on function private.is_blocked_between(uuid, uuid) from public, anon, authenticated;
 revoke all on function private.mutually_eligible(uuid, uuid) from public, anon, authenticated;
-revoke all on function private.can_view_profile(uuid, uuid) from public, anon;
-grant execute on function private.is_blocked_between(uuid, uuid) to authenticated;
-grant execute on function private.can_view_profile(uuid, uuid) to authenticated;
+revoke all on function private.can_view_profile(uuid) from public, anon;
+grant execute on function private.can_view_profile(uuid) to authenticated;
 
 create policy profile_photos_select_visible on storage.objects
   for select to authenticated
   using (
     bucket_id = 'profile-photos'
-    and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
-    and (select private.can_view_profile((select auth.uid()), ((storage.foldername(name))[1])::uuid))
+    and case when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then (select private.can_view_profile(((storage.foldername(name))[1])::uuid))
+      else false end
   );
 
 -- ---------------------------------------------------------------------------
@@ -371,7 +388,8 @@ begin
       't', case when c_dist >= 0.5 then 'Vocês estão perto' end)
   );
 
-  score := greatest(0, least(100, round((select sum((e->>'p')::double precision) from jsonb_array_elements(parts) e))));
+  -- round(numeric) arredonda ,5 para cima, como Math.round no packages/shared (GK-1)
+  score := greatest(0, least(100, round((select sum((e->>'p')::double precision) from jsonb_array_elements(parts) e)::numeric)));
   reasons := coalesce((
     select jsonb_agg(e->>'t' order by (e->>'p')::double precision desc, e->>'k')
     from (select e from jsonb_array_elements(parts) e
@@ -656,6 +674,10 @@ begin
   insert into public.reports (reporter_id, reported_id, match_id, context, category, description)
   values (v_uid, p_target, v_match, p_context, p_category, nullif(btrim(p_description), ''))
   returning id into v_report;
+
+  -- quem denunciou deixa de ver o card na descoberta (GK-6)
+  insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, 'pass')
+  on conflict (actor_id, target_id) do nothing;
 
   -- Evidência (US-26): cópia das mensagens do match é anexada aqui quando o chat existir (próximo PR).
   insert into public.audit_log (actor_id, action, entity, entity_id, metadata)

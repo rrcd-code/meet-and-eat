@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(37);
+select plan(42);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A: mulher que busca homens · B: homem que busca mulheres (compatível) · C: homem que busca homens (incompatível)
@@ -34,10 +34,12 @@ update public.profile_private set gender = 'mulher', seeking = '{homem}' where p
 update public.profile_private set seeking = '{homem}' where profile_id = '30000000-0000-4000-8000-00000000000c';
 update public.profile_private set lat_rounded = -7.10, lng_rounded = -34.84 where profile_id = '30000000-0000-4000-8000-00000000000d';
 update public.profile_private set radius_km = 20 where profile_id = '30000000-0000-4000-8000-00000000000f';
+update public.profiles set last_active_at = now() - interval '40 days' where id = '30000000-0000-4000-8000-00000000000c';
 
 insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
 select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'relacionamento_serio'
 from public.profiles where id::text like '30000000%';
+update public.food_profiles set relationship_intent = 'ainda_decidindo' where profile_id = '30000000-0000-4000-8000-000000000007';
 update public.food_profiles set cuisines = '{italiana,japonesa}', outing_styles = '{boteco,jantar_romantico}',
   price_range = 3, relationship_intent = 'ainda_decidindo'
   where profile_id = '30000000-0000-4000-8000-00000000000f';
@@ -74,8 +76,28 @@ select results_eq($$ select score from public.get_discovery_feed() where profile
   $$ values (72) $$, 'paridade com packages/shared: vetor de referência dá 72 (G-06)');
 select results_eq($$ select jsonb_array_length(reasons) <= 3 from public.get_discovery_feed() limit 1 $$, $$ values (true) $$,
   'no máximo 3 motivos');
+select results_eq($$ select reasons->>2 from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000b' $$,
+  $$ values ('Ambos livres sexta à noite') $$, 'desempate dos motivos igual ao shared (GK-2)');
+select results_eq($$ select score from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-000000000007' $$,
+  $$ values (93) $$, 'meio ponto arredonda para cima, igual ao shared (GK-1)');
 select results_eq($$ select count(*)::int from public.profile_private where profile_id = '30000000-0000-4000-8000-00000000000b' $$,
   $$ values (0) $$, 'dados sensíveis do candidato não são legíveis diretamente');
+
+reset role;
+update public.profiles set last_active_at = now() - interval '40 days' where id = '30000000-0000-4000-8000-00000000000b';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select ok(not exists (select 1 from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000b'),
+  'perfil inativo há mais de 30 dias sai do feed (BR-05)');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+select lives_ok($$ select public.touch_activity() $$, 'abrir o app registra atividade');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select ok(exists (select 1 from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000b'),
+  'perfil volta ao feed ao abrir o app (BR-05, GK-3)');
 
 -- curtidas e match
 select results_eq($$ select public.interact('30000000-0000-4000-8000-00000000000b', 'like') is null $$, $$ values (true) $$,
