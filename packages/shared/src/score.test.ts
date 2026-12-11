@@ -127,3 +127,30 @@ describe('helpers', () => {
     expect(distanceFactor(Number.NaN, 10, 10)).toBe(0);
   });
 });
+
+describe('paridade com o servidor (G-06)', () => {
+  it('vetor de referência dá 72 — o mesmo valor esperado em supabase/tests/database/03', () => {
+    const a: MatchProfile = {
+      cuisines: ['frutos_do_mar', 'japonesa', 'nordestina'],
+      outingStyles: ['jantar_romantico'],
+      favoriteRestaurantIds: [],
+      intent: 'relacionamento_serio',
+      availability: [{ weekday: 5, period: 'noite' }],
+      priceRange: 2,
+      radiusKm: 10,
+    };
+    const f: MatchProfile = {
+      cuisines: ['italiana', 'japonesa'],
+      outingStyles: ['boteco', 'jantar_romantico'],
+      favoriteRestaurantIds: [],
+      intent: 'ainda_decidindo',
+      availability: [
+        { weekday: 5, period: 'noite' },
+        { weekday: 6, period: 'tarde' },
+      ],
+      priceRange: 3,
+      radiusKm: 20,
+    };
+    expect(computeScore(a, f, 0).score).toBe(72);
+  });
+});
