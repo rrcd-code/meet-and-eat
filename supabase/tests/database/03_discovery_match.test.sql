@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(42);
+select plan(45);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A: mulher que busca homens · B: homem que busca mulheres (compatível) · C: homem que busca homens (incompatível)
@@ -147,6 +147,10 @@ select results_eq(
   $$ select array_agg(name order by name) from public.get_match_restaurants((select match_id from public.get_my_matches() limit 1)) where name in ('Com halal', 'Sem halal') $$,
   $$ values (array['Com halal']) $$, 'restaurantes sugeridos respeitam restrições sem revelá-las (US-15)');
 select ok(public.report_user('30000000-0000-4000-8000-00000000000b', 'card', 'assedio', 'teste') is not null, 'denunciar (US-26)');
+select ok(public.report_user('30000000-0000-4000-8000-00000000000f', 'card', 'perfil_falso') is not null, 'denunciar candidato do feed');
+select ok(not exists (select 1 from public.get_discovery_feed() where profile_id = '30000000-0000-4000-8000-00000000000f'),
+  'card denunciado some do feed (GK-6)');
+select throws_ok($$ select public.undo_last_pass() $$, 'P0002', null, 'desfazer não devolve o card denunciado');
 select lives_ok($$ select public.block_user('30000000-0000-4000-8000-00000000000b') $$, 'bloquear (US-25)');
 reset role;
 

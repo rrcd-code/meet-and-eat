@@ -550,6 +550,10 @@ begin
   if v_last is null or v_last.type <> 'pass' or v_last.created_at < now() - interval '10 minutes' then
     raise exception 'nothing to undo' using errcode = 'P0002';
   end if;
+  -- denúncia esconde o card com um "pass"; esse não pode ser desfeito (QA)
+  if exists (select 1 from public.reports r where r.reporter_id = v_uid and r.reported_id = v_last.target_id) then
+    raise exception 'nothing to undo' using errcode = 'P0002';
+  end if;
   -- uma vez por card (BR-06)
   insert into public.pass_undos (actor_id, target_id) values (v_uid, v_last.target_id)
   on conflict do nothing;
