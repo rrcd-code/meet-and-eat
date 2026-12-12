@@ -7,18 +7,7 @@
 //    proteção `account_in_use` para contas já usadas como usuário comum).
 // Resposta: { status: 'invited' | 'linked' } ou { error: '<codigo>' }. Nunca expor a service role ao cliente.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('PANEL_ORIGIN') ?? '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
+import { jsonResponse, preflight } from '../_shared/cors.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,7 +21,8 @@ const RPC_STATUS: Record<string, number> = {
 };
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const json = (status: number, body: unknown) => jsonResponse(req, status, body);
+  if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
 
   const authorization = req.headers.get('Authorization');
