@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(186);
+select plan(209);
 
 -- ---------------------------------------------------------------- fixtures
 -- Z admin, E admin suspenso, O operador do R1; A, C denunciantes; B, D, F denunciados; G perfil com 1 foto;
@@ -231,6 +231,8 @@ select ok(position('90000000-0000-4000-8000-00000000000a' in (public.admin_get_r
   'detalhe não revela quem denunciou');
 select throws_ok($$ select public.admin_get_report('93000000-0000-4000-8000-0000000000ff') $$, 'P0001', 'report_unavailable',
   'denúncia inexistente');
+select is((select count(*)::int from public.audit_log where action = 'report_viewed'
+  and entity_id = '93000000-0000-4000-8000-000000000001'), 4, 'abrir o detalhe da denúncia é auditado (QA P3-5)');
 select throws_ok($$ select public.admin_resolve_report('93000000-0000-4000-8000-000000000001', 'delete') $$, 'P0001', 'invalid_action',
   'ação inválida');
 select throws_ok($$ select public.admin_resolve_report('93000000-0000-4000-8000-000000000001', 'warn', repeat('x', 501)) $$,
@@ -311,6 +313,35 @@ select results_eq(
   $$ values ('Fabio Teste'::text, '2026-01-01 12:00-03'::timestamptz) $$,
   'banida: não edita o perfil e não conta atividade');
 
+-- ---------------------------------------------------------------- QA PR #17 P2-2: nada de acesso direto que pule as RPCs
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select throws_ok($$ select reporter_id from public.reports $$, '42501', null, 'admin não lê quem denunciou direto');
+select is((select count(*)::int from public.reports where id::text like '93000000%'), 6, 'admin ainda lê as denúncias (sem reporter_id)');
+select throws_ok($$ update public.reports set status = 'arquivada' $$, '42501', null, 'admin não altera denúncia direto');
+select throws_ok($$ update public.restaurants set status = 'inactive' where id = '91000000-0000-4000-8000-000000000002' $$,
+  '42501', null, 'admin não altera restaurante direto');
+select throws_ok($$ insert into public.restaurants (name, neighborhood, address, price_range) values ('X', 'Y', 'Z', 2) $$,
+  '42501', null, 'admin não cria restaurante direto');
+select throws_ok($$ delete from public.restaurant_hours $$, '42501', null, 'admin não apaga horários direto');
+select throws_ok($$ insert into public.restaurant_hours (restaurant_id, weekday, opens, closes)
+  values ('91000000-0000-4000-8000-000000000002', 1, '10:00', '11:00') $$, '42501', null, 'admin não cria horários direto');
+select throws_ok($$ insert into public.account_warnings (user_id, reason) values ('90000000-0000-4000-8000-00000000000b', 'x') $$,
+  '42501', null, 'admin não cria advertência direto');
+select is(private.photo_path_in_use('90000000-0000-4000-8000-00000000000b/b0.jpg'), true, 'admin consulta se o arquivo está em uso');
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select throws_ok($$ select reporter_id from public.reports $$, '42501', null, 'quem denunciou também não lê reporter_id direto');
+select is((select count(*)::int from public.reports), 3, 'quem denunciou ainda vê as próprias denúncias (RLS)');
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+select is((select count(*)::int from public.reports), 0, 'denunciado não vê denúncias');
+select is(private.photo_path_in_use('90000000-0000-4000-8000-00000000000b/b0.jpg'), false,
+  'photo_path_in_use não responde para quem não é admin');
+select is((select count(*)::int from public.restaurants where id = '91000000-0000-4000-8000-000000000002'), 1,
+  'usuário continua lendo restaurantes ativos');
+reset role;
+select is((select status::text from public.restaurants where id = '91000000-0000-4000-8000-000000000002'), 'active',
+  'tentativas diretas não mudaram nada');
+
 -- ---------------------------------------------------------------- US-30: restaurantes (admin Z)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
@@ -337,6 +368,10 @@ select throws_ok($$ select public.admin_upsert_restaurant(null, '{"name": "X", "
   'P0001', 'invalid_restaurant', 'latitude sem longitude');
 select throws_ok($$ select public.admin_upsert_restaurant(null, '{"name": "X", "neighborhood": "Y", "address": "Z", "price_range": 2, "lat": 91, "lng": 0}') $$,
   'P0001', 'invalid_restaurant', 'latitude fora da faixa');
+select throws_ok($$ select public.admin_upsert_restaurant(null, '{"name": "X", "neighborhood": "Y", "address": "Z", "price_range": 2, "lat": 999, "lng": 0}') $$,
+  'P0001', 'invalid_restaurant', 'latitude que estouraria a coluna (QA P3-1)');
+select throws_ok($$ select public.admin_upsert_restaurant(null, '{"name": "X", "neighborhood": "Y", "address": "Z", "price_range": 2, "lat": 0, "lng": -1000}') $$,
+  'P0001', 'invalid_restaurant', 'longitude fora da faixa');
 select throws_ok(format($$ select public.admin_upsert_restaurant(null, '{"name": "%s", "neighborhood": "Y", "address": "Z", "price_range": 2}') $$, repeat('n', 81)),
   'P0001', 'invalid_restaurant', 'nome longo demais');
 select throws_ok($$ select public.admin_upsert_restaurant(null, '{"name": "   ", "neighborhood": "Y", "address": "Z", "price_range": 2}') $$,
@@ -500,45 +535,72 @@ select is((select count(distinct user_pseudo_id)::int from public.events where n
   'match gera evento `match` pseudonimizado para as duas pessoas');
 
 -- ---------------------------------------------------------------- US-33: métricas agregadas (datas fixas, Recife)
--- funil em março/2026: onboarding p01–p07 + p09 (23:30 do dia 31 em Recife); p08 (1º/abr 00:30) e p10 (28/fev 23:00) ficam fora
+-- Março/2026: repro do QA (7 onboardings em 01/03 e 1 em 02/03) + p09 (31/03 23:30 em Recife) + p12 = 10.
+-- p11 (01/04 00:30) cai em abril; p10 (28/02 23:00 em Recife) cai em fevereiro.
 insert into public.events (name, user_pseudo_id, created_at)
-select 'onboarding_concluido', 'p0' || i, timestamptz '2026-03-05 12:00-03' from generate_series(1, 7) i
+select 'onboarding_concluido', 'p0' || i, timestamptz '2026-03-01 12:00-03' from generate_series(1, 7) i
+union all select 'onboarding_concluido', 'p08', '2026-03-02 12:00-03'
 union all select 'onboarding_concluido', 'p09', '2026-03-31 23:30-03'
-union all select 'onboarding_concluido', 'p08', '2026-04-01 00:30-03'
+union all select 'onboarding_concluido', 'p12', '2026-03-15 12:00-03'
+union all select 'onboarding_concluido', 'p11', '2026-04-01 00:30-03'
 union all select 'onboarding_concluido', 'p10', '2026-02-28 23:00-03'
 union all select 'match', 'p0' || i, '2026-03-10 12:00-03' from generate_series(1, 6) i
 union all select 'match', 'p01', '2026-03-11 12:00-03'
 union all select 'primeira_mensagem', 'p0' || i, '2026-03-12 12:00-03' from generate_series(1, 5) i
 union all select 'proposta_encontro', 'p0' || i, '2026-03-13 12:00-03' from generate_series(1, 4) i
--- D30: p01–p05 voltam no dia 31; p06 no dia 29 (cedo); p07 no dia 38 (tarde)
-union all select 'primeira_mensagem', 'p0' || i, timestamptz '2026-03-05 12:00-03' + interval '31 days' from generate_series(1, 5) i
-union all select 'primeira_mensagem', 'p06', timestamptz '2026-03-05 12:00-03' + interval '29 days'
-union all select 'primeira_mensagem', 'p07', timestamptz '2026-03-05 12:00-03' + interval '38 days'
--- coorte de janeiro com 3 pessoas; fevereiro com 6 (p30–p34 + p10), 2 voltam exatamente no dia 30
-union all select 'onboarding_concluido', 'p2' || i, '2026-01-10 12:00-03' from generate_series(1, 3) i
-union all select 'onboarding_concluido', 'p3' || i, '2026-02-10 12:00-03' from generate_series(0, 4) i
-union all select 'match', 'p3' || i, timestamptz '2026-02-10 12:00-03' + interval '30 days' from generate_series(0, 1) i;
+-- D30 de março: p01–p05 voltam no dia 31 (evento fora do funil)
+union all select 'app_atividade', 'p0' || i, timestamptz '2026-03-01 12:00-03' + interval '31 days' from generate_series(1, 5) i
+-- fevereiro: p40–p48 + p10 = 10; retidos p40–p43 (exatamente no dia 30) e p44 (dia 37 + 1 h) = 5;
+-- p45 no dia 38 e p46 no dia 29 não contam
+union all select 'onboarding_concluido', 'p4' || i, '2026-02-10 12:00-03' from generate_series(0, 8) i
+union all select 'app_atividade', 'p4' || i, timestamptz '2026-02-10 12:00-03' + interval '30 days' from generate_series(0, 3) i
+union all select 'app_atividade', 'p44', timestamptz '2026-02-10 12:00-03' + interval '37 days 1 hour'
+union all select 'app_atividade', 'p45', timestamptz '2026-02-10 12:00-03' + interval '38 days'
+union all select 'app_atividade', 'p46', timestamptz '2026-02-10 12:00-03' + interval '29 days'
+-- janeiro: repro do complemento do QA (coorte 6, 5 retidos → revelaria 1 não retido)
+union all select 'onboarding_concluido', 'p2' || i, '2026-01-10 12:00-03' from generate_series(0, 5) i
+union all select 'app_atividade', 'p2' || i, timestamptz '2026-01-10 12:00-03' + interval '31 days' from generate_series(0, 4) i;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
-select results_eq($$ select step, people, suppressed from public.admin_metrics_funnel('2026-03-01', '2026-03-31') $$,
-  $$ values ('onboarding_concluido'::text, 8, false), ('match'::text, 8, false), ('primeira_mensagem'::text, 5, false),
-            ('proposta_encontro'::text, 0, true), ('reserva_confirmada'::text, 0, false) $$,
-  -- match: p01–p06 (p01 duas vezes conta uma) + p30/p31 (12/mar)
-  'funil: pessoas distintas por etapa, dias de Recife, contagem abaixo de 5 escondida');
-select results_eq($$ select cohort_size, retained_d30, rate, suppressed from public.admin_metrics_d30('2026-03-01', '2026-03-31') $$,
-  $$ values (8, 5, 0.6250::numeric, false) $$, 'D30: retido = evento entre o dia 30 e o dia 37');
-select results_eq($$ select cohort_size, retained_d30, rate, suppressed from public.admin_metrics_d30('2026-01-01', '2026-01-31') $$,
-  $$ values (0, 0, null::numeric, true) $$, 'D30: coorte abaixo de 5 escondida');
-select results_eq($$ select cohort_size, retained_d30, rate, suppressed from public.admin_metrics_d30('2026-02-01', '2026-02-28') $$,
-  $$ values (6, 0, null::numeric, true) $$, 'D30: retidos abaixo de 5 escondidos');
-select results_eq($$ select cohort_size, retained_d30, rate, suppressed from public.admin_metrics_d30('2025-01-01', '2025-01-31') $$,
-  $$ values (0, 0, null::numeric, false) $$, 'D30: coorte vazia');
+-- QA P2-1: períodos que não são meses inteiros são recusados (sem diferença entre 01/03 e 01–02/03)
+select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-01', '2026-03-01') $$, 'P0001', 'invalid_range',
+  'repro QA: dia isolado recusado');
+select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-01', '2026-03-02') $$, 'P0001', 'invalid_range',
+  'repro QA: período parcial recusado');
+select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-02', '2026-03-31') $$, 'P0001', 'invalid_range',
+  'início fora do 1º dia do mês recusado');
+select throws_ok($$ select * from public.admin_metrics_d30('2026-03-01', '2026-03-30') $$, 'P0001', 'invalid_range',
+  'fim fora do último dia do mês recusado');
+select throws_ok($$ select * from public.admin_metrics_funnel('2025-03-01', '2026-03-31') $$, 'P0001', 'invalid_range',
+  'mais de 12 meses recusado');
 select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-31', '2026-03-01') $$, 'P0001', 'invalid_range',
   'período invertido');
-select throws_ok($$ select * from public.admin_metrics_d30('2025-01-01', '2026-03-01') $$, 'P0001', 'invalid_range',
-  'período maior que 366 dias');
-select throws_ok($$ select * from public.admin_metrics_funnel(null, '2026-03-01') $$, 'P0001', 'invalid_range', 'período sem início');
+select throws_ok($$ select * from public.admin_metrics_funnel(null, '2026-03-31') $$, 'P0001', 'invalid_range', 'período sem início');
+select results_eq($$ select month, step, people, suppressed from public.admin_metrics_funnel('2026-02-01', '2026-04-30') $$,
+  $$ values ('2026-02-01'::date, 'onboarding_concluido'::text, 10, false), ('2026-02-01'::date, 'match'::text, 0, false),
+            ('2026-02-01'::date, 'primeira_mensagem'::text, 0, false), ('2026-02-01'::date, 'proposta_encontro'::text, 0, false),
+            ('2026-02-01'::date, 'reserva_confirmada'::text, 0, false),
+            ('2026-03-01'::date, 'onboarding_concluido'::text, 10, false), ('2026-03-01'::date, 'match'::text, 5, false),
+            ('2026-03-01'::date, 'primeira_mensagem'::text, 5, false), ('2026-03-01'::date, 'proposta_encontro'::text, 0, true),
+            ('2026-03-01'::date, 'reserva_confirmada'::text, 0, false),
+            ('2026-04-01'::date, 'onboarding_concluido'::text, 0, true), ('2026-04-01'::date, 'match'::text, 0, false),
+            ('2026-04-01'::date, 'primeira_mensagem'::text, 0, false), ('2026-04-01'::date, 'proposta_encontro'::text, 0, false),
+            ('2026-04-01'::date, 'reserva_confirmada'::text, 0, false) $$,
+  'funil por mês (dias de Recife): pessoas distintas, < 5 suprimido, múltiplos de 5 (match 6 → 5)');
+select results_eq($$ select people from public.admin_metrics_funnel('2026-03-01', '2026-03-31') where step = 'onboarding_concluido'
+                     union all
+                     select people from public.admin_metrics_funnel('2026-03-01', '2026-04-30') where step = 'onboarding_concluido' $$,
+  $$ values (10), (10), (0) $$, 'repro QA: períodos sobrepostos dão as mesmas células mensais (nada a subtrair)');
+select results_eq($$ select cohort_month, cohort_size, retained_d30, rate, suppressed from public.admin_metrics_d30('2026-01-01', '2026-04-30') $$,
+  $$ values ('2026-01-01'::date, 0, 0, null::numeric, true), ('2026-02-01'::date, 10, 5, 0.50::numeric, false),
+            ('2026-03-01'::date, 10, 5, 0.50::numeric, false), ('2026-04-01'::date, 0, 0, null::numeric, true) $$,
+  'D30 por mês: retido entre o dia 30 e o 37; complemento < 5 (jan) e coorte < 5 (abr) suprimidos');
+select results_eq($$ select cohort_size, retained_d30, rate, suppressed from public.admin_metrics_d30('2025-01-01', '2025-01-31') $$,
+  $$ values (0, 0, null::numeric, false) $$, 'D30: coorte vazia');
+select is((select count(*)::int from public.audit_log where action = 'metrics_viewed'
+  and actor_id = '90000000-0000-4000-8000-000000000001'), 5, 'cada consulta de métrica aceita é auditada');
+select throws_ok($$ select count(*) from public.events $$, '42501', null, 'admin não lê events direto (k-anonimato)');
 
 -- ---------------------------------------------------------------- retenção (LGPD, prazos PROPOSTA)
 reset role;
@@ -604,7 +666,8 @@ reset role;
 select results_eq(
   $$ select distinct action from public.audit_log where actor_id = '90000000-0000-4000-8000-000000000001' order by action $$,
   $$ values ('account_banned'::text), ('account_reinstated'::text), ('account_suspended'::text), ('account_warned'::text),
-            ('app_config_update'::text), ('photo_removed'::text), ('report_resolved'::text), ('restaurant_activated'::text),
+            ('app_config_update'::text), ('metrics_viewed'::text), ('photo_removed'::text), ('report_resolved'::text),
+            ('report_viewed'::text), ('restaurant_activated'::text),
             ('restaurant_created'::text), ('restaurant_deactivated'::text), ('restaurant_hours_set'::text),
             ('restaurant_updated'::text), ('retention_purge'::text) $$,
   'cada tipo de ação do admin gravou audit_log');

@@ -21,6 +21,15 @@ const RPC_STATUS: Record<string, number> = {
 };
 
 Deno.serve(async (req) => {
+  try {
+    return await handle(req);
+  } catch {
+    // erro inesperado também sai com CORS e sem detalhes internos
+    return jsonResponse(req, 500, { error: 'internal_error' });
+  }
+});
+
+async function handle(req: Request): Promise<Response> {
   const json = (status: number, body: unknown) => jsonResponse(req, status, body);
   if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -71,17 +80,22 @@ Deno.serve(async (req) => {
   if (restaurantError) return json(500, { error: 'restaurant_check_failed' });
   if (!restaurant) return json(404, { error: 'restaurant_unavailable' });
 
-  // 2b. Convida; se a conta já existe, o Auth recusa com email_exists e seguimos só com o vínculo
+  // 2b. Convida; só os códigos reais de "conta já existe" do Auth levam ao caminho de vínculo (QA PR #17, P3-4)
   let status: 'invited' | 'linked' = 'invited';
+  let invitedUserId: string | null = null;
   const redirectTo = Deno.env.get('OPERATOR_INVITE_REDIRECT_URL') ?? undefined;
-  const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
+  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo,
+  });
   if (inviteError) {
     const code = (inviteError as { code?: string }).code;
-    if (code === 'email_exists' || inviteError.status === 422) {
+    if (code === 'email_exists' || code === 'user_already_exists') {
       status = 'linked';
     } else {
       return json(502, { error: 'invite_failed' });
     }
+  } else {
+    invitedUserId = invited.user?.id ?? null;
   }
 
   // 3. Vínculo como o admin que chamou (auditado; mantém account_in_use)
@@ -90,11 +104,16 @@ Deno.serve(async (req) => {
     p_restaurant_id: restaurantId,
   });
   if (linkError) {
+    // convite recém-criado sem vínculo: desfaz a conta convidada para não deixar órfã
+    let rolledBack = false;
+    if (invitedUserId) {
+      const { error: deleteError } = await admin.auth.admin.deleteUser(invitedUserId);
+      rolledBack = !deleteError;
+    }
     const httpStatus = RPC_STATUS[linkError.message];
-    return httpStatus
-      ? json(httpStatus, { error: linkError.message })
-      : json(500, { error: 'link_failed' });
+    const error = httpStatus ? linkError.message : 'link_failed';
+    return json(httpStatus ?? 500, invitedUserId ? { error, rolled_back: rolledBack } : { error });
   }
 
   return json(200, { status });
-});
+}

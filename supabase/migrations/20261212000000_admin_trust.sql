@@ -281,7 +281,6 @@ grant execute on function public.admin_list_reports(text, int) to authenticated;
 create function public.admin_get_report(p_report_id uuid)
 returns jsonb
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
@@ -318,6 +317,8 @@ begin
   ) into v_result
   from (select 1) one
   left join public.profiles p on p.id = r.reported_id;
+  -- leitura de denúncia (texto livre e mensagens) é auditada (QA PR #17, P3-5)
+  perform private.admin_audit('report_viewed', 'reports', r.id::text, '{}'::jsonb);
   return v_result;
 end;
 $$;
@@ -534,8 +535,15 @@ begin
   if p_data ? 'dietary_options' then
     v_new.dietary_options := array(select jsonb_array_elements_text(p_data -> 'dietary_options'));
   end if;
-  if p_data ? 'lat' then v_new.lat := (p_data ->> 'lat')::numeric; end if;
-  if p_data ? 'lng' then v_new.lng := (p_data ->> 'lng')::numeric; end if;
+  -- faixa conferida antes de atribuir (numeric(8,6)/(9,6) estouraria com 22003 — QA PR #17, P3-1)
+  if p_data ? 'lat' then
+    if (p_data ->> 'lat')::numeric not between -90 and 90 then perform private.biz_error('invalid_restaurant'); end if;
+    v_new.lat := round((p_data ->> 'lat')::numeric, 6);
+  end if;
+  if p_data ? 'lng' then
+    if (p_data ->> 'lng')::numeric not between -180 and 180 then perform private.biz_error('invalid_restaurant'); end if;
+    v_new.lng := round((p_data ->> 'lng')::numeric, 6);
+  end if;
 
   if p_data ? 'price_range' then
     if (p_data ->> 'price_range')::numeric not between 1 and 4 then perform private.biz_error('invalid_restaurant'); end if;
@@ -868,7 +876,9 @@ revoke all on function public.admin_remove_photo(uuid, text) from public, anon;
 grant execute on function public.admin_remove_photo(uuid, text) to authenticated;
 
 -- Storage: admin gera URL assinada das fotos (moderação) e apaga arquivo já sem registro.
--- "Em uso" é checado sem RLS (o admin não lê profile_photos de outras pessoas diretamente).
+-- "Em uso" é checado sem RLS (o admin não lê profile_photos de outras pessoas diretamente). A política roda com
+-- o papel de quem chama, então authenticated precisa de EXECUTE; para quem não é admin a resposta é sempre
+-- false (não revela se um caminho existe — QA PR #17, P3-3).
 create function private.photo_path_in_use(p_path text)
 returns boolean
 language sql
@@ -876,7 +886,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (select 1 from public.profile_photos ph where ph.path = p_path);
+  select (select private.is_admin()) and exists (select 1 from public.profile_photos ph where ph.path = p_path);
 $$;
 
 revoke all on function private.photo_path_in_use(text) from public, anon;
@@ -951,8 +961,14 @@ revoke all on function public.interact(uuid, public.interaction_type) from publi
 grant execute on function public.interact(uuid, public.interaction_type) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- US-33: métricas agregadas (nunca por pessoa). k-anonimato PROPOSTA (M5-04): contagem entre 1 e 4 vira 0 e
--- suppressed = true. Datas em dias de Recife, intervalo fechado [p_from, p_to], no máximo 366 dias.
+-- US-33: métricas agregadas (nunca por pessoa). Anti-reidentificação (PROPOSTA M5-04, corrigida após QA PR #17 P2-1):
+--   * só baldes fixos e disjuntos: o período tem de ser meses inteiros de calendário (1º dia de um mês até o último
+--     dia de um mês, até 12 meses; senão `invalid_range`) e o resultado vem uma linha por mês — não dá para
+--     subtrair períodos sobrepostos;
+--   * célula com 1 a 4 pessoas vira 0 com suppressed = true (k = 5);
+--   * contagens exibidas são arredondadas para baixo ao múltiplo de 5;
+--   * no D30, a coorte inteira é suprimida quando retidos < 5 ou não retidos < 5 (complemento).
+-- Toda consulta grava audit_log (`metrics_viewed`).
 -- Mapeamento etapa → evento: onboarding_concluido → onboarding_concluido; match → match (a partir do M5);
 -- primeira_mensagem → primeira_mensagem (quem enviou a 1ª mensagem do match); proposta_encontro → proposta_encontro;
 -- reserva_confirmada → reserva_confirmada (pseudo_id de quem propôs, uma vez por reserva — P3-03).
@@ -966,6 +982,16 @@ as $$ select 5 $$;
 
 revoke all on function private.metrics_k() from public, anon, authenticated;
 
+-- contagem exibida: abaixo de k vira 0; acima, arredonda para baixo ao múltiplo de 5
+create function private.metrics_round(n int)
+returns int
+language sql
+immutable
+set search_path = ''
+as $$ select case when n < private.metrics_k() then 0 else n - n % 5 end $$;
+
+revoke all on function private.metrics_round(int) from public, anon, authenticated;
+
 create function private.metrics_check_range(p_from date, p_to date)
 returns void
 language plpgsql
@@ -973,7 +999,10 @@ immutable
 set search_path = ''
 as $$
 begin
-  if p_from is null or p_to is null or p_from > p_to or p_to - p_from > 366 then
+  if p_from is null or p_to is null or p_from > p_to
+     or p_from <> date_trunc('month', p_from)::date
+     or (p_to + 1) <> date_trunc('month', p_to + 1)::date
+     or p_to >= (p_from + interval '12 months')::date then
     perform private.biz_error('invalid_range');
   end if;
 end;
@@ -982,82 +1011,88 @@ $$;
 revoke all on function private.metrics_check_range(date, date) from public, anon, authenticated;
 
 create function public.admin_metrics_funnel(p_from date, p_to date)
-returns table (step text, people int, suppressed boolean)
+returns table (month date, step text, people int, suppressed boolean)
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
 begin
   perform private.require_admin();
   perform private.metrics_check_range(p_from, p_to);
+  perform private.admin_audit('metrics_viewed', 'events', null,
+    jsonb_build_object('report', 'funnel', 'from', p_from, 'to', p_to));
   return query
-  with steps(pos, name) as (
+  with months as (
+    select g::date as m from generate_series(p_from::timestamp, p_to::timestamp, interval '1 month') g
+  ), steps(pos, name) as (
     values (1, 'onboarding_concluido'), (2, 'match'), (3, 'primeira_mensagem'),
            (4, 'proposta_encontro'), (5, 'reserva_confirmada')
   ), counts as (
-    select s.pos, s.name, (
+    select mo.m, s.pos, s.name, (
       select count(distinct e.user_pseudo_id)::int from public.events e
       where e.name = s.name
-        and e.created_at >= (p_from::timestamp at time zone 'America/Recife')
-        and e.created_at < ((p_to + 1)::timestamp at time zone 'America/Recife')
+        and e.created_at >= (mo.m::timestamp at time zone 'America/Recife')
+        and e.created_at < ((mo.m + interval '1 month')::timestamp at time zone 'America/Recife')
     ) as n
-    from steps s
+    from months mo cross join steps s
   )
-  select c.name,
-    case when c.n > 0 and c.n < private.metrics_k() then 0 else c.n end,
-    c.n > 0 and c.n < private.metrics_k()
+  select c.m, c.name, private.metrics_round(c.n), c.n > 0 and c.n < private.metrics_k()
   from counts c
-  order by c.pos;
+  order by c.m, c.pos;
 end;
 $$;
 
 revoke all on function public.admin_metrics_funnel(date, date) from public, anon;
 grant execute on function public.admin_metrics_funnel(date, date) to authenticated;
 
--- D30 (PROPOSTA, M5-03): coorte = quem concluiu o onboarding (primeiro evento onboarding_concluido) com data de
--- Recife em [p_cohort_from, p_cohort_to]; retido = qualquer evento do mesmo pseudo_id entre o dia 30 e o dia 37
--- (inclusive) depois do onboarding. Coorte com menos de 37 dias ainda está incompleta.
+-- D30 (PROPOSTA, M5-03): coorte = quem concluiu o onboarding (primeiro evento onboarding_concluido), agrupada pelo
+-- mês de Recife; retido = qualquer evento do mesmo pseudo_id entre o dia 30 e o dia 37 (inclusive) depois do
+-- onboarding. Coorte com menos de 37 dias ainda está incompleta. Taxa calculada sobre as contagens exibidas.
 create function public.admin_metrics_d30(p_cohort_from date, p_cohort_to date)
-returns table (cohort_size int, retained_d30 int, rate numeric, suppressed boolean)
+returns table (cohort_month date, cohort_size int, retained_d30 int, rate numeric, suppressed boolean)
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
 declare
-  v_cohort int;
-  v_retained int;
   v_k int := private.metrics_k();
 begin
   perform private.require_admin();
   perform private.metrics_check_range(p_cohort_from, p_cohort_to);
-  with cohort as (
+  perform private.admin_audit('metrics_viewed', 'events', null,
+    jsonb_build_object('report', 'd30', 'from', p_cohort_from, 'to', p_cohort_to));
+  return query
+  with months as (
+    select g::date as m from generate_series(p_cohort_from::timestamp, p_cohort_to::timestamp, interval '1 month') g
+  ), cohort as (
     select e.user_pseudo_id as pid, min(e.created_at) as t0
     from public.events e
     where e.name = 'onboarding_concluido'
     group by e.user_pseudo_id
-    having min(e.created_at) >= (p_cohort_from::timestamp at time zone 'America/Recife')
-       and min(e.created_at) < ((p_cohort_to + 1)::timestamp at time zone 'America/Recife')
+  ), per_month as (
+    select mo.m,
+      count(c.pid)::int as c,
+      (count(c.pid) filter (where exists (
+        select 1 from public.events x
+        where x.user_pseudo_id = c.pid
+          and x.created_at >= c.t0 + interval '30 days'
+          and x.created_at < c.t0 + interval '38 days'
+      )))::int as r
+    from months mo
+    left join cohort c
+      on c.t0 >= (mo.m::timestamp at time zone 'America/Recife')
+     and c.t0 < ((mo.m + interval '1 month')::timestamp at time zone 'America/Recife')
+    group by mo.m
   )
-  select count(*)::int,
-    count(*) filter (where exists (
-      select 1 from public.events x
-      where x.user_pseudo_id = c.pid
-        and x.created_at >= c.t0 + interval '30 days'
-        and x.created_at < c.t0 + interval '38 days'
-    ))::int
-  into v_cohort, v_retained
-  from cohort c;
-
-  if v_cohort > 0 and v_cohort < v_k then
-    return query select 0, 0, null::numeric, true;
-  elsif v_retained > 0 and v_retained < v_k then
-    return query select v_cohort, 0, null::numeric, true;
-  else
-    return query select v_cohort, v_retained,
-      case when v_cohort = 0 then null else round(v_retained::numeric / v_cohort, 4) end, false;
-  end if;
+  select pm.m,
+    case when hide then 0 else private.metrics_round(pm.c) end,
+    case when hide then 0 else private.metrics_round(pm.r) end,
+    case when hide or pm.c = 0 then null
+      else round(private.metrics_round(pm.r)::numeric / private.metrics_round(pm.c), 2) end,
+    hide
+  from per_month pm
+  cross join lateral (select pm.c > 0 and (pm.c < v_k or pm.r < v_k or pm.c - pm.r < v_k) as hide) h
+  order by pm.m;
 end;
 $$;
 
@@ -1161,6 +1196,37 @@ $$;
 
 revoke all on function public.admin_run_purge() from public, anon;
 grant execute on function public.admin_run_purge() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- QA PR #17, P2-2: as tabelas geridas pelas RPCs do admin não aceitam escrita direta (que pularia validação e
+-- audit_log), e quem denunciou nunca é legível direto por ninguém.
+-- ---------------------------------------------------------------------------
+-- reports: só leitura, por coluna, sem reporter_id (a RLS continua: quem denunciou vê as próprias; admin vê todas).
+-- Criar denúncia é só por report_user(); tratar é só por admin_resolve_report().
+revoke all on public.reports from authenticated;
+grant select (id, reported_id, match_id, context, category, description, status, handled_by, created_at, updated_at)
+  on public.reports to authenticated;
+drop policy reports_admin_update on public.reports;
+
+-- restaurants: leitura continua (app lista restaurantes); escrita só por admin_upsert_restaurant / admin_set_restaurant_status
+revoke insert, update on public.restaurants from authenticated;
+revoke update (lat, lng) on public.restaurants from authenticated;
+drop policy restaurants_admin_insert on public.restaurants;
+drop policy restaurants_admin_update on public.restaurants;
+
+-- restaurant_hours: leitura continua; escrita só por admin_set_restaurant_hours
+revoke insert, update, delete on public.restaurant_hours from authenticated;
+revoke insert (restaurant_id, weekday, opens, closes), update (weekday, opens, closes) on public.restaurant_hours from authenticated;
+drop policy restaurant_hours_admin_insert on public.restaurant_hours;
+drop policy restaurant_hours_admin_update on public.restaurant_hours;
+drop policy restaurant_hours_admin_delete on public.restaurant_hours;
+
+-- events: ninguém lê direto (o admin usa as métricas agregadas; ler a tabela contornaria o k-anonimato)
+revoke select on public.events from authenticated;
+drop policy events_admin_read on public.events;
+
+-- account_warnings: só leitura pelo admin (já sem escrita direta); profile_photos: o admin não tem caminho direto
+-- (políticas só do dono), remove pela admin_remove_photo.
 
 -- Agendamento diário (06:17 UTC = 03:17 em Recife) quando o pg_cron existe (Supabase local e hospedado).
 -- Sem pg_cron a migration segue normalmente; veja docs/DEVELOPMENT.md (rodar admin_run_purge manualmente).
