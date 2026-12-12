@@ -6,11 +6,11 @@
 // Todas as etapas são idempotentes: se algo falhar no meio, o app pode chamar de novo
 // (a conta fica 'deleted' e a tela de bloqueio oferece "Concluir exclusão").
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+import { jsonResponse, preflight } from '../_shared/cors.ts';
 
 Deno.serve(async (req) => {
+  const json = (status: number, body: unknown) => jsonResponse(req, status, body);
+  if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return json(405, { error: 'method not allowed' });
 
   const authorization = req.headers.get('Authorization');
