@@ -477,7 +477,11 @@ select is((select count(*)::int from public.admin_list_operators('91000000-0000-
 select results_eq($$ select user_id, status, platform_role, links from public.admin_find_user_by_email(' O@Example.test ') $$,
   $$ values ('90000000-0000-4000-8000-000000000003'::uuid, 'active'::text, 'restaurant_operator'::text, 1) $$,
   'admin busca conta por e-mail (sem diferenciar maiúsculas), com vínculos');
-select ok((select created_at is not null from public.admin_find_user_by_email('o@example.test')), 'busca traz a data de criação');
+reset role;
+update auth.users set created_at = '2026-01-01 12:00-03' where id = '90000000-0000-4000-8000-000000000003';
+set local role authenticated;
+select is((select created_at from public.admin_find_user_by_email('o@example.test')), '2026-01-01 12:00-03'::timestamptz,
+  'busca traz a data de criação');
 select is((select count(*)::int from public.admin_find_user_by_email('ninguem@example.test')), 0, 'e-mail sem conta: nenhuma linha');
 
 -- operador continua vendo só o vinculado
