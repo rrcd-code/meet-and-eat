@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(209);
+select plan(216);
 
 -- ---------------------------------------------------------------- fixtures
 -- Z admin, E admin suspenso, O operador do R1; A, C denunciantes; B, D, F denunciados; G perfil com 1 foto;
@@ -113,6 +113,7 @@ select throws_ok($$ select public.admin_remove_photo('94000000-0000-4000-8000-00
 select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-01', '2026-03-31') $$, '42501', null, 'anon: admin_metrics_funnel');
 select throws_ok($$ select * from public.admin_metrics_d30('2026-03-01', '2026-03-31') $$, '42501', null, 'anon: admin_metrics_d30');
 select throws_ok($$ select public.admin_run_purge() $$, '42501', null, 'anon: admin_run_purge');
+select throws_ok($$ select * from public.admin_find_user_by_email('a@example.test') $$, '42501', null, 'anon: admin_find_user_by_email');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
@@ -130,6 +131,7 @@ select throws_ok($$ select public.admin_remove_photo('94000000-0000-4000-8000-00
 select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-01', '2026-03-31') $$, 'P0001', 'not_allowed', 'usuário: admin_metrics_funnel');
 select throws_ok($$ select * from public.admin_metrics_d30('2026-03-01', '2026-03-31') $$, 'P0001', 'not_allowed', 'usuário: admin_metrics_d30');
 select throws_ok($$ select public.admin_run_purge() $$, 'P0001', 'not_allowed', 'usuário: admin_run_purge');
+select throws_ok($$ select * from public.admin_find_user_by_email('a@example.test') $$, 'P0001', 'not_allowed', 'usuário: admin_find_user_by_email');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
@@ -147,6 +149,7 @@ select throws_ok($$ select public.admin_remove_photo('94000000-0000-4000-8000-00
 select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-01', '2026-03-31') $$, 'P0001', 'not_allowed', 'operador: admin_metrics_funnel');
 select throws_ok($$ select * from public.admin_metrics_d30('2026-03-01', '2026-03-31') $$, 'P0001', 'not_allowed', 'operador: admin_metrics_d30');
 select throws_ok($$ select public.admin_run_purge() $$, 'P0001', 'not_allowed', 'operador: admin_run_purge');
+select throws_ok($$ select * from public.admin_find_user_by_email('a@example.test') $$, 'P0001', 'not_allowed', 'operador: admin_find_user_by_email');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000e","role":"authenticated"}', true);
@@ -164,6 +167,7 @@ select throws_ok($$ select public.admin_remove_photo('94000000-0000-4000-8000-00
 select throws_ok($$ select * from public.admin_metrics_funnel('2026-03-01', '2026-03-31') $$, 'P0001', 'not_allowed', 'admin suspenso: admin_metrics_funnel');
 select throws_ok($$ select * from public.admin_metrics_d30('2026-03-01', '2026-03-31') $$, 'P0001', 'not_allowed', 'admin suspenso: admin_metrics_d30');
 select throws_ok($$ select public.admin_run_purge() $$, 'P0001', 'not_allowed', 'admin suspenso: admin_run_purge');
+select throws_ok($$ select * from public.admin_find_user_by_email('a@example.test') $$, 'P0001', 'not_allowed', 'admin suspenso: admin_find_user_by_email');
 reset role;
 
 -- ---------------------------------------------------------------- catálogo: atributos de segurança
@@ -175,7 +179,7 @@ insert into m5_functions values
   ('public.admin_set_restaurant_status(uuid, boolean)'), ('public.admin_set_restaurant_hours(uuid, jsonb)'),
   ('public.admin_list_operators(uuid)'), ('public.admin_list_profile_photos(uuid)'),
   ('public.admin_remove_photo(uuid, text)'), ('public.admin_metrics_funnel(date, date)'),
-  ('public.admin_metrics_d30(date, date)'), ('public.admin_run_purge()'),
+  ('public.admin_metrics_d30(date, date)'), ('public.admin_run_purge()'), ('public.admin_find_user_by_email(text)'),
   -- redefinidas no M5
   ('public.prepare_account_deletion()'), ('public.admin_link_operator(text, uuid)'),
   ('public.get_operator_restaurants()'), ('public.interact(uuid, public.interaction_type)');
@@ -187,7 +191,7 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'execute')
      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                      where a.grantee = 0 and a.privilege_type = 'EXECUTE')),
-  18, 'RPCs do M5 e redefinidas: security definer, search_path vazio, sem PUBLIC/anon, com authenticated');
+  19, 'RPCs do M5 e redefinidas: security definer, search_path vazio, sem PUBLIC/anon, com authenticated');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'private'
@@ -469,6 +473,12 @@ select ok(exists (select 1 from public.admin_list_operators() where user_id = '9
   'admin lista todos os operadores');
 select is((select count(*)::int from public.admin_list_operators('91000000-0000-4000-8000-000000000002')), 0,
   'restaurante sem operador');
+-- busca de conta usada pela invite-operator para só desfazer convite de conta criada na própria chamada (QA P2-3)
+select results_eq($$ select user_id, status, platform_role, links from public.admin_find_user_by_email(' O@Example.test ') $$,
+  $$ values ('90000000-0000-4000-8000-000000000003'::uuid, 'active'::text, 'restaurant_operator'::text, 1) $$,
+  'admin busca conta por e-mail (sem diferenciar maiúsculas), com vínculos');
+select ok((select created_at is not null from public.admin_find_user_by_email('o@example.test')), 'busca traz a data de criação');
+select is((select count(*)::int from public.admin_find_user_by_email('ninguem@example.test')), 0, 'e-mail sem conta: nenhuma linha');
 
 -- operador continua vendo só o vinculado
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000003","role":"authenticated"}', true);

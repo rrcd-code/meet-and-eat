@@ -708,6 +708,30 @@ $$;
 revoke all on function public.admin_list_operators(uuid) from public, anon;
 grant execute on function public.admin_list_operators(uuid) to authenticated;
 
+-- Busca de conta por e-mail para a Edge Function invite-operator (QA PR #17, P2-3): a função só desfaz um convite
+-- se a conta NÃO existia antes da chamada e, na hora de desfazer, continua sem vínculo e pendente.
+create function public.admin_find_user_by_email(p_email text)
+returns table (user_id uuid, created_at timestamptz, status text, platform_role text, links int)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_admin();
+  return query
+  select u.id, u.created_at::timestamptz, p.status::text, p.platform_role::text,
+    (select count(*)::int from public.restaurant_members m where m.user_id = u.id)
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where lower(u.email) = lower(btrim(coalesce(p_email, '')))
+  limit 1;
+end;
+$$;
+
+revoke all on function public.admin_find_user_by_email(text) from public, anon;
+grant execute on function public.admin_find_user_by_email(text) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- M4-11 (usuário: SIM em 2026-12-11): admin abre o painel do restaurante com TODOS os restaurantes ativos;
 -- operador continua vendo só os vinculados.
