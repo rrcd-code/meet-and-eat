@@ -144,18 +144,20 @@ reset role;
 -- ---------------------------------------------------------------- admin
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
-select lives_ok($$ insert into public.restaurants (name, neighborhood, address, price_range) values ('Novo', 'Pina', 'Rua 9', 2) $$,
+-- M5 (QA PR #17, P2-2): cadastro só pela RPC auditada; escrita direta na tabela foi revogada
+select lives_ok($$ select public.admin_upsert_restaurant(null, '{"name": "Novo", "neighborhood": "Pina", "address": "Rua 9", "price_range": 2}') $$,
   'admin cadastra restaurante (US-30)');
 select results_eq($$ select count(*)::int from public.food_profiles $$, $$ values (0) $$,
   'admin não lê perfil gastronômico direto (só via funções futuras)');
+-- M5: nem o admin lê events direto (só métricas agregadas); a contagem é conferida sem papel
+reset role;
 select results_eq($$ select count(*)::int from public.events where name = 'onboarding_concluido' $$, $$ values (1) $$,
   'conclusão do onboarding gera evento pseudonimizado (US-09/US-33)');
-reset role;
 select ok((select user_pseudo_id from public.events where name = 'onboarding_concluido') !~ '10000000', 'evento não contém o id real');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
-select results_eq($$ select count(*)::int from public.events $$, $$ values (0) $$, 'usuário comum não lê events');
+select throws_ok($$ select count(*)::int from public.events $$, '42501', null, 'usuário comum não lê events');
 select throws_ok($$ select * from private.settings $$, '42501', null, 'usuário não lê o sal');
 select throws_ok($$ select private.pseudo_id('10000000-0000-4000-8000-00000000000a') $$, '42501', null, 'usuário não chama pseudo_id');
 select throws_ok($$ insert into public.events (name, user_pseudo_id) values ('x', 'y') $$, '42501', null, 'usuário não grava events');
@@ -164,8 +166,8 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
 select results_eq($$ select count(*)::int from public.dietary_private $$, $$ values (0) $$, 'admin não lê restrições alimentares');
-select throws_ok($$ insert into public.restaurants (name, neighborhood, address, price_range, cuisines) values ('X', 'Y', 'Z', 2, '{inventada}') $$,
-  '22023', null, 'restaurante com culinária fora do catálogo é recusado (GK-04)');
+select throws_ok($$ select public.admin_upsert_restaurant(null, '{"name": "X", "neighborhood": "Y", "address": "Z", "price_range": 2, "cuisines": ["inventada"]}') $$,
+  'P0001', 'invalid_restaurant', 'restaurante com culinária fora do catálogo é recusado (GK-04)');
 reset role;
 
 select * from finish();
