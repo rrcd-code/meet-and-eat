@@ -25,6 +25,7 @@
 - D-12 Marco 5 aprovado (2026-12-11 22:51)
 - D-13 PR #12 fechado (duplicado do #10)
 - D-14 P3-03 (`reserva_confirmada` no pseudo_id de quem propôs, uma vez por reserva), GK9-4 (operador sem checagem de idade), GK11-1 (histórico mostra o nome do operador) confirmados; M4-11 resolvido: admin pode abrir o painel do restaurante
+- D-15 o último admin ativo não exclui a própria conta (2026-12-17 14:38) — implementado em `fix/db-p3-m5` (aguarda QA/Gatekeeper/merge)
 
 ## Decisões para o usuário confirmar
 
@@ -61,7 +62,8 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
 - Página `/excluir-conta` (US-34, PR #20): publicar na internet é do M6 (hospedagem a aprovar); no deploy, incluir a origem pública da página em `ALLOWED_ORIGINS` da `delete-account`.
 - OPEN QUESTION (US-34): canal de suporte para pedidos de exclusão de contas de menor/suspensas/banidas — a página diz "fale com o suporte", mas não há e-mail/canal definido; a Google Play pede um contato.
-- OPEN QUESTION (US-34): `prepare_account_deletion` não recusa contas de operador nem de admin (a página só avisa que o acesso ao painel será perdido); decidir se o último admin pode se autoexcluir.
+- ~~OPEN QUESTION (US-34): último admin pode se autoexcluir?~~ Decidido (D-15); branch `fix/db-p3-m5` recusa com `last_admin`. Operador continua podendo se autoexcluir.
+- Branch `fix/db-p3-m5` (endurecimento P3 parte 2): `delete-account` com códigos de erro distintos (QA20-2), `dietary_private` só lida com consentimento ativo, `send_message` apara invisíveis das bordas e recusa marca combinante solta. Pendente: mensagem por código na página/app (UI).
 
 ## Próximo passo
 
