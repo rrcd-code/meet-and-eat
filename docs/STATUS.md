@@ -9,7 +9,7 @@
 | M2 Fundação                  | Código mergeado (PR #2); **gate aberto** — falta evidência em emulador e celular                                                                                                                                                 |
 | M3 MVP do usuário            | Código mergeado (PRs #3, #4, #5, #7, #8); **gate aberto** — teste em aparelho iniciado pelo usuário em 2026-12-11 (achou e corrigimos o e-mail sem código, PR #7, e o erro ao salvar o passo 2, PR #8); falta concluir a jornada |
 | M4 Painel de restaurantes    | Código mergeado (PRs #9 banco, #10 app, #11 painel web; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência em aparelho e no navegador                                                           |
-| M5 Administração e confiança | Aprovado (D-12). Banco + Edge Function `invite-operator` mergeados (PR #17). Painel admin web em PR (`feat/m5-admin-panel`), aguardando QA, Gatekeeper e autorização de merge; falta a página de exclusão de conta (US-34) |
+| M5 Administração e confiança | Aprovado (D-12). Banco + Edge Function `invite-operator` mergeados (PR #17). Painel admin web em PR (`feat/m5-admin-panel`); página pública de exclusão de conta (US-34) em PR (`feat/m5-account-deletion-page`); ambos aguardando QA, Gatekeeper e autorização de merge |
 
 ## Decisões confirmadas
 
@@ -59,9 +59,12 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - **Usuário (aprovação/conta externa):** Firebase para notificações push (US-14), quando quiser
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
+- PR US-34 (`feat/m5-account-deletion-page`): página `/excluir-conta` no painel, sem login — aguardando QA, Gatekeeper e autorização de merge. Publicar na internet é do M6 (hospedagem a aprovar); no deploy, incluir a origem pública da página em `ALLOWED_ORIGINS` da `delete-account`.
+- OPEN QUESTION (US-34): canal de suporte para pedidos de exclusão de contas de menor/suspensas/banidas — a página diz "fale com o suporte", mas não há e-mail/canal definido; a Google Play pede um contato.
+- OPEN QUESTION (US-34): `prepare_account_deletion` não recusa contas de operador nem de admin (a página só avisa que o acesso ao painel será perdido); decidir se o último admin pode se autoexcluir.
 - PR #16 (endurecimento P3 do front, sem funcionalidade nova): retomada do onboarding preenchida (US-10 parcial), GK10-1..4, GK-8, GK11-2/3 — aguardando QA, Gatekeeper e autorização de merge
 - PR de CI `fix/ci-mobile-jest-timeouts` (GK10-1 reaberto no PR #18): testes do mobile estáveis no CI sem timeouts maiores — aguardando QA, Gatekeeper e autorização de merge
 
 ## Próximo passo
 
-Marco 5: QA e Gatekeeper do PR do painel admin (`feat/m5-admin-panel`: denúncias, restaurantes e horários, operadores, fotos, métricas, painel do restaurante para o admin; admin local `admin@exemplo.com` no seed), depois a página de exclusão de conta (US-34). Em paralelo, fechar os gates M2–M4 com evidência em aparelho/navegador.
+Marco 5: QA e Gatekeeper do PR do painel admin (`feat/m5-admin-panel`: denúncias, restaurantes e horários, operadores, fotos, métricas, painel do restaurante para o admin; admin local `admin@exemplo.com` no seed), depois QA e Gatekeeper da página de exclusão de conta (US-34, `feat/m5-account-deletion-page`). Em paralelo, fechar os gates M2–M4 com evidência em aparelho/navegador.
