@@ -27,6 +27,22 @@ import { loadRole } from './lib/api';
 
 beforeEach(() => vi.clearAllMocks());
 
+describe('página pública de exclusão de conta (US-34)', () => {
+  it('abre em /excluir-conta sem sessão e sem consultar o papel', async () => {
+    window.history.pushState({}, '', '/excluir-conta');
+    try {
+      render(<App />);
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Excluir conta do Meet & Eat' }),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('E-mail')).toBeInTheDocument();
+      expect(loadRole).not.toHaveBeenCalled();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+});
+
 describe('roteamento por papel (platform_role)', () => {
   it('admin ativo vai para a área admin', async () => {
     vi.mocked(loadRole).mockResolvedValue({ role: 'admin', status: 'active' });

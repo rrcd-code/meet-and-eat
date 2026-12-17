@@ -19,6 +19,14 @@ describe('Login do painel', () => {
     expect(onVerify).toHaveBeenCalledWith('op@restaurante.com', '123456');
   });
 
+  it('tem link para a página pública de exclusão de conta', () => {
+    render(<Login onSendCode={vi.fn()} onVerify={vi.fn()} />);
+    expect(screen.getByRole('link', { name: 'Excluir minha conta do Meet & Eat' })).toHaveAttribute(
+      'href',
+      '/excluir-conta',
+    );
+  });
+
   async function failWith(err: unknown) {
     const onSendCode = vi.fn().mockRejectedValue(err);
     render(<Login onSendCode={onSendCode} onVerify={vi.fn()} />);

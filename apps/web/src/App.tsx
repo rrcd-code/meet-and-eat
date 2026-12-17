@@ -1,13 +1,22 @@
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { AdminPanel } from './admin/AdminPanel';
+import { DeleteAccountPage } from './DeleteAccountPage';
 import { Login } from './Login';
 import { RestaurantPanel } from './RestaurantPanel';
+import { isDeletionPath } from './lib/account-deletion';
+import { deletionApi } from './lib/account-deletion-api';
 import { loadRole, sendCode, signOut, verifyCode } from './lib/api';
 import { panelAreaFor, type PanelArea } from './lib/panel';
 import { supabase } from './lib/supabase';
 
+/** Sem roteador: a página pública de exclusão (US-34) não depende de sessão; o resto é o painel. */
 export default function App() {
+  if (isDeletionPath(window.location.pathname)) return <DeleteAccountPage api={deletionApi} />;
+  return <Panel />;
+}
+
+function Panel() {
   const [session, setSession] = useState<Session | null>(null);
   const [roleState, setRoleState] = useState<{ userId: string; area: PanelArea } | null>(null);
   const [ready, setReady] = useState(false);

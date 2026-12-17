@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { DELETION_PATH } from './lib/account-deletion';
 import { isValidEmail } from './lib/panel';
 import { classifySendCodeError, type SendCodeFailure } from './lib/supabase-url';
 
@@ -78,6 +79,9 @@ export function Login({ onSendCode, onVerify }: Props) {
       <button type="submit" disabled={!canSubmit || busy}>
         {busy ? 'Aguarde…' : step === 'email' ? 'Enviar código' : 'Entrar'}
       </button>
+      <p className="login-footer">
+        <a href={DELETION_PATH}>Excluir minha conta do Meet &amp; Eat</a>
+      </p>
     </form>
   );
 }
