@@ -13,10 +13,6 @@ import {
 } from '@/lib/plans';
 import { formatTime, nextDays, type PlanRow } from '@/lib/plans-rules';
 
-// GK10-1: só esta suíte (muitos toques assíncronos na primeira carga) precisa de mais
-// que os 5 s padrão no runner do CI; o timeout global do Jest voltou ao padrão.
-jest.setTimeout(15000);
-
 const mockPush = jest.fn();
 let mockFocus: (() => void) | null = null;
 let mockParams: Record<string, string> = { matchId: 'm1', name: 'Bia', other: 'u2' };
