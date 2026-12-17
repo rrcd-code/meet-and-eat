@@ -1016,23 +1016,30 @@ as $$ select case when n < private.metrics_k() then 0 else n - n % 5 end $$;
 
 revoke all on function private.metrics_round(int) from public, anon, authenticated;
 
-create function private.metrics_check_range(p_from date, p_to date)
+-- Período válido: meses inteiros (até 12) e só meses FECHADOS (Gatekeeper PR #17, P3-GK3): o mês corrente não
+-- entra, para que consultas em dias diferentes não revelem mudanças dentro do mês. p_lag_days exige, além disso,
+-- que o fim do período tenha passado há p_lag_days dias (D30: 38 dias, coorte completa e congelada).
+create function private.metrics_check_range(p_from date, p_to date, p_lag_days int default 0)
 returns void
 language plpgsql
-immutable
+stable
 set search_path = ''
 as $$
+declare
+  v_today date := (now() at time zone 'America/Recife')::date;
 begin
   if p_from is null or p_to is null or p_from > p_to
      or p_from <> date_trunc('month', p_from)::date
      or (p_to + 1) <> date_trunc('month', p_to + 1)::date
-     or p_to >= (p_from + interval '12 months')::date then
+     or p_to >= (p_from + interval '12 months')::date
+     or p_to >= date_trunc('month', v_today)::date
+     or p_to + coalesce(p_lag_days, 0) >= v_today then
     perform private.biz_error('invalid_range');
   end if;
 end;
 $$;
 
-revoke all on function private.metrics_check_range(date, date) from public, anon, authenticated;
+revoke all on function private.metrics_check_range(date, date, int) from public, anon, authenticated;
 
 create function public.admin_metrics_funnel(p_from date, p_to date)
 returns table (month date, step text, people int, suppressed boolean)
@@ -1082,7 +1089,7 @@ declare
   v_k int := private.metrics_k();
 begin
   perform private.require_admin();
-  perform private.metrics_check_range(p_cohort_from, p_cohort_to);
+  perform private.metrics_check_range(p_cohort_from, p_cohort_to, 38);
   perform private.admin_audit('metrics_viewed', 'events', null,
     jsonb_build_object('report', 'd30', 'from', p_cohort_from, 'to', p_cohort_to));
   return query
@@ -1251,6 +1258,94 @@ drop policy events_admin_read on public.events;
 
 -- account_warnings: só leitura pelo admin (já sem escrita direta); profile_photos: o admin não tem caminho direto
 -- (políticas só do dono), remove pela admin_remove_photo.
+
+-- ---------------------------------------------------------------------------
+-- Gatekeeper PR #17, P2-GK1 / P3-GK2: o admin não consegue ligar uma denúncia a quem denunciou.
+-- * report_user() redefinida: a auditoria `report_created` não leva actor_id (antes era o id de quem denunciou,
+--   legível pelo admin no audit_log); o resto é idêntico ao M4 (assinatura, checagens, limite diário, evidência).
+-- * linhas antigas de `report_created` são anonimizadas do mesmo jeito.
+-- * leitura direta de `reports` fica só para quem denunciou (as próprias); o admin lê só pelas RPCs
+--   (admin_get_report audita `report_viewed`). `report_evidence` sem leitura direta.
+-- ---------------------------------------------------------------------------
+create or replace function public.report_user(
+  p_target uuid,
+  p_context public.report_context,
+  p_category public.report_category,
+  p_description text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_match uuid;
+  v_report uuid;
+  v_snapshot jsonb;
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not exists (select 1 from public.profiles where id = v_uid and status in ('active', 'suspended') and platform_role = 'user') then
+    raise exception 'profile not allowed' using errcode = '42501';
+  end if;
+  if p_target is null or p_target = v_uid or not exists (select 1 from public.profiles where id = p_target) then
+    raise exception 'invalid target' using errcode = '22023';
+  end if;
+  if p_description is not null and char_length(p_description) > 2000 then
+    raise exception 'description too long' using errcode = '22023';
+  end if;
+  if (select count(*) from public.reports where reporter_id = v_uid and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'rate limit' using errcode = '53400';
+  end if;
+  if not (
+    (select private.visible_candidate(v_uid, p_target))
+    or exists (select 1 from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target))
+    or exists (select 1 from public.interactions where actor_id = v_uid and target_id = p_target)
+  ) then
+    raise exception 'target not visible' using errcode = '42501';
+  end if;
+
+  select id into v_match from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target);
+
+  insert into public.reports (reporter_id, reported_id, match_id, context, category, description)
+  values (v_uid, p_target, v_match, p_context, p_category, nullif(btrim(p_description), ''))
+  returning id into v_report;
+
+  if v_match is not null then
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', m.id,
+             'de', case when m.sender_id = v_uid then 'denunciante' when m.sender_id = p_target then 'denunciado' else 'removido' end,
+             'texto', m.body,
+             'em', m.created_at) order by m.id), '[]'::jsonb)
+      into v_snapshot
+      from public.messages m where m.match_id = v_match;
+    insert into public.report_evidence (report_id, snapshot) values (v_report, v_snapshot);
+  end if;
+
+  insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, 'pass')
+  on conflict (actor_id, target_id) do nothing;
+
+  -- sem actor_id: o audit_log é legível pelo admin e não pode revelar quem denunciou
+  insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+  values (null, 'report_created', 'reports', v_report::text,
+    jsonb_build_object('category', p_category, 'context', p_context, 'actor', 'usuario'));
+  return v_report;
+end;
+$$;
+
+revoke all on function public.report_user(uuid, public.report_context, public.report_category, text) from public, anon;
+grant execute on function public.report_user(uuid, public.report_context, public.report_category, text) to authenticated;
+
+update public.audit_log
+  set actor_id = null, metadata = metadata || jsonb_build_object('actor', 'usuario')
+  where action = 'report_created';
+
+drop policy reports_select_own_or_admin on public.reports;
+create policy reports_select_own on public.reports
+  for select to authenticated using (reporter_id = (select auth.uid()));
+
+revoke select on public.report_evidence from authenticated;
+drop policy report_evidence_admin on public.report_evidence;
 
 -- Agendamento diário (06:17 UTC = 03:17 em Recife) quando o pg_cron existe (Supabase local e hospedado).
 -- Sem pg_cron a migration segue normalmente; veja docs/DEVELOPMENT.md (rodar admin_run_purge manualmente).

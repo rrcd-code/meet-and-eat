@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(216);
+select plan(224);
 
 -- ---------------------------------------------------------------- fixtures
 -- Z admin, E admin suspenso, O operador do R1; A, C denunciantes; B, D, F denunciados; G perfil com 1 foto;
@@ -182,7 +182,8 @@ insert into m5_functions values
   ('public.admin_metrics_d30(date, date)'), ('public.admin_run_purge()'), ('public.admin_find_user_by_email(text)'),
   -- redefinidas no M5
   ('public.prepare_account_deletion()'), ('public.admin_link_operator(text, uuid)'),
-  ('public.get_operator_restaurants()'), ('public.interact(uuid, public.interaction_type)');
+  ('public.get_operator_restaurants()'), ('public.interact(uuid, public.interaction_type)'),
+  ('public.report_user(uuid, public.report_context, public.report_category, text)');
 
 select is(
   (select count(*)::int from m5_functions r join pg_proc p on p.oid = r.sig
@@ -191,7 +192,7 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'execute')
      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                      where a.grantee = 0 and a.privilege_type = 'EXECUTE')),
-  19, 'RPCs do M5 e redefinidas: security definer, search_path vazio, sem PUBLIC/anon, com authenticated');
+  20, 'RPCs do M5 e redefinidas: security definer, search_path vazio, sem PUBLIC/anon, com authenticated');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'private'
@@ -321,7 +322,8 @@ select results_eq(
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select throws_ok($$ select reporter_id from public.reports $$, '42501', null, 'admin não lê quem denunciou direto');
-select is((select count(*)::int from public.reports where id::text like '93000000%'), 6, 'admin ainda lê as denúncias (sem reporter_id)');
+select is((select count(*)::int from public.reports), 0, 'admin não lê denúncias direto (só pelas RPCs auditadas — GK2)');
+select throws_ok($$ select count(*) from public.report_evidence $$, '42501', null, 'admin não lê evidência direto (GK2)');
 select throws_ok($$ update public.reports set status = 'arquivada' $$, '42501', null, 'admin não altera denúncia direto');
 select throws_ok($$ update public.restaurants set status = 'inactive' where id = '91000000-0000-4000-8000-000000000002' $$,
   '42501', null, 'admin não altera restaurante direto');
@@ -338,6 +340,27 @@ select throws_ok($$ select reporter_id from public.reports $$, '42501', null, 'q
 select is((select count(*)::int from public.reports), 3, 'quem denunciou ainda vê as próprias denúncias (RLS)');
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 select is((select count(*)::int from public.reports), 0, 'denunciado não vê denúncias');
+-- GK1: denúncia nova pela RPC não deixa rastro de quem denunciou em nada que o admin lê
+reset role;
+insert into public.interactions (actor_id, target_id, type)
+  values ('90000000-0000-4000-8000-00000000000c', '90000000-0000-4000-8000-00000000000b', 'like');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+insert into ids select 'denuncia', public.report_user('90000000-0000-4000-8000-00000000000b', 'card', 'golpe', 'texto do denunciante C');
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select results_eq(
+  $$ select actor_id, metadata ->> 'actor' from public.audit_log where action = 'report_created'
+     and entity_id = (select v from ids where k = 'denuncia')::text $$,
+  $$ values (null::uuid, 'usuario'::text) $$, 'auditoria da denúncia sem o id de quem denunciou (GK1)');
+select is((select count(*)::int from public.audit_log where action = 'report_created' and actor_id is not null), 0,
+  'nenhuma auditoria de denúncia (inclusive antigas, migradas) identifica quem denunciou');
+select is((select count(*)::int from public.audit_log where actor_id = '90000000-0000-4000-8000-00000000000c'
+  or metadata::text like '%90000000-0000-4000-8000-00000000000c%'), 0,
+  'audit_log não tem nenhuma linha que leve a quem denunciou');
+select ok(position('90000000-0000-4000-8000-00000000000c' in (public.admin_get_report((select v from ids where k = 'denuncia')))::text) = 0,
+  'detalhe da denúncia nova não revela quem denunciou');
+select is((select count(*)::int from public.reports), 0, 'admin continua sem leitura direta de reports');
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 select is(private.photo_path_in_use('90000000-0000-4000-8000-00000000000b/b0.jpg'), false,
   'photo_path_in_use não responde para quem não é admin');
 select is((select count(*)::int from public.restaurants where id = '91000000-0000-4000-8000-000000000002'), 1,
@@ -615,6 +638,15 @@ select results_eq($$ select cohort_size, retained_d30, rate, suppressed from pub
 select is((select count(*)::int from public.audit_log where action = 'metrics_viewed'
   and actor_id = '90000000-0000-4000-8000-000000000001'), 5, 'cada consulta de métrica aceita é auditada');
 select throws_ok($$ select count(*) from public.events $$, '42501', null, 'admin não lê events direto (k-anonimato)');
+-- GK3: só meses fechados (o mês corrente muda a cada dia); D30 só 38 dias depois do fim do mês
+select throws_ok(format($$ select * from public.admin_metrics_funnel(%L, %L) $$,
+  date_trunc('month', now() at time zone 'America/Recife')::date,
+  (date_trunc('month', now() at time zone 'America/Recife') + interval '1 month - 1 day')::date),
+  'P0001', 'invalid_range', 'mês corrente recusado (GK3)');
+select throws_ok(format($$ select * from public.admin_metrics_d30(%L, %L) $$,
+  (date_trunc('month', now() at time zone 'America/Recife') - interval '1 month')::date,
+  (date_trunc('month', now() at time zone 'America/Recife')::date - 1)),
+  'P0001', 'invalid_range', 'D30 do último mês fechado recusado até a coorte completar 38 dias (GK3)');
 
 -- ---------------------------------------------------------------- retenção (LGPD, prazos PROPOSTA)
 reset role;

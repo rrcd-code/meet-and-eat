@@ -164,7 +164,8 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"30000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
-select results_eq($$ select count(*)::int from public.reports where reported_id = '30000000-0000-4000-8000-00000000000b' $$, $$ values (1) $$,
+-- M5 (Gatekeeper PR #17): o admin vê denúncias só pela RPC (sem leitura direta da tabela)
+select results_eq($$ select count(*)::int from public.admin_list_reports(null) where reported_id = '30000000-0000-4000-8000-00000000000b' $$, $$ values (1) $$,
   'admin vê a denúncia (US-27)');
 reset role;
 
