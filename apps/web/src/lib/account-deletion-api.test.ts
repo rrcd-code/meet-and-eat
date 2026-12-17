@@ -25,6 +25,12 @@ describe('deletionApi', () => {
     });
     await expect(deletionApi.sendCode('ninguem@exemplo.com')).resolves.toBe('sent');
   });
+  it('limite de reenvio (429) dá a mesma resposta neutra', async () => {
+    auth.signInWithOtp.mockResolvedValue({
+      error: { name: 'AuthApiError', status: 429, code: 'over_email_send_rate_limit' },
+    });
+    await expect(deletionApi.sendCode('a@b.com')).resolves.toBe('sent');
+  });
   it('exceção de rede vira "network"', async () => {
     auth.signInWithOtp.mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(deletionApi.sendCode('a@b.com')).resolves.toBe('network');

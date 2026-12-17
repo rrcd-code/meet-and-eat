@@ -26,8 +26,15 @@ describe('classifyDeletionSend (não revela se a conta existe)', () => {
   it('falha de rede é mostrada como rede', () => {
     expect(classifyDeletionSend({ name: 'AuthRetryableFetchError', status: 0 })).toBe('network');
   });
-  it('outros erros são genéricos', () => {
-    expect(classifyDeletionSend({ name: 'AuthApiError', status: 429 })).toBe('other');
+  it('limite de reenvio (429) e outros erros do servidor também ficam neutros', () => {
+    expect(
+      classifyDeletionSend({
+        name: 'AuthApiError',
+        status: 429,
+        code: 'over_email_send_rate_limit',
+      }),
+    ).toBe('sent');
+    expect(classifyDeletionSend({ name: 'AuthApiError', status: 500 })).toBe('sent');
   });
 });
 

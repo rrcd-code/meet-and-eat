@@ -14,14 +14,12 @@ export function isDeletionPath(pathname: string): boolean {
  * Resultado neutro do envio: `sent` vale tanto para "código enviado" quanto para "não existe conta"
  * (não revela se o e-mail tem cadastro). Só a falha de rede é mostrada como tal.
  */
-export type SendResult = 'sent' | 'network' | 'other';
+export type SendResult = 'sent' | 'network';
 
 export function classifyDeletionSend(error: unknown): SendResult {
   if (!error) return 'sent';
-  const kind = classifySendCodeError(error);
-  if (kind === 'network') return 'network';
-  if (kind === 'not_invited') return 'sent';
-  return 'other';
+  // Qualquer resposta do servidor (inclusive 429 de limite de reenvio) fica neutra: não revela a conta.
+  return classifySendCodeError(error) === 'network' ? 'network' : 'sent';
 }
 
 /** Status que não se autoexcluem (prepare_account_deletion recusa — OQ-18): pedido pelo suporte. */

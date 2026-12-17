@@ -11,7 +11,6 @@ const NEUTRAL_SENT =
 
 const SEND_ERRORS = {
   network: 'Não foi possível conectar ao servidor. Verifique sua internet e tente de novo.',
-  other: 'Não foi possível enviar o código agora. Tente de novo em instantes.',
 } as const;
 
 const DELETE_ERRORS: Record<Exclude<DeleteFailure, 'support_only' | 'session'>, string> = {
