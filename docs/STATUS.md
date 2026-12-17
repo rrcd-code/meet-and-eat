@@ -60,6 +60,7 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
 - PR #16 (endurecimento P3 do front, sem funcionalidade nova): retomada do onboarding preenchida (US-10 parcial), GK10-1..4, GK-8, GK11-2/3 — aguardando QA, Gatekeeper e autorização de merge
+- PR de CI `fix/ci-mobile-jest-timeouts` (GK10-1 reaberto no PR #18): testes do mobile estáveis no CI sem timeouts maiores — aguardando QA, Gatekeeper e autorização de merge
 
 ## Próximo passo
 
