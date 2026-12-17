@@ -117,6 +117,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - QA20-2 (PR #20, P3, [QA](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813480383)): a Edge Function `delete-account` devolve 400 genérico para qualquer falha de `prepare_account_deletion`, e a página mostra a mensagem do suporte. Devolver códigos distintos (ex.: `not_allowed` para menor/suspensa/banida × erro inesperado) e mapear no app e na página.
 - QA20-3 (PR #20, P3 agora, **P2 antes do beta**, [QA](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813480383)): `prepare_account_deletion` não recusa contas de admin nem de operador; o último admin pode excluir a própria conta e deixar a plataforma sem administração. Aguarda decisão do usuário (OPEN QUESTION em `docs/STATUS.md`).
 - QA20-4 (PR #20, M6, [QA](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813480383)): a hospedagem do painel precisa servir o `index.html` em `/excluir-conta` (fallback de SPA), e a página divide a sessão com o painel no mesmo navegador (entrar nela troca a sessão do painel; sair ao final desconecta o painel). Avaliar domínio/subcaminho próprio ou armazenamento de sessão separado.
+- QA20-5 (PR #20, P3, [QA reteste](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813592427)): falha 5xx ao enviar o código também mostra a mensagem neutra ("código enviado"); avaliar mensagem de "tente de novo" sem revelar se a conta existe.
+- GK20-1 (PR #20, P3, [Gatekeeper](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813631098)): a página trata um 403 que a `delete-account` nunca devolve; o foco não muda quando o passo muda (leitor de tela); ajuste de texto no diálogo de confirmação.
 
 ## Could / Won't (MVP)
 
