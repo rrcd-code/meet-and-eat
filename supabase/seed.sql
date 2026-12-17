@@ -50,3 +50,26 @@ update public.profiles
   where id = '0d000000-0000-4000-8000-000000000001';
 insert into public.restaurant_members (restaurant_id, user_id, role)
 select id, '0d000000-0000-4000-8000-000000000001', 'operator' from public.restaurants where name = 'Cozinha Exemplo Mar';
+
+-- Admin fictício, SÓ para o ambiente local (Marco 5; mesmo login por código no Mailpit; sem senha).
+-- Fora do local não há seed; criar o primeiro admin no hospedado é OPEN QUESTION (M6). Ver docs/DEVELOPMENT.md.
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values (
+  '00000000-0000-0000-0000-000000000000', '0a000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
+  'admin@exemplo.com', '', now(),
+  '{"provider":"email","providers":["email"]}', '{}', now(), now(),
+  '', '', '', ''
+);
+insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+values (
+  gen_random_uuid(), '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000001',
+  '{"sub":"0a000000-0000-4000-8000-000000000001","email":"admin@exemplo.com","email_verified":true}',
+  'email', now(), now(), now()
+);
+-- o perfil é criado pelo gatilho on_auth_user_created
+update public.profiles
+  set platform_role = 'admin', status = 'active', display_name = 'Admin Exemplo'
+  where id = '0a000000-0000-4000-8000-000000000001';

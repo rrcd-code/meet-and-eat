@@ -350,3 +350,36 @@ describe('Painel do restaurante', () => {
     visibility.mockRestore();
   });
 });
+
+describe('Painel do restaurante aberto pelo admin (M4-11)', () => {
+  it('mostra o seletor mesmo com um restaurante e não tem cabeçalho próprio nem "Sair"', async () => {
+    render(<RestaurantPanel mode="admin" />);
+    await screen.findByRole('table');
+    expect(screen.getByRole('combobox', { name: 'Restaurante' })).toHaveValue('r1');
+    expect(
+      screen.queryByRole('heading', { name: 'Painel do restaurante' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sair' })).not.toBeInTheDocument();
+    expect(mocked.getRestaurantRequests).toHaveBeenCalledWith('r1', 'pending');
+  });
+
+  it('troca de restaurante pelo seletor', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar' },
+      { restaurant_id: 'r2', name: 'Sushi Teste' },
+    ]);
+    const user = userEvent.setup();
+    render(<RestaurantPanel mode="admin" />);
+    await screen.findByRole('table');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Restaurante' }), 'r2');
+    await waitFor(() =>
+      expect(mocked.getRestaurantRequests).toHaveBeenLastCalledWith('r2', 'pending'),
+    );
+  });
+
+  it('sem restaurantes ativos', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([]);
+    render(<RestaurantPanel mode="admin" />);
+    expect(await screen.findByText('Nenhum restaurante ativo.')).toBeInTheDocument();
+  });
+});

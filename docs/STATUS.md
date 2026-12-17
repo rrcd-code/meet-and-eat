@@ -1,6 +1,6 @@
 # Status da Operação
 
-**Estado (2026-12-11):**
+**Estado (2026-12-17):**
 
 | Marco                        | Estado                                                                                                                                                                                                                           |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -9,7 +9,7 @@
 | M2 Fundação                  | Código mergeado (PR #2); **gate aberto** — falta evidência em emulador e celular                                                                                                                                                 |
 | M3 MVP do usuário            | Código mergeado (PRs #3, #4, #5, #7, #8); **gate aberto** — teste em aparelho iniciado pelo usuário em 2026-12-11 (achou e corrigimos o e-mail sem código, PR #7, e o erro ao salvar o passo 2, PR #8); falta concluir a jornada |
 | M4 Painel de restaurantes    | Código mergeado (PRs #9 banco, #10 app, #11 painel web; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência em aparelho e no navegador                                                           |
-| M5 Administração e confiança | Aprovado (D-12). Banco + Edge Function `invite-operator` em PR (`feat/m5-admin-db`), aguardando QA, Gatekeeper e autorização de merge; painel admin em andamento                                                                 |
+| M5 Administração e confiança | Aprovado (D-12). Banco + Edge Function `invite-operator` mergeados (PR #17). Painel admin web em PR (`feat/m5-admin-panel`), aguardando QA, Gatekeeper e autorização de merge; falta a página de exclusão de conta (US-34) |
 
 ## Decisões confirmadas
 
@@ -64,4 +64,4 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 
 ## Próximo passo
 
-Marco 5: QA e Gatekeeper do PR do banco (`feat/m5-admin-db`), depois o painel admin web e a página de exclusão de conta (US-34). Em paralelo, fechar os gates M2–M4 com evidência em aparelho/navegador.
+Marco 5: QA e Gatekeeper do PR do painel admin (`feat/m5-admin-panel`: denúncias, restaurantes e horários, operadores, fotos, métricas, painel do restaurante para o admin; admin local `admin@exemplo.com` no seed), depois a página de exclusão de conta (US-34). Em paralelo, fechar os gates M2–M4 com evidência em aparelho/navegador.

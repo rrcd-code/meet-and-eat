@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Dialog } from './components/Dialog';
 import {
   DECLINE_REASON_MAX,
   FILTERS,
@@ -20,13 +21,16 @@ import {
 } from './lib/reservations';
 
 interface Props {
-  onSignOut: () => void;
+  /** Operador: cabeçalho próprio com "Sair". Admin (M4-11): embutido na área admin, sem cabeçalho. */
+  onSignOut?: () => void;
+  mode?: 'operator' | 'admin';
 }
 
 type Load<T> =
   { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T };
 
-export function RestaurantPanel({ onSignOut }: Props) {
+export function RestaurantPanel({ onSignOut, mode = 'operator' }: Props) {
+  const isAdmin = mode === 'admin';
   const [restaurants, setRestaurants] = useState<Load<OperatorRestaurant[]>>({ state: 'loading' });
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const selectId = useId();
@@ -49,17 +53,25 @@ export function RestaurantPanel({ onSignOut }: Props) {
   const list = restaurants.state === 'ok' ? restaurants.data : [];
   const current = list.find((r) => r.restaurant_id === restaurantId) ?? null;
 
+  const Container = isAdmin ? 'section' : 'main';
   return (
-    <main className="panel">
-      <header className="panel-header">
-        <div>
-          <h1>Painel do restaurante</h1>
-          {current && list.length === 1 ? <p className="muted">{current.name}</p> : null}
-        </div>
-        <button type="button" className="secondary" onClick={onSignOut}>
-          Sair
-        </button>
-      </header>
+    <Container className="panel" aria-label={isAdmin ? 'Painel do restaurante' : undefined}>
+      {isAdmin ? (
+        <p className="muted">
+          Como admin, você vê os pedidos de qualquer restaurante ativo e pode decidir por ele (ação
+          auditada).
+        </p>
+      ) : (
+        <header className="panel-header">
+          <div>
+            <h1>Painel do restaurante</h1>
+            {current && list.length === 1 ? <p className="muted">{current.name}</p> : null}
+          </div>
+          <button type="button" className="secondary" onClick={onSignOut}>
+            Sair
+          </button>
+        </header>
+      )}
 
       {restaurants.state === 'loading' ? <p role="status">Carregando restaurantes…</p> : null}
       {restaurants.state === 'error' ? (
@@ -79,12 +91,13 @@ export function RestaurantPanel({ onSignOut }: Props) {
       ) : null}
       {restaurants.state === 'ok' && list.length === 0 ? (
         <p className="notice">
-          Nenhum restaurante vinculado a esta conta. Peça ao admin da plataforma para vincular seu
-          acesso.
+          {isAdmin
+            ? 'Nenhum restaurante ativo.'
+            : 'Nenhum restaurante vinculado a esta conta. Peça ao admin da plataforma para vincular seu acesso.'}
         </p>
       ) : null}
 
-      {list.length > 1 ? (
+      {list.length > 1 || (isAdmin && list.length > 0) ? (
         <label htmlFor={selectId} className="inline-label">
           Restaurante
           <select
@@ -102,7 +115,7 @@ export function RestaurantPanel({ onSignOut }: Props) {
       ) : null}
 
       {restaurantId ? <RequestBoard key={restaurantId} restaurantId={restaurantId} /> : null}
-    </main>
+    </Container>
   );
 }
 
@@ -445,91 +458,48 @@ interface DialogProps {
   onSubmit: (reason: string) => Promise<void>;
 }
 
-const FOCUSABLE =
-  'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
-
 function DeclineDialog({ request, busy, error, onCancel, onSubmit }: DialogProps) {
   const [reason, setReason] = useState('');
-  const titleId = useId();
   const reasonId = useId();
   const counterId = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => textRef.current?.focus(), []);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void onSubmit(reason);
-  }
-
   return (
     // GK11-3: clicar no fundo (fora do diálogo) fecha, como Esc e "Voltar".
-    <div
-      className="backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onCancel();
-      }}
+    <Dialog
+      title={`Recusar pedido de ${request.contact_first_name}`}
+      busy={busy}
+      onCancel={onCancel}
+      onSubmit={() => void onSubmit(reason)}
+      initialFocus={textRef}
     >
-      <form
-        className="card dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onSubmit={submit}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            if (!busy) onCancel();
-            return;
-          }
-          if (e.key !== 'Tab') return;
-          // Mantém o foco dentro do diálogo (Tab e Shift+Tab circulam).
-          const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-          const first = items[0];
-          const last = items[items.length - 1];
-          if (!first || !last) {
-            e.preventDefault();
-            return;
-          }
-          const active = document.activeElement;
-          if (e.shiftKey && (active === first || !e.currentTarget.contains(active))) {
-            e.preventDefault();
-            last.focus();
-          } else if (!e.shiftKey && (active === last || !e.currentTarget.contains(active))) {
-            e.preventDefault();
-            first.focus();
-          }
-        }}
-      >
-        <h2 id={titleId}>Recusar pedido de {request.contact_first_name}</h2>
-        <p className="muted">{formatDateTime(request.starts_at)}</p>
-        <label htmlFor={reasonId}>Motivo (opcional)</label>
-        <textarea
-          id={reasonId}
-          ref={textRef}
-          rows={3}
-          maxLength={DECLINE_REASON_MAX}
-          value={reason}
-          aria-describedby={counterId}
-          onChange={(e) => setReason(e.target.value.slice(0, DECLINE_REASON_MAX))}
-        />
-        <p id={counterId} className="muted counter">
-          {reason.length}/{DECLINE_REASON_MAX}
+      <p className="muted">{formatDateTime(request.starts_at)}</p>
+      <label htmlFor={reasonId}>Motivo (opcional)</label>
+      <textarea
+        id={reasonId}
+        ref={textRef}
+        rows={3}
+        maxLength={DECLINE_REASON_MAX}
+        value={reason}
+        aria-describedby={counterId}
+        onChange={(e) => setReason(e.target.value.slice(0, DECLINE_REASON_MAX))}
+      />
+      <p id={counterId} className="muted counter">
+        {reason.length}/{DECLINE_REASON_MAX}
+      </p>
+      {error ? (
+        <p role="alert" className="error">
+          {error}
         </p>
-        {error ? (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        ) : null}
-        <div className="actions">
-          <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
-            Voltar
-          </button>
-          <button type="submit" disabled={busy}>
-            {busy ? 'Aguarde…' : 'Recusar pedido'}
-          </button>
-        </div>
-      </form>
-    </div>
+      ) : null}
+      <div className="actions">
+        <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
+          Voltar
+        </button>
+        <button type="submit" disabled={busy}>
+          {busy ? 'Aguarde…' : 'Recusar pedido'}
+        </button>
+      </div>
+    </Dialog>
   );
 }
