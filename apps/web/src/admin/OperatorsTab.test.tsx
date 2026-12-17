@@ -58,10 +58,24 @@ describe('Operadores (US-31)', () => {
     expect(mocked.listOperators).toHaveBeenCalled();
   });
 
-  it('valida o e-mail antes de chamar a função', async () => {
+  it('valida o e-mail antes de chamar a função e liga o erro ao campo', async () => {
     const user = await renderTab();
     await invite(user, 'sem-arroba');
     expect(screen.getByRole('alert')).toHaveTextContent('Informe um e-mail válido.');
+    expect(mocked.inviteOperator).not.toHaveBeenCalled();
+    const field = screen.getByLabelText('E-mail');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription('Informe um e-mail válido.');
+  });
+
+  it('sem restaurante: erro ligado ao seletor', async () => {
+    const user = await renderTab();
+    await user.type(screen.getByLabelText('E-mail'), 'ok@exemplo.com');
+    await user.click(screen.getByRole('button', { name: 'Convidar' }));
+    const select = screen.getByLabelText('Restaurante');
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    expect(select).toHaveAccessibleDescription('Escolha o restaurante.');
+    expect(screen.getByLabelText('E-mail')).not.toHaveAttribute('aria-invalid');
     expect(mocked.inviteOperator).not.toHaveBeenCalled();
   });
 
@@ -84,6 +98,7 @@ describe('Operadores (US-31)', () => {
 
   it.each([
     ['account_in_use', /usuário comum/],
+    ['account_not_eligible', /não pode ser vinculada como operador/],
     ['user_not_found', /Nenhuma conta/],
     ['not_allowed', /não tem permissão/],
     ['invite_failed', /Não foi possível enviar o convite/],

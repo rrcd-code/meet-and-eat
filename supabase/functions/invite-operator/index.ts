@@ -6,7 +6,7 @@
 //    envia o convite (auth.admin.inviteUserByEmail — no ambiente local o e-mail cai no Mailpit).
 // 3. Vincula chamando admin_link_operator COMO QUEM CHAMA (auditoria com o admin como autor; mantém a
 //    proteção `account_in_use` para contas já usadas como usuário comum).
-// Resposta: { status: 'invited' | 'linked' } ou { error: '<codigo>' }. Nunca expor a service role ao cliente.
+// Resposta: { status: 'invited' | 'linked' } ou { error: '<codigo>' } (conta alvo inelegível: `account_not_eligible`). Nunca expor a service role ao cliente.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { jsonResponse, preflight } from '../_shared/cors.ts';
 
@@ -19,6 +19,7 @@ const RPC_STATUS: Record<string, number> = {
   user_not_found: 404,
   restaurant_unavailable: 404,
   account_in_use: 409,
+  account_not_eligible: 409,
 };
 
 Deno.serve(async (req) => {
@@ -134,8 +135,11 @@ async function handle(req: Request): Promise<Response> {
         rolledBack = !deleteError;
       }
     }
-    const httpStatus = RPC_STATUS[linkError.message];
-    const error = httpStatus ? linkError.message : 'link_failed';
+    // Quem chama já foi confirmado como admin no passo 1: aqui `not_allowed` vem da conta ALVO (admin, suspensa,
+    // banida, menor ou excluída) e vira um código próprio, para o painel não dizer "sua conta não tem permissão".
+    const code = linkError.message === 'not_allowed' ? 'account_not_eligible' : linkError.message;
+    const httpStatus = RPC_STATUS[code];
+    const error = httpStatus ? code : 'link_failed';
     return json(httpStatus ?? 500, createdHere ? { error, rolled_back: rolledBack } : { error });
   }
 

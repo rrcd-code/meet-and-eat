@@ -102,7 +102,7 @@ Nunca use esse e-mail nem esse snippet fora do ambiente local. Como criar o prim
 
 1. Entre no painel como admin local (`admin@exemplo.com`, acima).
 2. Convide um e-mail novo (ex.: `novo.operador@exemplo.com`) para um restaurante. Resposta `{"status":"invited"}`; o convite aparece no Mailpit (http://127.0.0.1:54324) — nenhum e-mail sai da máquina.
-3. Convidar um e-mail que já tem conta só cria o vínculo (`{"status":"linked"}`). Conta já usada no app como usuário comum recebe `409 account_in_use`.
+3. Convidar um e-mail que já tem conta só cria o vínculo (`{"status":"linked"}`). Conta já usada no app como usuário comum recebe `409 account_in_use`. Conta que não pode ser operador (admin, suspensa, banida, de menor ou excluída) recebe `409 account_not_eligible`; `403 not_allowed` fica só para quem chama sem ser admin.
 4. Opcional: `OPERATOR_INVITE_REDIRECT_URL` (para onde o link do convite leva) como secret da função. A `service_role` fica só dentro da função (variável de ambiente do Supabase), nunca no painel.
 
 **CORS das Edge Functions (`delete-account` e `invite-operator`).** O painel chama as funções pelo navegador. As origens permitidas vêm de `ALLOWED_ORIGINS` (lista separada por vírgula, ex.: `https://painel.exemplo.com,http://localhost:5173`); sem a variável, valem só `http://localhost:5173` e `http://127.0.0.1:5173`. A função ecoa a origem só quando ela está na lista (nunca `*`), responde ao preflight `OPTIONS` com 204 e envia os cabeçalhos CORS em todas as respostas, inclusive de erro. Código em `supabase/functions/_shared/cors.ts`. No hospedado: `supabase secrets set ALLOWED_ORIGINS=...` (M6).

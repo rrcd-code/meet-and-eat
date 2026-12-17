@@ -109,6 +109,22 @@ describe('convite de operador (Edge Function invite-operator)', () => {
   });
 });
 
+describe('erro de conta alvo inelegível no convite', () => {
+  it('account_not_eligible é diferente de not_allowed', async () => {
+    invoke.mockResolvedValue({
+      data: null,
+      error: {
+        message: 'non-2xx',
+        context: new Response(JSON.stringify({ error: 'account_not_eligible' }), { status: 409 }),
+      },
+    });
+    const err = await admin.inviteOperator('adm@b.com', 'r1').catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'account_not_eligible' });
+    expect((err as Error).message).toMatch(/não pode ser vinculada como operador/);
+    expect((err as Error).message).not.toBe(new admin.AdminError('not_allowed').message);
+  });
+});
+
 describe('fotos', () => {
   const photo = {
     photo_id: 'p1',
@@ -117,11 +133,17 @@ describe('fotos', () => {
     created_at: '2026-12-01T10:00:00Z',
   };
   it('remove o registro pela RPC e depois o arquivo no storage', async () => {
-    remove.mockResolvedValue({ error: null });
+    remove.mockResolvedValue({ data: [{ name: 'u1/a.jpg' }], error: null });
     await expect(admin.removePhoto(photo, ' nudez ')).resolves.toBe(true);
     expect(rpc).toHaveBeenCalledWith('admin_remove_photo', { p_photo_id: 'p1', p_reason: 'nudez' });
     expect(remove).toHaveBeenCalledWith(['u1/a.jpg']);
     expect(rpc.mock.invocationCallOrder[0]!).toBeLessThan(remove.mock.invocationCallOrder[0]!);
+  });
+  it('política que bloqueia (data vazio, sem erro) conta como arquivo não apagado', async () => {
+    remove.mockResolvedValue({ data: [], error: null });
+    await expect(admin.removePhoto(photo, 'x')).resolves.toBe(false);
+    remove.mockResolvedValue({ data: null, error: { message: 'falhou' } });
+    await expect(admin.removePhoto(photo, 'x')).resolves.toBe(false);
   });
   it('não apaga o arquivo se a RPC falhar', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'photo_unavailable' } });

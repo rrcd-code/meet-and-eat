@@ -184,10 +184,12 @@ export async function removePhoto(photo: ProfilePhoto, reason: string): Promise<
     p_reason: trimmed === '' ? null : trimmed,
   });
   if (error) fail(error);
-  const { error: storageError } = await supabase.storage
+  // Política que bloqueia não gera erro: o storage devolve só os arquivos que de fato apagou (QA PR #18).
+  const { data: removed, error: storageError } = await supabase.storage
     .from(PHOTO_BUCKET)
     .remove([photo.storage_path]);
-  return !storageError;
+  if (storageError) return false;
+  return (removed ?? []).some((o) => o.name === photo.storage_path);
 }
 
 // ---------------------------------------------------------------------------

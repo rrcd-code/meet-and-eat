@@ -127,24 +127,26 @@ function InviteForm({ onDone }: { onDone: (text: string) => void }) {
   const [email, setEmail] = useState('');
   const [restaurantId, setRestaurantId] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; restaurant?: string }>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const emailId = useId();
+  const emailErrorId = `${emailId}-erro`;
+  const restaurantErrorId = `${emailId}-restaurante-erro`;
   const restaurantSelectId = useId();
   const list = restaurants.load.state === 'ok' ? restaurants.load.data : [];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current) return;
-    if (!isValidEmail(email)) {
-      setError('Informe um e-mail válido.');
-      return;
-    }
     const restaurant = list.find((r) => r.restaurant_id === restaurantId);
-    if (!restaurant) {
-      setError('Escolha o restaurante.');
-      return;
-    }
+    const found = {
+      email: isValidEmail(email) ? undefined : 'Informe um e-mail válido.',
+      restaurant: restaurant ? undefined : 'Escolha o restaurante.',
+    };
+    setFieldErrors(found);
+    setError(null);
+    if (found.email || found.restaurant || !restaurant) return;
     submitting.current = true;
     setBusy(true);
     setError(null);
@@ -179,6 +181,8 @@ function InviteForm({ onDone }: { onDone: (text: string) => void }) {
             type="email"
             autoComplete="off"
             value={email}
+            aria-invalid={fieldErrors.email ? true : undefined}
+            aria-describedby={fieldErrors.email ? emailErrorId : undefined}
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
@@ -189,6 +193,8 @@ function InviteForm({ onDone }: { onDone: (text: string) => void }) {
             value={restaurantId}
             onChange={(e) => setRestaurantId(e.target.value)}
             disabled={restaurants.load.state !== 'ok'}
+            aria-invalid={fieldErrors.restaurant ? true : undefined}
+            aria-describedby={fieldErrors.restaurant ? restaurantErrorId : undefined}
           >
             <option value="">
               {restaurants.load.state === 'loading' ? 'Carregando…' : 'Escolha…'}
@@ -208,6 +214,16 @@ function InviteForm({ onDone }: { onDone: (text: string) => void }) {
       {restaurants.load.state === 'error' ? (
         <p role="alert" className="error">
           {restaurants.load.message}
+        </p>
+      ) : null}
+      {fieldErrors.email ? (
+        <p id={emailErrorId} role="alert" className="error">
+          {fieldErrors.email}
+        </p>
+      ) : null}
+      {fieldErrors.restaurant ? (
+        <p id={restaurantErrorId} role="alert" className="error">
+          {fieldErrors.restaurant}
         </p>
       ) : null}
       {error ? (
