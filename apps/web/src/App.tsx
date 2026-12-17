@@ -1,21 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
+import { AdminPanel } from './admin/AdminPanel';
 import { Login } from './Login';
 import { RestaurantPanel } from './RestaurantPanel';
 import { loadRole, sendCode, signOut, verifyCode } from './lib/api';
 import { panelAreaFor, type PanelArea } from './lib/panel';
 import { supabase } from './lib/supabase';
-
-const AREA_TEXT: Record<Exclude<PanelArea, 'restaurante'>, { title: string; body: string }> = {
-  admin: {
-    title: 'Administração',
-    body: 'Cadastro de restaurantes e denúncias chegam nos próximos marcos.',
-  },
-  restrito: {
-    title: 'Acesso restrito',
-    body: 'Esta conta não tem acesso ao painel. Use o app Meet & Eat no Android.',
-  },
-};
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -51,13 +41,13 @@ export default function App() {
   if (!area) return <main className="center">Carregando…</main>;
 
   if (area === 'restaurante') return <RestaurantPanel onSignOut={() => void signOut()} />;
+  if (area === 'admin') return <AdminPanel onSignOut={() => void signOut()} />;
 
-  const text = AREA_TEXT[area];
   return (
     <main className="center">
       <section className="card">
-        <h1>{text.title}</h1>
-        <p>{text.body}</p>
+        <h1>Acesso restrito</h1>
+        <p>Esta conta não tem acesso ao painel. Use o app Meet &amp; Eat no Android.</p>
         <button type="button" onClick={() => void signOut()}>
           Sair
         </button>

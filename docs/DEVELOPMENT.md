@@ -66,16 +66,48 @@ O painel mostra só o que o US-23 permite: primeiro nome de quem propôs, númer
 
 ### Administração (Marco 5)
 
+**Entrar como admin local.** O `supabase/seed.sql` cria, **só no banco local**, o admin fictício `admin@exemplo.com` (domínio de exemplo; sem senha). Com `pnpm db:start` (ou `pnpm db:reset`) e o painel rodando (`pnpm --filter @meet-and-eat/web dev`), abra http://localhost:5173, informe `admin@exemplo.com` e use o código de 6 dígitos do Mailpit (http://127.0.0.1:54324). Se o banco local foi criado antes deste seed, rode no SQL Editor do Studio local (idempotente; só cria se não existir):
+
+```sql
+do $$
+declare v_id uuid := '0a000000-0000-4000-8000-000000000001';
+begin
+  if not exists (select 1 from auth.users where email = 'admin@exemplo.com') then
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
+      'admin@exemplo.com', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+    insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (gen_random_uuid(), v_id, v_id::text,
+      jsonb_build_object('sub', v_id, 'email', 'admin@exemplo.com', 'email_verified', true), 'email', now(), now(), now());
+  end if;
+  update public.profiles set platform_role = 'admin', status = 'active', display_name = 'Admin Exemplo'
+    where id = (select id from auth.users where email = 'admin@exemplo.com');
+end $$;
+```
+
+Nunca use esse e-mail nem esse snippet fora do ambiente local. Como criar o primeiro admin no ambiente hospedado ainda é `OPEN QUESTION` (M6).
+
+**Área admin no painel.** Menu no topo com:
+
+- **Denúncias (US-27):** fila por status (Abertas / Tratadas / Arquivadas) com categoria, contexto, data, nome e status da conta denunciada, quantas denúncias ela tem e se há evidência. O detalhe (`admin_get_report`, auditado) mostra o relato e as mensagens rotuladas **Denunciante** / **Denunciado** — quem denunciou nunca aparece. Ações: Arquivar (nota opcional), Advertir, Suspender e Banir (nota obrigatória), sempre com confirmação; Reativar conta só para conta suspensa. "Moderar fotos desta conta" abre a aba Fotos já com a conta.
+- **Restaurantes (US-30):** lista, criar/editar (mesmas regras do banco: nome e bairro até 80, endereço até 200, preço 1–4, latitude e longitude juntas), ativar/desativar com confirmação (desativar cancela propostas pendentes e pedidos futuros) e editor de horários por dia (várias faixas, intervalos de 30 min, abertura antes do fechamento, sem sobreposição).
+- **Operadores (US-31):** lista, convite por e-mail (Edge Function `invite-operator`; mensagens para `invited`/`linked` e para os erros `account_in_use`, `user_not_found` etc.) e desvincular com confirmação.
+- **Fotos:** fotos de uma conta com URLs assinadas (5 min); remover exige motivo — o painel chama `admin_remove_photo` e depois apaga o arquivo no storage (M5-05).
+- **Métricas (US-33):** funil por mês e D30 por coorte, só meses encerrados e até 12; contagens de 1 a 4 aparecem como `<5` (oculto) e coortes D30 ocultas como "oculto" (M5-04).
+- **Painel do restaurante:** o painel de reservas com seletor de qualquer restaurante ativo (M4-11).
+
 **Convidar operador por e-mail (US-31).** O painel admin chama a Edge Function `invite-operator` (`POST /functions/v1/invite-operator` com `{ "email", "restaurant_id" }` e o token do admin). No local, o `pnpm db:start` já serve as funções em `http://127.0.0.1:54321/functions/v1/` (para recarregar ao editar: `pnpm exec supabase functions serve`). Fluxo para testar:
 
-1. Entre no painel como admin local (promova sua conta no SQL Editor do Studio: `update public.profiles set platform_role = 'admin', status = 'active' where id = (select id from auth.users where email = 'voce@exemplo.com');`).
+1. Entre no painel como admin local (`admin@exemplo.com`, acima).
 2. Convide um e-mail novo (ex.: `novo.operador@exemplo.com`) para um restaurante. Resposta `{"status":"invited"}`; o convite aparece no Mailpit (http://127.0.0.1:54324) — nenhum e-mail sai da máquina.
 3. Convidar um e-mail que já tem conta só cria o vínculo (`{"status":"linked"}`). Conta já usada no app como usuário comum recebe `409 account_in_use`.
 4. Opcional: `OPERATOR_INVITE_REDIRECT_URL` (para onde o link do convite leva) como secret da função. A `service_role` fica só dentro da função (variável de ambiente do Supabase), nunca no painel.
 
 **CORS das Edge Functions (`delete-account` e `invite-operator`).** O painel chama as funções pelo navegador. As origens permitidas vêm de `ALLOWED_ORIGINS` (lista separada por vírgula, ex.: `https://painel.exemplo.com,http://localhost:5173`); sem a variável, valem só `http://localhost:5173` e `http://127.0.0.1:5173`. A função ecoa a origem só quando ela está na lista (nunca `*`), responde ao preflight `OPTIONS` com 204 e envia os cabeçalhos CORS em todas as respostas, inclusive de erro. Código em `supabase/functions/_shared/cors.ts`. No hospedado: `supabase secrets set ALLOWED_ORIGINS=...` (M6).
 
-**Limpeza de retenção (LGPD, prazos PROPOSTA).** `private.purge_expired()` apaga eventos com mais de 13 meses, pedidos de reserva (e histórico) com data do encontro há mais de 12 meses e o arquivo de conversas de contas excluídas com mais de 90 dias (prazos em `app_config`, chaves `retention_*`). Com `pg_cron` (Supabase local e hospedado), a migration agenda o job `meet-and-eat-purge-expired` todo dia às 03:17 de Recife; confira com `select * from cron.job;`. Sem `pg_cron`, a migration segue sem agendar e a limpeza é manual: o admin chama `admin_run_purge()` (painel ou `select public.admin_run_purge();` com a sessão do admin). Toda execução grava `audit_log` (`retention_purge`) com as contagens.
+**Limpeza de retenção (LGPD, prazos PROPOSTA).** `private.purge_expired()` apaga eventos com mais de 13 meses, pedidos de reserva (e histórico) com data do encontro há mais de 12 meses e o arquivo de conversas de contas excluídas com mais de 90 dias (prazos em `app_config`, chaves `retention_*`). Com `pg_cron` (Supabase local e hospedado), a migration agenda o job `meet-and-eat-purge-expired` todo dia às 03:17 de Recife; confira com `select * from cron.job;`. Sem `pg_cron`, a migration segue sem agendar e a limpeza é manual: o admin chama `admin_run_purge()` (`select public.admin_run_purge();` com a sessão do admin; o painel ainda não tem botão para isso). Toda execução grava `audit_log` (`retention_purge`) com as contagens.
 
 ## Verificações (as mesmas do CI)
 
