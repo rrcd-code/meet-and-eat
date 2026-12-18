@@ -119,6 +119,10 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - QA20-4 (PR #20, M6, [QA](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813480383)): a hospedagem do painel precisa servir o `index.html` em `/excluir-conta` (fallback de SPA), e a página divide a sessão com o painel no mesmo navegador (entrar nela troca a sessão do painel; sair ao final desconecta o painel). Avaliar domínio/subcaminho próprio ou armazenamento de sessão separado.
 - QA20-5 (PR #20, P3, [QA reteste](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813592427)): falha 5xx ao enviar o código também mostra a mensagem neutra ("código enviado"); avaliar mensagem de "tente de novo" sem revelar se a conta existe.
 - GK20-2..4 (PR #20, P3, [Gatekeeper](https://github.com/rrcd-code/meet-and-eat/pull/20#issuecomment-7813631098)): a página trata um 403 que a `delete-account` nunca devolve; o foco não muda quando o passo muda (leitor de tela); ajuste de texto no diálogo de confirmação.
+- GK22-1 (PR #22, P3, = QA P3-1, [Gatekeeper](https://github.com/rrcd-code/meet-and-eat/pull/22#issuecomment-7822845129)): mapear `error` → mensagem no painel e no app. Para `last_admin`: "é preciso outro admin ativo antes de excluir esta conta" (hoje aparece o texto de suspensa/menor).
+- GK22-2 (PR #22, P3, = QA P3-2, [Gatekeeper](https://github.com/rrcd-code/meet-and-eat/pull/22#issuecomment-7822845129)): corrigir a dica do `DEVELOPMENT.md` sobre testar a exclusão com `admin@exemplo.com` (é o último admin local e recebe `last_admin`); usar um usuário do app ou criar um segundo admin antes.
+- GK22-3 (PR #22, P3, = QA P3-2, [Gatekeeper](https://github.com/rrcd-code/meet-and-eat/pull/22#issuecomment-7822845129)): rodar `supabase/functions/delete-account/errors.test.ts` no CI e fazer typecheck do `index.ts` (Deno), ex.: `deno check` ou job com Node 22 e strip-types.
+- GK22-4 (PR #22, P3, doc, [Gatekeeper](https://github.com/rrcd-code/meet-and-eat/pull/22#issuecomment-7822845129)): a seção da página de exclusão no `DEVELOPMENT.md` cita só menor/suspensa/banida como recusas; incluir o último admin (D-15).
 
 ## Could / Won't (MVP)
 

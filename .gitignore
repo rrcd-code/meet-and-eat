@@ -45,3 +45,8 @@ Thumbs.db
 apps/mobile/android/
 apps/mobile/ios/
 *.tsbuildinfo
+
+# Publicação (M6): chave da conta de serviço da Google Play e credenciais de build
+apps/mobile/secrets/
+play-service-account*.json
+apps/mobile/credentials/

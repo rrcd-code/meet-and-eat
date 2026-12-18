@@ -26,6 +26,7 @@
 - D-13 PR #12 fechado (duplicado do #10)
 - D-14 P3-03 (`reserva_confirmada` no pseudo_id de quem propôs, uma vez por reserva), GK9-4 (operador sem checagem de idade), GK11-1 (histórico mostra o nome do operador) confirmados; M4-11 resolvido: admin pode abrir o painel do restaurante
 - D-15 o último admin ativo não exclui a própria conta (2026-12-17 14:38) — implementado em `fix/db-p3-m5` (aguarda QA/Gatekeeper/merge)
+- D-16 Marco 6 aprovado **só para a preparação sem custo** (2026-12-17); gastos, contas, deploy e publicação **não** aprovados. Canal de suporte: OPEN QUESTION. Revisão jurídica: decidir depois.
 
 ## Decisões para o usuário confirmar
 
@@ -59,7 +60,8 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - **PO/usuário:** OPEN QUESTIONS do M5 (M5-07 aviso de advertência, M5-11 banimento no Auth, M5-12 itens fora da limpeza)
 - **Usuário (aprovação/conta externa):** Firebase para notificações push (US-14), quando quiser
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
-- Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md`
+- Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md` (GK22-1..4 do PR #22 incluídos)
+- **M6 (preparação sem custo, D-16):** branch `chore/m6-prep-release` — `docs/M6/PLAN.md`, `docs/M6/RUNBOOK-PUBLICACAO.md`, `docs/M6/TESTE-FECHADO.md`, `apps/mobile/eas.json`, `apps/web/public/_redirects` e `_headers`. Nada criado, pago ou publicado.
 - Página `/excluir-conta` (US-34, PR #20): publicar na internet é do M6 (hospedagem a aprovar); no deploy, incluir a origem pública da página em `ALLOWED_ORIGINS` da `delete-account`.
 - OPEN QUESTION (US-34): canal de suporte para pedidos de exclusão de contas de menor/suspensas/banidas — a página diz "fale com o suporte", mas não há e-mail/canal definido; a Google Play pede um contato.
 - ~~OPEN QUESTION (US-34): último admin pode se autoexcluir?~~ Decidido (D-15); branch `fix/db-p3-m5` recusa com `last_admin`. Operador continua podendo se autoexcluir.
@@ -67,4 +69,4 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 
 ## Próximo passo
 
-Fechar os gates M2–M5 com evidência em aparelho e no navegador (onboarding, match, chat, plano de encontro, painel do restaurante, painel admin, página de exclusão). Responder as OPEN QUESTIONS do US-34 (canal de suporte; último admin). Depois, Marco 6 — beta fechado Android, mediante aprovação (conta Google Play, hospedagem e revisão jurídica).
+Fechar os gates M2–M5 com evidência em aparelho e no navegador. M6 segue só na preparação sem custo (D-16). Para executar o runbook o usuário precisa aprovar: gastos (Google Play US$ 25, Supabase Pro US$ 25/mês, domínio), criação das contas, canal de suporte (OPEN QUESTION) e quem faz a revisão jurídica.
