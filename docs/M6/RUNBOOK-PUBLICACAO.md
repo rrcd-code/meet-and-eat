@@ -151,14 +151,14 @@ Hoje o admin só existe no seed local (OPEN QUESTION M6). Procedimento proposto 
 1. Criar conta de desenvolvedor **pessoal** (D-07) e pagar US$ 25. Fazer a **verificação de identidade** (documento) e a verificação do celular. Pode levar dias.
 2. Criar o app: nome "Meet & Eat", idioma pt-BR, app, gratuito. Pacote `com.meetandeat.app` (definido no primeiro upload; não muda depois).
 3. Política do app:
-   - **Política de privacidade:** URL pública (ex.: `https://painel.<dominio>/privacidade` ou página estática). Texto revisado pelo jurídico (pendente).
+   - **Política de privacidade:** URL pública de uma página **que ainda não existe**: a política será publicada no M6 a partir dos rascunhos jurídicos (PR futuro de textos legais). Não há rota `/privacidade` no painel hoje. Texto revisado pelo jurídico (pendente).
    - **Exclusão de conta:** URL `https://<painel>/excluir-conta` (US-34) e informar que dá para excluir também dentro do app.
    - **Segurança dos dados:** declarar e-mail, nome, fotos, data de nascimento, localização **aproximada**, preferências alimentares (com consentimento), mensagens; criptografia em trânsito; exclusão a pedido. Sem compartilhamento para publicidade. Revisar com o jurídico.
    - **Classificação de conteúdo:** questionário IARC (app de relacionamento; interação entre usuários; sem conteúdo gerado público fora do chat). Público-alvo: **18+**.
    - Acesso ao app: fornecer instruções para o revisor (conta de teste com e-mail controlado pelo usuário; sem dados reais de terceiros).
    - Contato: **canal de suporte (OPEN QUESTION)**.
 4. Ficha da loja: descrição curta e longa, ícone 512×512, imagem de destaque 1024×500, capturas (feitas com dados sintéticos). Não usar marca, textos ou telas do Tinder.
-5. **Teste fechado** (obrigatório para conta pessoal criada depois de 13/11/2023): criar a faixa de teste fechado, adicionar a lista de testadores (Google Group ou e-mails), enviar o AAB. Regra: **pelo menos 12 testadores inscritos por 14 dias seguidos**. Ver `docs/M6/TESTE-FECHADO.md`.
+5. **Teste fechado** (obrigatório para conta pessoal criada depois de 13/11/2023): criar a faixa de teste fechado, adicionar a lista de testadores (Google Group ou e-mails), enviar o AAB. Regra: **12 testadores inscritos de forma contínua nos últimos 14 dias** no momento do pedido de acesso à produção (regra da Google Play). Se os inscritos caírem abaixo de 12, a janela de 14 dias na prática recomeça. Ver `docs/M6/TESTE-FECHADO.md`.
 6. Envio do AAB: manual pela Console (recomendado no primeiro) ou com `eas submit`:
    - Criar conta de serviço no Google Cloud com acesso à Play Console (só "Releases"), baixar a chave JSON e salvar em **`apps/mobile/secrets/play-service-account.json`** (pasta ignorada pelo Git). Alternativa: enviar a chave para o EAS (`eas credentials`) e não guardar arquivo local.
    - `npx eas-cli@latest submit --platform android --profile internal` (faixa interna) ou `--profile closed` (faixa fechada `alpha`). `releaseStatus: draft` porque o app ainda é rascunho na Play.

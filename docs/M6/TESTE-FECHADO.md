@@ -3,7 +3,7 @@
 Status: **PROPOSTA — PENDENTE DE APROVAÇÃO**. Preparação sem custo (D-16). Nada foi enviado, publicado nem divulgado. Nenhum testador foi convidado.
 
 ## Por que existe
-Conta pessoal da Google Play criada depois de 13/11/2023 só pede acesso à produção depois de um **teste fechado com pelo menos 12 testadores inscritos por 14 dias seguidos**. Além de cumprir a regra, o teste valida os pilares do Pitch v3 com o público inicial (solteiros de 23–35 anos em Recife e região metropolitana).
+Conta pessoal da Google Play criada depois de 13/11/2023 só pede acesso à produção com um teste fechado que tenha **12 testadores inscritos de forma contínua nos últimos 14 dias** no momento do pedido de acesso à produção (regra da Google Play). Se os inscritos caírem abaixo de 12, a janela de 14 dias na prática recomeça. Além de cumprir a regra, o teste valida os pilares do Pitch v3 com o público inicial (solteiros de 23–35 anos em Recife e região metropolitana).
 
 ## 1. Recrutamento (15–20 pessoas)
 
@@ -18,7 +18,7 @@ Conta pessoal da Google Play criada depois de 13/11/2023 só pede acesso à prod
 
 ## 2. Cronograma de 14 dias
 
-A contagem começa quando ≥ 12 testadores estão inscritos na faixa. Se cair abaixo de 12, a contagem pode reiniciar: acompanhar diariamente na Play Console.
+A janela começa quando ≥ 12 testadores estão inscritos na faixa. Se os inscritos caírem abaixo de 12, a janela de 14 dias na prática recomeça: acompanhar diariamente na Play Console.
 
 | Dia | Atividade |
 |---|---|
@@ -95,7 +95,7 @@ Os números do painel admin usam k = 5 (M5-04, PROPOSTA): com menos de 5 pessoas
 
 Para pedir acesso à produção (decisão do usuário):
 
-- [ ] ≥ 12 testadores inscritos por 14 dias seguidos (exigência da Play).
+- [ ] 12 testadores inscritos de forma contínua nos últimos 14 dias no momento do pedido (exigência da Play).
 - [ ] Nenhum P1 aberto; nenhum P2 aberto nas jornadas de onboarding, match, chat e exclusão de conta.
 - [ ] ≥ 70% dos testadores concluíram o onboarding (PROPOSTA).
 - [ ] Pelo menos 1 encontro planejado ou reserva confirmada durante o teste (PROPOSTA; sinal mínimo do pilar "encontro").

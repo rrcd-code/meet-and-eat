@@ -15,7 +15,7 @@ Colocar o Meet & Eat nas mãos de um grupo fechado de testadores em Recife pela 
 3. **Painel e página de exclusão na internet.** Publicar `apps/web` (ex.: Cloudflare Pages) com fallback de SPA para `/excluir-conta` (QA20-4) e a origem pública em `ALLOWED_ORIGINS`.
 4. **Build Android.** Gerar o app assinado (AAB) com EAS Build e versão de produção da configuração (sem Expo Go).
 5. **Google Play.** Conta de desenvolvedor, ficha da loja, política de privacidade publicada, declaração de segurança de dados, classificação etária e link da página de exclusão.
-6. **Teste fechado obrigatório.** Conta pessoal criada depois de 13/11/2023 precisa de **12 testadores inscritos por 14 dias seguidos** antes de pedir acesso à produção. Recrutar 15–20 pessoas para cobrir desistências.
+6. **Teste fechado obrigatório.** Conta pessoal criada depois de 13/11/2023 precisa de **12 testadores inscritos de forma contínua nos últimos 14 dias** no momento do pedido de acesso à produção (regra da Google Play). Se os inscritos caírem abaixo de 12, a janela de 14 dias na prática recomeça. Recrutar 15–20 pessoas para cobrir desistências.
 7. **Revisão jurídica e de segurança.** Termos, política de privacidade, prazos de retenção (M5-02, OQ-11, OQ-16, OQ-17, OQ-18) e uma revisão de segurança independente antes de convidar testadores.
 8. **Notificações push (opcional no beta).** Firebase Cloud Messaging (gratuito) para match, mensagem e reserva (US-14, US-21/22).
 
@@ -37,7 +37,7 @@ Colocar o Meet & Eat nas mãos de um grupo fechado de testadores em Recife pela 
 Google Play Console (pagamento e identidade), Supabase (cartão para o Pro), provedor de e-mail, Cloudflare, domínio e Firebase. O agente prepara tudo e entrega o passo a passo; não cria contas nem paga nada.
 
 ## Riscos
-- O teste fechado de 14 dias não pode ser encurtado; perder testadores reinicia a contagem.
+- O teste fechado de 14 dias não pode ser encurtado. Se os inscritos caírem abaixo de 12, a janela de 14 dias na prática recomeça.
 - Sem revisão jurídica, a política de privacidade e os prazos de retenção seguem provisórios (LGPD).
 - O banco hospedado traz dados pessoais reais: backups, chaves e acesso de admin precisam de regras antes do primeiro convite.
 

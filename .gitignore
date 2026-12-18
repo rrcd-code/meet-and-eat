@@ -49,4 +49,4 @@ apps/mobile/ios/
 # Publicação (M6): chave da conta de serviço da Google Play e credenciais de build
 apps/mobile/secrets/
 play-service-account*.json
-credentials/
+apps/mobile/credentials/
