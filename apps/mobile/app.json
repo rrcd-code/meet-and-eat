@@ -44,7 +44,9 @@
           "locationWhenInUsePermission": "O Meet & Eat usa sua localização aproximada (cerca de 1 km) para mostrar pessoas e restaurantes perto de você.",
           "isAndroidBackgroundLocationEnabled": false
         }
-      ]
+      ],
+      "expo-font",
+      "expo-splash-screen"
     ],
     "scheme": "meetandeat",
     "experiments": {

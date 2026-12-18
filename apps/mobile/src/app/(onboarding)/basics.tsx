@@ -32,7 +32,7 @@ import {
   Notice,
   StepHeader,
 } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { colors, fonts, radii, spacing, type } from '@/ui/theme';
 
 const GENDERS: Gender[] = ['mulher', 'homem', 'nao_binario'];
 
@@ -208,26 +208,29 @@ const styles = StyleSheet.create({
   photo: {
     width: 96,
     height: 120,
-    borderRadius: 12,
+    borderRadius: radii.md,
     overflow: 'hidden',
-    backgroundColor: colors.border,
+    backgroundColor: colors.skeleton,
   },
   photoImage: { width: '100%', height: '100%' },
   remove: {
     position: 'absolute',
     bottom: 4,
     left: 4,
-    fontSize: 11,
+    ...type.caption,
     color: colors.primaryText,
-    fontWeight: '700',
+    backgroundColor: colors.overlay,
+    paddingHorizontal: spacing.xs + 2,
+    borderRadius: radii.sm,
+    overflow: 'hidden',
   },
   add: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.primary,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.primarySoft,
   },
-  addText: { fontSize: 32, color: colors.primary },
+  addText: { fontFamily: fonts.display, fontSize: 32, color: colors.primary },
 });

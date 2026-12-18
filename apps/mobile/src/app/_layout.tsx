@@ -1,9 +1,26 @@
+import {
+  BricolageGrotesque_700Bold,
+  BricolageGrotesque_800ExtraBold,
+} from '@expo-google-fonts/bricolage-grotesque';
+import {
+  Figtree_400Regular,
+  Figtree_500Medium,
+  Figtree_600SemiBold,
+  Figtree_700Bold,
+} from '@expo-google-fonts/figtree';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '@/providers/session';
-import { colors } from '@/ui/theme';
+import { LogoMark } from '@/ui/Logo';
+import { colors, spacing } from '@/ui/theme';
+
+// Mantém a splash até as fontes da marca carregarem (evita "piscar" a fonte do sistema).
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootNavigator() {
   const { session, account, loading } = useSession();
@@ -15,9 +32,11 @@ function RootNavigator() {
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',
+          gap: spacing.lg,
           backgroundColor: colors.background,
         }}
       >
+        <LogoMark size={64} />
         <ActivityIndicator accessibilityLabel="Carregando" color={colors.primary} />
       </View>
     );
@@ -56,6 +75,23 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
+
+  useEffect(() => {
+    // Se a fonte falhar, segue com a do sistema em vez de travar na splash.
+    if (fontsReady) SplashScreen.hideAsync().catch(() => undefined);
+  }, [fontsReady]);
+
+  if (!fontsReady) return null;
+
   return (
     <SafeAreaProvider>
       <SessionProvider>

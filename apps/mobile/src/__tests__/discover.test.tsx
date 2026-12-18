@@ -49,7 +49,7 @@ describe('Descoberta (US-11, US-12, US-14)', () => {
   it('mostra score, motivos e distância do candidato', async () => {
     await render(<DiscoverScreen />);
     expect(await screen.findByText('87%')).toBeTruthy();
-    expect(screen.getByText('• Vocês dois curtem Japonesa e Nordestina')).toBeTruthy();
+    expect(screen.getByText('Vocês dois curtem Japonesa e Nordestina')).toBeTruthy();
     expect(screen.getByText('até 3 km')).toBeTruthy();
   });
 

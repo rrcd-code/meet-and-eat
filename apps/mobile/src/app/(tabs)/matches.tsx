@@ -1,9 +1,13 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { loadMatches, type MatchSummary } from '@/lib/discovery';
-import { Body, ErrorText, ScrollScreen, Title } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { Avatar } from '@/ui/Avatar';
+import { ErrorText, ScrollScreen, Title } from '@/ui/components';
+import { EmptyState } from '@/ui/EmptyState';
+import { SkeletonGroup } from '@/ui/Skeleton';
+import { colors, radii, shadows, spacing, type } from '@/ui/theme';
 
 export default function MatchesScreen() {
   const [items, setItems] = useState<MatchSummary[] | null>(null);
@@ -20,21 +24,35 @@ export default function MatchesScreen() {
   return (
     <ScrollScreen>
       <Title>Matches</Title>
-      {items === null && !error ? <Body>Carregando…</Body> : null}
-      {items?.length === 0 ? (
-        <Body>Quando a curtida for recíproca, o match aparece aqui.</Body>
+      {items === null && !error ? (
+        <SkeletonGroup variant="list" accessibilityLabel="Carregando…" />
       ) : null}
-      {items?.map((m) => (
-        <Pressable
-          key={m.match_id}
-          accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.match_id } })}
-          style={styles.row}
-        >
-          <Text style={styles.name}>{m.display_name ?? 'Sem nome'}</Text>
-          <Text style={styles.meta}>Ver restaurantes sugeridos</Text>
-        </Pressable>
-      ))}
+      {items?.length === 0 ? (
+        <EmptyState
+          icon="chatbubbles-outline"
+          title="Nenhum match ainda"
+          text="Quando a curtida for recíproca, o match aparece aqui."
+        />
+      ) : null}
+      {items?.map((m) => {
+        const name = m.display_name ?? 'Sem nome';
+        return (
+          <Pressable
+            key={m.match_id}
+            accessibilityRole="button"
+            accessibilityLabel={`${name}. Ver restaurantes sugeridos`}
+            onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.match_id } })}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Avatar name={m.display_name} size={56} />
+            <View style={styles.texts}>
+              <Text style={styles.name}>{name}</Text>
+              <Text style={styles.meta}>Ver restaurantes sugeridos</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+          </Pressable>
+        );
+      })}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );
@@ -42,14 +60,17 @@ export default function MatchesScreen() {
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 64,
+    minHeight: 80,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
     padding: spacing.md,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    gap: spacing.xs,
+    ...shadows.card,
   },
-  name: { fontSize: 18, fontWeight: '700', color: colors.text },
-  meta: { fontSize: 14, color: colors.muted },
+  pressed: { opacity: 0.9 },
+  texts: { flex: 1, gap: spacing.xxs },
+  name: { ...type.subheading, color: colors.text },
+  meta: { ...type.small, color: colors.muted },
 });

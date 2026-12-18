@@ -24,7 +24,7 @@ import {
   Section,
   StepHeader,
 } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, type } from '@/ui/theme';
 
 const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
 
@@ -114,5 +114,5 @@ export default function AvailabilityScreen() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  day: { width: 40, fontSize: 15, fontWeight: '600', color: colors.text },
+  day: { width: 44, ...type.label, color: colors.text },
 });
