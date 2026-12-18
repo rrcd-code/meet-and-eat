@@ -1,0 +1,9 @@
+# Cloudflare Pages: cabeçalhos de segurança do painel e da página /excluir-conta.
+# A CSP aqui só proíbe o painel dentro de iframes (clickjacking). Uma CSP completa
+# (connect-src com a URL do Supabase) fica para depois do deploy; ver docs/M6/RUNBOOK-PUBLICACAO.md.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
