@@ -36,8 +36,10 @@ Só listamos aqui dados que o app realmente coleta hoje (conferido nas migraçõ
 | Restaurantes favoritos (opcional, até 5) | Cadastro | Usados na compatibilidade |
 | Disponibilidade semanal (dias e períodos) e distância máxima | Cadastro | Outras pessoas veem só coincidências (ex.: "ambos livres na sexta à noite") |
 | Localização aproximada | Permissão de localização do Android, **só aproximada e só com o app em uso**; o servidor arredonda para cerca de 1 km e guarda só a última posição (sem histórico) | Outras pessoas veem só a distância arredondada (ex.: "a 3 km"); ninguém vê onde você está |
-| Curtidas, "passar", matches e bloqueios | Uso do app | Só as pessoas envolvidas |
-| Mensagens do chat (só texto, só após match mútuo) | Uso do app | Só os dois participantes; a administração não lê conversas, exceto as cópias descritas na seção 6 |
+| Curtidas e "passar" | Uso do app | Só quem curtiu ou passou vê as próprias ações; a outra pessoa não vê. Uma curtida só fica visível ao outro lado quando vira match |
+| Matches | Uso do app | Só as duas pessoas do match |
+| Bloqueios | Uso do app | Só quem bloqueou; a pessoa bloqueada não é avisada, apenas deixa de ver quem a bloqueou |
+| Mensagens do chat (só texto, só após match mútuo) | Uso do app | Só os dois participantes; a administração não lê conversas, exceto as cópias de evidência de denúncia (linha "Denúncias" abaixo) e a cópia de conversas de conta excluída (seção 7) |
 | Propostas de encontro e pedidos de reserva | Uso do app | Os dois participantes; o restaurante vê o mínimo (seção 5) |
 | Denúncias (categoria, descrição opcional, cópia das mensagens como evidência) | Quando você denuncia alguém | Só a administração; quem denunciou não aparece para quem é denunciado |
 | Advertências, suspensões e banimentos | Moderação | Só a administração **[LACUNA L-24 · M5-07]** |
@@ -157,7 +159,7 @@ O app não é destinado a menores de 18 anos. Ao identificar uma conta de menor 
 
 ## 11. Mudanças nesta política
 
-Avisaremos no app antes de mudanças relevantes e pediremos novo aceite quando a lei exigir. A versão aceita fica registrada com data. **[LACUNA L-23 · OQ-12/OQ-13]**
+Quando esta política mudar, publicaremos a nova versão com a data de vigência e pediremos novo aceite quando a lei exigir. A versão aceita fica registrada com data. **[LACUNA L-23 · OQ-12/OQ-13]** **[LACUNA L-29]** — o app ainda não tem mecanismo para avisar sobre mudanças nem para pedir novo aceite.
 
 ## 12. Contato
 

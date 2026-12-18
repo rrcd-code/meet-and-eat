@@ -92,7 +92,7 @@ Marca, nome e software do Meet & Eat são de `[NOME/CPF ou CNPJ do controlador �
 
 ## 12. Mudanças nestes termos
 
-Avisaremos no app antes de mudanças relevantes e pediremos novo aceite quando necessário. **[LACUNA L-23]**
+Quando estes termos mudarem, publicaremos a nova versão com a data de vigência e pediremos novo aceite quando necessário. **[LACUNA L-23]** **[LACUNA L-29]** — o app ainda não tem mecanismo para avisar sobre mudanças nem para pedir novo aceite.
 
 ## 13. Lei aplicável e foro
 

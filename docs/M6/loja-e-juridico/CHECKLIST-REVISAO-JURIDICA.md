@@ -6,7 +6,7 @@
 
 Documentos a revisar (todos nesta pasta): `POLITICA-DE-PRIVACIDADE.md`, `TERMOS-DE-USO.md`, `GOOGLE-PLAY-FICHA.md`, `GOOGLE-PLAY-SEGURANCA-DE-DADOS.md`, `GOOGLE-PLAY-CLASSIFICACAO-E-CONTEUDO.md`. Fontes técnicas: `docs/SECURITY/LGPD-DATA-INVENTORY.md`, `docs/ARCHITECTURE/DECISION-LOG.md` (M5-02 e seguintes), `docs/PRODUCT/DECISIONS-M0.md`, `docs/PRODUCT/BACKLOG-MVP.md`.
 
-## A. Lacunas abertas (28)
+## A. Lacunas abertas (29)
 
 ### Identificação e contato
 
@@ -50,6 +50,7 @@ Documentos a revisar (todos nesta pasta): `POLITICA-DE-PRIVACIDADE.md`, `TERMOS-
 - [ ] **L-26 — Ferramentas futuras.** Push (Firebase, US-14) e relatório de falhas (ADR-009) não existem; se aprovados, atualizar política e Data safety antes do build.
 - [ ] **L-27 — Exercício de direitos sem tela no app.** Não há edição de perfil (US-10), tela de privacidade, revogação de consentimento nem exportação de dados. Tudo além da exclusão depende do suporte (L-02). Confirmar prazo de resposta (art. 19) e se o beta pode abrir assim.
 - [ ] **L-28 — Correção da data de nascimento.** O app diz que ela "não poderá ser alterada depois". Direito de correção (art. 18, III): definir caminho pelo suporte.
+- [ ] **L-29 — Aviso de mudança e novo aceite.** O app não tem notificação (push pendente, US-14) nem tela que avise sobre nova versão dos termos/política ou peça novo aceite; o aceite só acontece no onboarding. Definir como avisar (e-mail? tela ao abrir o app?) e quando o novo aceite é obrigatório. Ligada a OQ-13 e L-23.
 
 ## B. Textos de consentimento do app × política (inconsistências)
 
