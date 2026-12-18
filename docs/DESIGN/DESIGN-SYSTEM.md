@@ -52,7 +52,8 @@ O resto é quieto e disciplinado: fundo farinha, cartões brancos, sombras discr
 | `white`       | `#FFFFFF` | Superfície (cartões, barra de abas, campos)                               |
 | `charcoal`    | `#2A1E1A` | Texto principal                                                           |
 | `cinnamon`    | `#6E5A50` | Texto secundário, ícone inativo, placeholder                              |
-| `crust`       | `#EADBD0` | Bordas e divisores (decorativos)                                          |
+| `crust`       | `#EADBD0` | Divisores e bordas decorativas (não delimitam controles)                                          |
+| `clay`        | `#957B6E` | `colors.controlBorder`: contorno de campos e chips (WCAG 1.4.11)         |
 | `dough`       | `#F3E6DB` | Esqueletos de carregamento                                                |
 | `error`       | `#B3261E` | Erro                                                                      |
 | `errorSoft`   | `#FCE8E6` | Fundo do erro em linha                                                    |
@@ -75,11 +76,14 @@ Razões medidas com a fórmula de luminância relativa WCAG 2.1 e travadas em te
 | error / errorSoft                     | 5,55:1  | erro em linha                      | AA                     |
 | white / error                         | 6,54:1  | toast de erro                      | AA                     |
 | tomatoDeep / crust                    | 4,22:1  | gomo concluído da barra de progresso | ≥3:1 (não-texto) OK  |
+| clay / flour                          | 3,74:1  | contorno de campo/chip no fundo    | ≥3:1 (não-texto) OK    |
+| clay / white                          | 3,94:1  | contorno de campo/chip na superfície | ≥3:1 (não-texto) OK  |
+| tomatoDeep / white (2,5 dp)           | 5,71:1  | campo em foco (cor + traço mais grosso) | ≥3:1 (não-texto) OK |
 | tomato / flour                        | 3,50:1  | logo, ícones de vazio              | ≥3:1 (não-texto) OK    |
 | **white / tomato**                    | 3,68:1  | —                                  | **Proibido para texto** |
 
 Regras: estado nunca é só cor (chip selecionado ganha ✓ e fundo; aba ativa troca ícone contorno → preenchido);
-borda `crust` (1,57:1 contra o fundo) é decorativa — controles são identificados pelo texto e pela superfície branca.
+borda `crust` (1,57:1 contra o fundo) é só divisor decorativo; **todo controle** (campo, chip, campo do chat) usa `clay` (≥3:1, WCAG 1.4.11) e o foco troca para tomate assado com traço de 2,5 dp (cor + forma). Correção do QA do PR #25.
 
 Modo escuro: fora do escopo (brief: claro como padrão). `userInterfaceStyle: light` mantido.
 
@@ -145,7 +149,7 @@ Princípios (PROPOSTA):
 
 | Componente                     | Estado no UX-1 | API resumida / a11y                                                                                           |
 | ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| `Button`                       | novo           | `variant` primary · secondary · ghost · danger; `icon`, `loading` (busy, sem nome), `haptics`. Role button.   |
+| `Button`                       | novo           | `variant` primary · secondary · ghost · danger; `icon`, `loading` (busy, mantém o nome = título), `haptics`. Role button.   |
 | `IconButton`                   | novo           | Círculo 48/64, `tone` primary · neutral · success · accent; `accessibilityLabel` **obrigatório**.             |
 | `Chip` / `ChipGroup`           | reestilizado   | `single` → radio, senão checkbox; `emoji`, `icon`; ✓ quando selecionado; háptico de seleção.                  |
 | `Card`                         | novo           | `tone` default · outlined · flat; com `onPress` vira botão.                                                   |
@@ -161,7 +165,7 @@ Princípios (PROPOSTA):
 | `Toast` / `ErrorText`          | novo/reestil.  | Toast passageiro (erro = alert/assertive; sucesso/info = polite). ErrorText em linha com ícone, role alert.    |
 | `SectionTitle`                 | novo           | Cabeçalho de seção + ação opcional.                                                                           |
 | `Logo` / `LogoMark`            | novo           | Marca coração-garfo (SVG) + wordmark; role image "Meet & Eat".                                                 |
-| `Field`, `Section`, `Title`, `Body`, `Notice` | reestilizado | Campo com borda de foco tomate; Notice em caixa tomateSoft (live region polite).                  |
+| `Field`, `Section`, `Title`, `Body`, `Notice` | reestilizado | Campo com contorno `clay` (≥3:1) e foco tomate 2,5 dp; Notice em caixa tomateSoft (live region polite).                  |
 | `CandidateCard`                | reestilizado   | Foto 380 dp (ou iniciais grandes), selo, nome display, distância com ícone, bloco "Por que combinam".          |
 | `PrimaryButton`/`SecondaryButton` | mantidos    | Atalhos para `Button` primary/ghost (mesma API, mesmo comportamento).                                          |
 | Barra de abas                  | reestilizada   | Ionicons contorno/preenchido, rótulos Figtree 12, ativa tomateDeep, inativa canela.                            |

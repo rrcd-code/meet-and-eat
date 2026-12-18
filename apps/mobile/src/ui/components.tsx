@@ -177,14 +177,15 @@ const styles = StyleSheet.create({
   input: {
     minHeight: touch.min + 4,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
     ...type.body,
     color: colors.text,
     backgroundColor: colors.surface,
   },
-  inputFocused: { borderColor: colors.primary },
+  // foco: cor primária (5,42:1) e traço mais grosso — muda forma e cor
+  inputFocused: { borderColor: colors.primary, borderWidth: 2.5 },
   scroll: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
   footer: {
     paddingHorizontal: spacing.lg,

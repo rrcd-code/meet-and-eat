@@ -40,10 +40,10 @@ describe('Button', () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
-  it('carregando fica ocupado, sem texto e sem disparar', async () => {
+  it('carregando mantém o nome acessível, fica ocupado e não dispara', async () => {
     const onPress = jest.fn();
     await render(<Button title="Enviar" onPress={onPress} loading />);
-    const btn = screen.getByRole('button');
+    const btn = screen.getByRole('button', { name: 'Enviar' });
     expect(btn).toBeBusy();
     expect(btn).toBeDisabled();
     expect(screen.queryByText('Enviar')).toBeNull();

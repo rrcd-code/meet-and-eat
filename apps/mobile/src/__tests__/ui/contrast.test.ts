@@ -38,6 +38,9 @@ describe('Contraste da paleta (docs/DESIGN/DESIGN-SYSTEM.md §2)', () => {
   it.each([
     ['gomo concluído da barra de progresso', colors.primary, colors.border],
     ['marca/ícones no fundo', colors.brand, colors.background],
+    ['contorno de campo/chip no fundo', colors.controlBorder, colors.background],
+    ['contorno de campo/chip na superfície', colors.controlBorder, colors.surface],
+    ['contorno de campo em foco na superfície', colors.primary, colors.surface],
   ])('%s atinge 3:1 (elemento não textual)', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(NON_TEXT);
   });

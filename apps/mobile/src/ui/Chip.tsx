@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
     backgroundColor: colors.surface,
   },
   selected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },

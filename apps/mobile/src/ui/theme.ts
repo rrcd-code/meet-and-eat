@@ -30,6 +30,8 @@ export const palette = {
   cinnamon: '#6E5A50',
   /** Linha de borda e divisores (decorativo, não carrega informação sozinho). */
   crust: '#EADBD0',
+  /** Contorno de controles (campos, chips): ≥3:1 contra fundo e superfície (WCAG 1.4.11). */
+  clay: '#957B6E',
   /** Fundo de esqueleto de carregamento. */
   dough: '#F3E6DB',
   error: '#B3261E',
@@ -56,6 +58,7 @@ export const colors = {
   error: palette.error,
   errorSoft: palette.errorSoft,
   border: palette.crust,
+  controlBorder: palette.clay,
   skeleton: palette.dough,
   overlay: 'rgba(42, 30, 26, 0.55)',
 } as const;

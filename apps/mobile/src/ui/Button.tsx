@@ -44,8 +44,8 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      // nome explícito: o glifo do ícone não pode entrar no nome lido pelo leitor de tela
-      accessibilityLabel={loading ? undefined : title}
+      // nome explícito (também durante o carregamento, com busy): o glifo do ícone não entra no nome
+      accessibilityLabel={title}
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       accessibilityHint={accessibilityHint}
       disabled={inactive}

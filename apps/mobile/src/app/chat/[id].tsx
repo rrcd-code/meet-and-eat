@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     maxHeight: 120,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
     borderRadius: radii.lg,
     paddingHorizontal: spacing.md,
     ...type.body,
