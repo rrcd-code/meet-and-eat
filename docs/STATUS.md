@@ -1,6 +1,6 @@
 # Status da Operação
 
-**Estado (2026-12-17):**
+**Estado (2026-12-18):**
 
 | Marco                        | Estado                                                                                                                                                                                                                           |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,6 +62,7 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - **Jurídico antes do beta:** OQ-11, OQ-16, OQ-17, OQ-18, termos e política de privacidade (textos atuais são provisórios)
 - Backlog técnico P3 em `docs/PRODUCT/BACKLOG-MVP.md` (GK22-1..4 do PR #22 incluídos)
 - **M6 (preparação sem custo, D-16):** branch `chore/m6-prep-release` — `docs/M6/PLAN.md`, `docs/M6/RUNBOOK-PUBLICACAO.md`, `docs/M6/TESTE-FECHADO.md`, `apps/mobile/eas.json`, `apps/web/public/_redirects` e `_headers`. Nada criado, pago ou publicado.
+- **M6 rascunhos de loja e jurídico (D-16):** branch `docs/m6-store-legal-drafts` — `docs/M6/loja-e-juridico/` (política de privacidade, termos de uso, ficha da Google Play, segurança dos dados, classificação/conteúdo, checklist de revisão jurídica). Só RASCUNHO, nada publicado; 29 lacunas (L-01..L-29) e 13 inconsistências app × política (I-01..I-13) para o jurídico. Conta de teste para a revisão da Google Play ainda não existe (depende do banco hospedado).
 - Página `/excluir-conta` (US-34, PR #20): publicar na internet é do M6 (hospedagem a aprovar); no deploy, incluir a origem pública da página em `ALLOWED_ORIGINS` da `delete-account`.
 - OPEN QUESTION (US-34): canal de suporte para pedidos de exclusão de contas de menor/suspensas/banidas — a página diz "fale com o suporte", mas não há e-mail/canal definido; a Google Play pede um contato.
 - ~~OPEN QUESTION (US-34): último admin pode se autoexcluir?~~ Decidido (D-15); branch `fix/db-p3-m5` recusa com `last_admin`. Operador continua podendo se autoexcluir.
