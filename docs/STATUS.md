@@ -9,6 +9,7 @@
 | M2 Fundação                  | Código mergeado (PR #2); **gate aberto** — falta evidência em emulador e celular                                                                                                                                                 |
 | M3 MVP do usuário            | Código mergeado (PRs #3, #4, #5, #7, #8); **gate aberto** — teste em aparelho iniciado pelo usuário em 2026-12-11 (achou e corrigimos o e-mail sem código, PR #7, e o erro ao salvar o passo 2, PR #8); falta concluir a jornada |
 | M4 Painel de restaurantes    | Código mergeado (PRs #9 banco, #10 app, #11 painel web; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência em aparelho e no navegador                                                           |
+| M7 Marco UX                  | Aprovado (D-17). **UX-1 design system** em PR (`feat/ux-1-design-system`): tokens, fontes, kit de componentes, abas com ícones, telas reestilizadas sem mudar fluxos. Próximos: UX-2 Descobrir + Match, UX-3 Perfil próprio + Privacidade, UX-4 Onboarding, Matches/Chat, Planejar |
 | M5 Administração e confiança | Código mergeado (PRs #17 banco + `invite-operator`, #18 painel admin web, #19 estabilidade do CI, #20 página pública de exclusão de conta; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência no navegador e a revisão jurídica dos prazos de retenção |
 
 ## Decisões confirmadas
@@ -26,6 +27,7 @@
 - D-13 PR #12 fechado (duplicado do #10)
 - D-14 P3-03 (`reserva_confirmada` no pseudo_id de quem propôs, uma vez por reserva), GK9-4 (operador sem checagem de idade), GK11-1 (histórico mostra o nome do operador) confirmados; M4-11 resolvido: admin pode abrir o painel do restaurante
 - D-15 o último admin ativo não exclui a própria conta (2026-12-17 14:38) — implementado em `fix/db-p3-m5` (aguarda QA/Gatekeeper/merge)
+- D-17 Marco UX (M7) aprovado (2026-12-18 01:19); usuário ausente — padrões adotados: Tinder/Bumble/Hinge/iFood só como referência funcional; só libs do Expo Go; design system em `docs/DESIGN/DESIGN-SYSTEM.md`
 - D-16 Marco 6 aprovado **só para a preparação sem custo** (2026-12-17); gastos, contas, deploy e publicação **não** aprovados. Canal de suporte: OPEN QUESTION. Revisão jurídica: decidir depois.
 
 ## Decisões para o usuário confirmar
@@ -70,4 +72,5 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 
 ## Próximo passo
 
+Marco UX: revisar o PR UX-1 (QA + Gatekeeper) e seguir para o UX-2 (Descobrir com gestos + tela de Match).
 Fechar os gates M2–M5 com evidência em aparelho e no navegador. M6 segue só na preparação sem custo (D-16). Para executar o runbook o usuário precisa aprovar: gastos (Google Play US$ 25, Supabase Pro US$ 25/mês, domínio), criação das contas, canal de suporte (OPEN QUESTION) e quem faz a revisão jurídica.

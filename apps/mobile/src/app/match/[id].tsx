@@ -19,7 +19,7 @@ import {
   SecondaryButton,
   Title,
 } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { colors, radii, shadows, spacing, type } from '@/ui/theme';
 
 export default function MatchScreen() {
   const { id, novo } = useLocalSearchParams<{ id: string; novo?: string }>();
@@ -160,21 +160,21 @@ export default function MatchScreen() {
 const styles = StyleSheet.create({
   plan: {
     padding: spacing.md,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
     borderColor: colors.primary,
     backgroundColor: colors.surface,
     gap: spacing.sm,
+    ...shadows.card,
   },
   restaurant: {
     padding: spacing.md,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
     backgroundColor: colors.surface,
     gap: spacing.xs,
+    ...shadows.card,
   },
-  name: { fontSize: 18, fontWeight: '700', color: colors.text },
-  meta: { fontSize: 14, color: colors.muted },
-  reason: { fontSize: 14, color: colors.primary, fontWeight: '600' },
+  name: { ...type.subheading, color: colors.text },
+  meta: { ...type.small, color: colors.muted },
+  reason: { ...type.smallStrong, color: colors.success },
 });

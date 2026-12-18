@@ -1,15 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 import { signOut } from '@/lib/auth';
 import { deleteAccount } from '@/lib/chat';
-import {
-  Body,
-  ErrorText,
-  PrimaryButton,
-  ScrollScreen,
-  SecondaryButton,
-  Title,
-} from '@/ui/components';
+import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { ErrorText, ScrollScreen, Title } from '@/ui/components';
+import { colors, type } from '@/ui/theme';
 
 export default function ProfileScreen() {
   const [busy, setBusy] = useState(false);
@@ -39,10 +36,22 @@ export default function ProfileScreen() {
   return (
     <ScrollScreen>
       <Title>Seu perfil</Title>
-      <Body>A edição do perfil e da privacidade chega numa próxima entrega.</Body>
-      <PrimaryButton title="Sair" onPress={() => void signOut()} />
-      <SecondaryButton
+      <Card tone="flat">
+        <Ionicons name="construct-outline" size={24} color={colors.brand} />
+        <Text style={styles.cardText}>
+          A edição do perfil e da privacidade chega numa próxima entrega.
+        </Text>
+      </Card>
+      <Button
+        title="Sair"
+        variant="secondary"
+        icon="log-out-outline"
+        onPress={() => void signOut()}
+      />
+      <Button
         title={busy ? 'Excluindo…' : 'Excluir minha conta'}
+        variant="danger"
+        icon="trash-outline"
         onPress={confirmDelete}
         disabled={busy}
       />
@@ -50,3 +59,7 @@ export default function ProfileScreen() {
     </ScrollScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  cardText: { ...type.body, color: colors.text },
+});

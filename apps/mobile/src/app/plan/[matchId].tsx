@@ -37,7 +37,7 @@ import {
   Section,
   Title,
 } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { colors, radii, shadows, spacing, type } from '@/ui/theme';
 
 export default function PlanScreen() {
   const { matchId, name, other } = useLocalSearchParams<{
@@ -381,25 +381,22 @@ export default function PlanScreen() {
 const styles = StyleSheet.create({
   card: {
     padding: spacing.md,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
     backgroundColor: colors.surface,
     gap: spacing.sm,
+    ...shadows.card,
   },
-  status: { fontSize: 16, fontWeight: '700', color: colors.primary },
-  name: { fontSize: 18, fontWeight: '700', color: colors.text },
-  meta: { fontSize: 14, color: colors.muted },
-  hint: { fontSize: 13, color: colors.muted },
-  reason: { fontSize: 14, color: colors.primary, fontWeight: '600' },
+  status: { ...type.bodyStrong, color: colors.primary },
+  name: { ...type.subheading, color: colors.text },
+  meta: { ...type.small, color: colors.muted },
+  hint: { ...type.caption, color: colors.muted },
+  reason: { ...type.smallStrong, color: colors.success },
   tips: {
     padding: spacing.md,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    borderRadius: radii.lg,
+    backgroundColor: colors.successSoft,
     gap: spacing.xs,
   },
-  tipsTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
-  tip: { fontSize: 15, lineHeight: 22, color: colors.text },
+  tipsTitle: { ...type.bodyStrong, color: colors.success },
+  tip: { ...type.small, color: colors.text },
 });

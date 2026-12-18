@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   interact,
   isRateLimited,
@@ -10,15 +10,20 @@ import {
   type Candidate,
 } from '@/lib/discovery';
 import { CandidateCard } from '@/ui/CandidateCard';
-import {
-  Body,
-  ErrorText,
-  PrimaryButton,
-  ScrollScreen,
-  SecondaryButton,
-  Title,
-} from '@/ui/components';
+import { Button } from '@/ui/Button';
+import { ErrorText, PrimaryButton, ScrollScreen } from '@/ui/components';
+import { EmptyState } from '@/ui/EmptyState';
+import { Logo } from '@/ui/Logo';
+import { SkeletonGroup } from '@/ui/Skeleton';
 import { colors, spacing } from '@/ui/theme';
+
+function BrandBar() {
+  return (
+    <View style={styles.brandBar}>
+      <Logo size={32} />
+    </View>
+  );
+}
 
 type State = 'carregando' | 'sem_localizacao' | 'pronto';
 
@@ -114,35 +119,48 @@ export default function DiscoverScreen() {
 
   if (state === 'carregando') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} accessibilityLabel="Carregando" />
-      </View>
+      <ScrollScreen header={<BrandBar />}>
+        <SkeletonGroup variant="card" accessibilityLabel="Carregando" />
+      </ScrollScreen>
     );
   }
 
   if (state === 'sem_localizacao') {
     return (
-      <ScrollScreen>
-        <Title>Precisamos da sua região</Title>
-        <Body>
-          Usamos só a localização aproximada (cerca de 1 km) para mostrar pessoas e restaurantes
-          perto de você. Ninguém vê onde você está.
-        </Body>
-        <PrimaryButton title="Permitir localização" onPress={refresh} />
+      <ScrollScreen header={<BrandBar />}>
+        <EmptyState
+          icon="location-outline"
+          title="Precisamos da sua região"
+          text="Usamos só a localização aproximada (cerca de 1 km) para mostrar pessoas e restaurantes perto de você. Ninguém vê onde você está."
+          action={{ label: 'Permitir localização', onPress: refresh }}
+        />
       </ScrollScreen>
     );
   }
 
   return (
     <ScrollScreen
+      header={<BrandBar />}
       footer={
         current ? (
           <View style={styles.actions}>
             <View style={styles.action}>
-              <SecondaryButton title="Passar" onPress={() => void act('pass')} disabled={busy} />
+              <Button
+                title="Passar"
+                variant="secondary"
+                icon="close"
+                onPress={() => void act('pass')}
+                disabled={busy}
+              />
             </View>
             <View style={styles.action}>
-              <PrimaryButton title="Curtir" onPress={() => void act('like')} loading={busy} />
+              <Button
+                title="Curtir"
+                icon="heart"
+                haptics="medium"
+                onPress={() => void act('like')}
+                loading={busy}
+              />
             </View>
           </View>
         ) : undefined
@@ -151,8 +169,10 @@ export default function DiscoverScreen() {
       {current ? (
         <>
           <CandidateCard candidate={current} />
-          <SecondaryButton
+          <Button
             title="Denunciar"
+            variant="ghost"
+            icon="flag-outline"
             onPress={() =>
               router.push({
                 pathname: '/report',
@@ -162,14 +182,20 @@ export default function DiscoverScreen() {
           />
         </>
       ) : error ? null : (
-        <>
-          <Title>Por enquanto é só</Title>
-          <Body>Não há mais pessoas compatíveis perto de você agora. Volte mais tarde.</Body>
-          <PrimaryButton title="Atualizar" onPress={refresh} />
-        </>
+        <EmptyState
+          icon="restaurant-outline"
+          title="Por enquanto é só"
+          text="Não há mais pessoas compatíveis perto de você agora. Volte mais tarde."
+          action={{ label: 'Atualizar', onPress: refresh }}
+        />
       )}
       {canUndo ? (
-        <SecondaryButton title="Desfazer último passar" onPress={() => void undo()} />
+        <Button
+          title="Desfazer último passar"
+          variant="ghost"
+          icon="arrow-undo"
+          onPress={() => void undo()}
+        />
       ) : null}
       {error ? (
         <>
@@ -182,10 +208,9 @@ export default function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  brandBar: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 4,
     backgroundColor: colors.background,
   },
   actions: { flexDirection: 'row', gap: spacing.md },

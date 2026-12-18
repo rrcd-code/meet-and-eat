@@ -22,7 +22,8 @@ import {
 import { isRateLimited } from '@/lib/discovery';
 import { useSession } from '@/providers/session';
 import { Chip, ErrorText, PrimaryButton, SecondaryButton } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { Avatar } from '@/ui/Avatar';
+import { colors, radii, shadows, spacing, type } from '@/ui/theme';
 
 export default function ChatScreen() {
   const { id, name, other } = useLocalSearchParams<{ id: string; name?: string; other?: string }>();
@@ -81,9 +82,12 @@ export default function ChatScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {name ?? 'Conversa'}
-          </Text>
+          <View style={styles.who}>
+            <Avatar name={name ?? null} size={40} />
+            <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
+              {name ?? 'Conversa'}
+            </Text>
+          </View>
           <View style={styles.headerActions}>
             {id ? (
               <SecondaryButton
@@ -166,27 +170,36 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  headerActions: { flexDirection: 'row', gap: spacing.md },
+  headerActions: { flexDirection: 'row', gap: spacing.xs },
+  who: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
   title: {
     flexShrink: 1,
-    fontSize: 20,
-    fontWeight: '700',
+    ...type.heading,
     color: colors.text,
     paddingVertical: spacing.md,
   },
   list: { padding: spacing.md, gap: spacing.sm, flexGrow: 1 },
   empty: { gap: spacing.sm },
-  emptyText: { fontSize: 15, color: colors.muted },
-  bubble: { maxWidth: '80%', padding: spacing.sm + 2, borderRadius: 16 },
-  mine: { alignSelf: 'flex-end', backgroundColor: colors.primary },
+  emptyText: { ...type.small, color: colors.muted },
+  bubble: {
+    maxWidth: '80%',
+    paddingHorizontal: spacing.md - 2,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.lg,
+  },
+  mine: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.primary,
+    borderBottomRightRadius: radii.sm,
+  },
   theirs: {
     alignSelf: 'flex-start',
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderBottomLeftRadius: radii.sm,
+    ...shadows.card,
   },
-  mineText: { color: colors.primaryText, fontSize: 16 },
-  theirsText: { color: colors.text, fontSize: 16 },
+  mineText: { ...type.body, color: colors.primaryText },
+  theirsText: { ...type.body, color: colors.text },
   composer: {
     padding: spacing.md,
     gap: spacing.sm,
@@ -197,11 +210,12 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 48,
     maxHeight: 120,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: radii.lg,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
+    ...type.body,
     color: colors.text,
+    backgroundColor: colors.background,
   },
 });

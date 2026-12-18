@@ -1,7 +1,9 @@
-import type { ReactElement, ReactNode } from 'react';
+/**
+ * Componentes de tela compartilhados. Mantém a API usada pelas telas existentes
+ * (PrimaryButton, SecondaryButton, Chip, Field…) sobre o kit do design system (D-17).
+ */
+import { useState, type ReactElement, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,11 +13,17 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, spacing } from './theme';
+import { Button } from './Button';
+import { ProgressBar } from './ProgressBar';
+import { colors, radii, spacing, touch, type } from './theme';
 
-export function Screen({ children }: { children: ReactNode }) {
+export { Chip, ChipGroup } from './Chip';
+export { ErrorText } from './Toast';
+
+export function Screen({ children, header }: { children: ReactNode; header?: ReactNode }) {
   return (
     <SafeAreaView style={styles.screen}>
+      {header}
       <View style={styles.content}>{children}</View>
     </SafeAreaView>
   );
@@ -24,15 +32,19 @@ export function Screen({ children }: { children: ReactNode }) {
 export function ScrollScreen({
   children,
   footer,
+  header,
   refreshControl,
 }: {
   children: ReactNode;
   footer?: ReactNode;
+  /** Cabeçalho fixo acima da rolagem (ex.: <Header />). */
+  header?: ReactNode;
   /** Puxar para atualizar (RefreshControl). */
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   return (
     <SafeAreaView style={styles.screen}>
+      {header}
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
@@ -48,7 +60,8 @@ export function ScrollScreen({
 export function StepHeader({ step, total, title }: { step: number; total: number; title: string }) {
   return (
     <View style={styles.stepHeader}>
-      <Text style={styles.stepCount} accessibilityLabel={`Passo ${step} de ${total}`}>
+      <ProgressBar value={step} max={total} accessibilityLabel="Progresso do cadastro" />
+      <Text style={styles.stepCount} importantForAccessibility="no" accessibilityElementsHidden>
         Passo {step} de {total}
       </Text>
       <Text accessibilityRole="header" style={styles.title}>
@@ -76,44 +89,6 @@ export function Section({
   );
 }
 
-export function ChipGroup({ children }: { children: ReactNode }) {
-  return <View style={styles.chipGroup}>{children}</View>;
-}
-
-export function Chip({
-  label,
-  selected,
-  onPress,
-  disabled,
-  single,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  disabled?: boolean;
-  /** Escolha única (radio) em vez de múltipla (checkbox). */
-  single?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole={single ? 'radio' : 'checkbox'}
-      accessibilityState={
-        single ? { selected, disabled: !!disabled } : { checked: selected, disabled: !!disabled }
-      }
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      style={[
-        styles.chip,
-        selected && styles.chipSelected,
-        disabled && !selected && styles.chipDisabled,
-      ]}
-    >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 export function SecondaryButton({
   title,
   onPress,
@@ -123,17 +98,21 @@ export function SecondaryButton({
   onPress: () => void;
   disabled?: boolean;
 }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.secondary, disabled && styles.buttonDisabled]}
-    >
-      <Text style={styles.secondaryText}>{title}</Text>
-    </Pressable>
-  );
+  return <Button title={title} onPress={onPress} disabled={disabled} variant="ghost" />;
+}
+
+export function PrimaryButton({
+  title,
+  onPress,
+  disabled,
+  loading,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  return <Button title={title} onPress={onPress} disabled={disabled} loading={loading} />;
 }
 
 export function Title({ children }: { children: ReactNode }) {
@@ -157,121 +136,65 @@ export function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
-  return (
-    <Text accessibilityRole="alert" style={styles.error}>
-      {children}
-    </Text>
-  );
-}
-
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, onFocus, onBlur, ...props }: TextInputProps & { label: string }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
-        style={styles.input}
+        style={[styles.input, focused && styles.inputFocused]}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
         {...props}
       />
     </View>
   );
 }
 
-export function PrimaryButton({
-  title,
-  onPress,
-  disabled,
-  loading,
-}: {
-  title: string;
-  onPress: () => void;
-  disabled?: boolean;
-  loading?: boolean;
-}) {
-  const inactive = disabled || loading;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-      disabled={inactive}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        inactive && styles.buttonDisabled,
-        pressed && styles.buttonPressed,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={colors.primaryText} />
-      ) : (
-        <Text style={styles.buttonText}>{title}</Text>
-      )}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, padding: spacing.lg, gap: spacing.md, justifyContent: 'center' },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
-  body: { fontSize: 16, lineHeight: 24, color: colors.muted },
-  error: { fontSize: 14, color: colors.error },
-  notice: { fontSize: 14, lineHeight: 20, color: colors.muted, fontStyle: 'italic' },
-  field: { gap: spacing.xs },
-  label: { fontSize: 14, fontWeight: '600', color: colors.text },
+  title: { ...type.title, color: colors.text },
+  body: { ...type.body, color: colors.muted },
+  notice: {
+    ...type.small,
+    color: colors.text,
+    backgroundColor: colors.primarySoft,
+    padding: spacing.sm + 4,
+    borderRadius: radii.md,
+    overflow: 'hidden',
+  },
+  field: { gap: spacing.xs + 2 },
+  label: { ...type.label, color: colors.text },
   input: {
-    minHeight: 48,
-    borderWidth: 1,
+    minHeight: touch.min + 4,
+    borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
+    ...type.body,
     color: colors.text,
     backgroundColor: colors.surface,
   },
-  button: {
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  buttonDisabled: { opacity: 0.5 },
-  buttonPressed: { opacity: 0.85 },
-  scroll: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
+  inputFocused: { borderColor: colors.primary },
+  scroll: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
   footer: {
-    padding: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
-  stepHeader: { gap: spacing.xs },
-  stepCount: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  stepHeader: { gap: spacing.sm },
+  stepCount: { ...type.caption, color: colors.primary },
   section: { gap: spacing.sm },
-  hint: { fontSize: 13, color: colors.muted },
-  chipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    justifyContent: 'center',
-  },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipDisabled: { opacity: 0.4 },
-  chipText: { fontSize: 15, color: colors.text },
-  chipTextSelected: { color: colors.primaryText, fontWeight: '600' },
-  secondary: {
-    minHeight: 48,
-    paddingHorizontal: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
-  buttonText: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
+  hint: { ...type.caption, color: colors.muted },
 });
