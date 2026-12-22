@@ -2,7 +2,7 @@
 // POST { email, restaurant_id, role? } — role: 'dono' (padrão) | 'gerente' | 'funcionario'.
 //   * dono: só o ADMIN convida (fluxo abaixo, inalterado).
 //   * gerente/funcionario: só o DONO do restaurante convida (inviteMember, mais abaixo). CONFIRMADO 2026-12-22.
-//     Resposta neutra { status: 'sent' } (não revela se o e-mail tem conta no app).
+//     Resposta neutra { status: 'sent' } para todo desfecho depois da pré-checagem (não revela conta no app).
 // Fluxo do admin (role = dono), com o JWT de um admin no Authorization:
 // 1. Confere que quem chama é admin ativo chamando uma RPC de admin COM O JWT DE QUEM CHAMA.
 // 2. Com a service role (só aqui, no servidor): confere o restaurante e, se a conta NÃO existia antes desta
@@ -13,7 +13,7 @@
 // Resposta: { status: 'invited' | 'linked' } ou { error: '<codigo>' } (conta alvo inelegível: `account_not_eligible`). Nunca expor a service role ao cliente.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { jsonResponse, preflight } from '../_shared/cors.ts';
-import { ownerInviteResponse, remainingDelay, type OwnerLinkOutcome } from './owner-response.ts';
+import { runOwnerInvite } from './owner-response.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -159,15 +159,15 @@ async function handle(req: Request): Promise<Response> {
 }
 
 type Json = (status: number, body: unknown) => Response;
-type FoundUser = { user_id: string; created_at: string; status: string | null; links: number };
 
-// Dono convida gerente/funcionário do PRÓPRIO restaurante (QA PR #31: P2/P3 corrigidos).
+// EdgeRuntime.waitUntil (Supabase Edge Runtime): o processamento continua depois da resposta.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+// Dono convida gerente/funcionário do PRÓPRIO restaurante (QA e Gatekeeper do PR #31).
 // 1. Confere com o JWT de quem chama que ele é dono do restaurante (get_operator_restaurants traz o papel).
-// 2. member_invite_precheck (service role) ANTES de qualquer e-mail: papel, dono e limite de tentativas/hora.
-// 3. Busca a conta (service_find_user_by_email, só service role), convida só e-mail sem conta e vincula com
-//    member_link_by_owner (só conta criada nesta chamada ou quem já é membro deste restaurante).
-// 4. Resposta NEUTRA ({ status: 'sent' }) para qualquer desfecho que dependa da conta alvo, com tempo mínimo de
-//    resposta: o dono não descobre se o e-mail tem conta no app. O desfecho real fica no audit_log.
+// 2. Pré-checagem (service role) ANTES de qualquer e-mail: papel, dono e limite de tentativas/hora do dono.
+// 3. Daí em diante a resposta é SEMPRE { status: 'sent' }, depois de um atraso fixo, para qualquer desfecho
+//    (ver owner-response.ts). O desfecho real fica só no audit_log.
 async function inviteMember(
   json: Json,
   // deno-lint-ignore no-explicit-any
@@ -179,12 +179,6 @@ async function inviteMember(
   restaurantId: string,
   role: 'gerente' | 'funcionario',
 ): Promise<Response> {
-  const startedAt = Date.now();
-  const respond = async (http: number, body: unknown) => {
-    await new Promise((r) => setTimeout(r, remainingDelay(startedAt, Date.now())));
-    return json(http, body);
-  };
-
   const { data: mine, error: mineError } = await asCaller.rpc('get_operator_restaurants');
   if (mineError) return json(500, { error: 'role_check_failed' });
   const rows = (mine as { restaurant_id: string; member_role: string }[] | null) ?? [];
@@ -193,65 +187,44 @@ async function inviteMember(
   }
 
   const service = createClient(url, serviceKey, { auth: { persistSession: false } });
-  const { error: preError } = await service.rpc('member_invite_precheck', {
-    p_actor_id: callerId,
-    p_restaurant_id: restaurantId,
-    p_role: role,
+  const result = await runOwnerInvite({
+    precheck: async () =>
+      await service.rpc('member_invite_precheck', {
+        p_actor_id: callerId,
+        p_restaurant_id: restaurantId,
+        p_role: role,
+      }),
+    findUser: async () => await service.rpc('service_find_user_by_email', { p_email: email }),
+    invite: async () => {
+      const redirectTo = Deno.env.get('OPERATOR_INVITE_REDIRECT_URL') ?? undefined;
+      const { data, error } = await service.auth.admin.inviteUserByEmail(email, { redirectTo });
+      return {
+        userId: data?.user?.id ?? null,
+        error: error ? { code: (error as { code?: string }).code } : null,
+      };
+    },
+    link: async (newUserId) =>
+      await service.rpc('member_link_by_owner', {
+        p_actor_id: callerId,
+        p_email: email,
+        p_restaurant_id: restaurantId,
+        p_role: role,
+        p_new_user_id: newUserId,
+      }),
+    deleteUser: async (userId) => {
+      await service.auth.admin.deleteUser(userId);
+    },
+    logFailure: async (failure, detail) => {
+      await service.rpc('member_invite_log', {
+        p_actor_id: callerId,
+        p_restaurant_id: restaurantId,
+        p_failure: failure,
+        p_detail: detail,
+      });
+    },
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    waitUntil:
+      typeof EdgeRuntime !== 'undefined' && EdgeRuntime ? (p) => EdgeRuntime!.waitUntil(p) : undefined,
   });
-  if (preError) {
-    const r = ownerInviteResponse(null, preError.message);
-    return respond(r.http, r.body);
-  }
-
-  const findUser = async (): Promise<FoundUser | null | 'error'> => {
-    const { data, error } = await service.rpc('service_find_user_by_email', { p_email: email });
-    if (error) return 'error';
-    return ((data as FoundUser[] | null) ?? [])[0] ?? null;
-  };
-  const before = await findUser();
-  if (before === 'error') return respond(500, { error: 'user_lookup_failed' });
-
-  let createdHere: string | null = null;
-  if (before === null) {
-    const redirectTo = Deno.env.get('OPERATOR_INVITE_REDIRECT_URL') ?? undefined;
-    const { data: invited, error: inviteError } = await service.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-    });
-    if (inviteError) {
-      const code = (inviteError as { code?: string }).code;
-      if (code !== 'email_exists' && code !== 'user_already_exists') {
-        return respond(502, { error: 'invite_failed' });
-      }
-    } else {
-      createdHere = invited.user?.id ?? null;
-    }
-  }
-
-  const { data: outcome, error: linkError } = await service.rpc('member_link_by_owner', {
-    p_actor_id: callerId,
-    p_email: email,
-    p_restaurant_id: restaurantId,
-    p_role: role,
-    p_new_user_id: createdHere,
-  });
-
-  if ((linkError || outcome === 'not_eligible') && createdHere) {
-    // Desfaz só a conta criada NESTA chamada, se continua sem vínculo e pendente (resultado não vai para o dono)
-    const now = await findUser();
-    if (
-      now !== 'error' &&
-      now !== null &&
-      now.user_id === createdHere &&
-      now.links === 0 &&
-      now.status === 'pending_onboarding'
-    ) {
-      await service.auth.admin.deleteUser(createdHere);
-    }
-  }
-
-  const r = ownerInviteResponse(
-    linkError ? null : ((outcome as OwnerLinkOutcome | null) ?? null),
-    linkError ? linkError.message : null,
-  );
-  return respond(r.http, r.body);
+  return json(result.http, result.body);
 }

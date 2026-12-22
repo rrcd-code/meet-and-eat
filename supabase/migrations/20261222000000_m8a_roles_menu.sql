@@ -56,7 +56,13 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce((select private.restaurant_actor_role(p_restaurant)) in ('admin', 'dono', 'gerente'), false);
+  -- admin edita sempre; dono/gerente só com o restaurante ativo (Gatekeeper PR #31, P3)
+  select case (select private.restaurant_actor_role(p_restaurant))
+    when 'admin' then true
+    when 'dono' then exists (select 1 from public.restaurants r where r.id = p_restaurant and r.status = 'active')
+    when 'gerente' then exists (select 1 from public.restaurants r where r.id = p_restaurant and r.status = 'active')
+    else false
+  end;
 $$;
 
 revoke all on function private.can_edit_menu(uuid) from public, anon;
@@ -378,6 +384,27 @@ $$;
 revoke all on function public.member_link_by_owner(uuid, text, uuid, text, uuid) from public, anon, authenticated;
 grant execute on function public.member_link_by_owner(uuid, text, uuid, text, uuid) to service_role;
 
+-- 3. Falha interna do convite do dono (busca, envio do e-mail, vínculo): só para o audit_log. O dono recebe a mesma
+--    resposta neutra de sempre (Gatekeeper PR #31, P2).
+create function public.member_invite_log(p_actor_id uuid, p_restaurant_id uuid, p_failure text, p_detail text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_failure is null or p_failure not in ('lookup_failed', 'invite_failed', 'link_failed') then
+    perform private.biz_error('invalid_value');
+  end if;
+  insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+    values (p_actor_id, 'member_invite_failed', 'restaurant_members', p_restaurant_id::text,
+      jsonb_build_object('failure', p_failure, 'detail', left(p_detail, 100)));
+end;
+$$;
+
+revoke all on function public.member_invite_log(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function public.member_invite_log(uuid, uuid, text, text) to service_role;
+
 -- Dono (ou admin) vê a equipe do restaurante
 create function public.restaurant_list_members(p_restaurant_id uuid)
 returns table (user_id uuid, email text, display_name text, member_role text, linked_at timestamptz)
@@ -554,14 +581,29 @@ grant select (id, restaurant_id, category_id, name, description, price_cents, ph
   on public.menu_items to authenticated;
 grant select on public.menu_item_tags to authenticated;
 
+-- Conta de quem lê está ativa (suspensa/banida/menor/pendente não lê o cardápio pelo app — Gatekeeper PR #31, P3)
+create function private.is_active_account()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.status = 'active');
+$$;
+
+revoke all on function private.is_active_account() from public, anon;
+grant execute on function private.is_active_account() to authenticated;
+
 create policy menu_categories_read_active on public.menu_categories
   for select to authenticated
-  using (exists (select 1 from public.restaurants r where r.id = restaurant_id and r.status = 'active'));
+  using ((select private.is_active_account())
+    and exists (select 1 from public.restaurants r where r.id = restaurant_id and r.status = 'active'));
 
 create policy menu_items_read_visible on public.menu_items
   for select to authenticated
   using (
-    is_available and not hidden_by_admin
+    is_available and not hidden_by_admin and (select private.is_active_account())
     and exists (select 1 from public.restaurants r where r.id = restaurant_id and r.status = 'active')
   );
 
@@ -788,6 +830,9 @@ begin
   if v_restaurant is null then perform private.biz_error('item_not_found'); end if;
   v_actor := (select private.restaurant_actor_role(v_restaurant));
   if v_actor is null then perform private.biz_error('not_allowed'); end if;
+  if v_actor <> 'admin' and not exists (select 1 from public.restaurants r where r.id = v_restaurant and r.status = 'active') then
+    perform private.biz_error('not_allowed');
+  end if;
   if p_available is null then perform private.biz_error('invalid_value'); end if;
   -- item ocultado pela moderação: o funcionário não mexe (dono/gerente/admin seguem podendo)
   if v_actor = 'funcionario' and (select hidden_by_admin from public.menu_items where id = p_item_id) then

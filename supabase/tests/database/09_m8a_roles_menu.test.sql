@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(188);
+select plan(198);
 
 -- ---------------------------------------------------------------- fixtures
 -- R1/R2 ativos, R3 inativo. D e D2 donos do R1, G gerente do R1, F funcionário do R1, S funcionário suspenso do R1,
@@ -52,6 +52,7 @@ insert into public.restaurant_members (restaurant_id, user_id, role) values
   ('b9100000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000012', 'funcionario'),
   ('b9100000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000013', 'funcionario'),
   ('b9100000-0000-4000-8000-000000000002', 'b9000000-0000-4000-8000-000000000021', 'dono'),
+  ('b9100000-0000-4000-8000-000000000003', 'b9000000-0000-4000-8000-000000000021', 'dono'),
   ('b9100000-0000-4000-8000-000000000002', 'b9000000-0000-4000-8000-000000000056', 'funcionario');
 
 insert into public.menu_categories (id, restaurant_id, name, position) values
@@ -114,9 +115,11 @@ select ok(bool_and(p.proconfig @> array['search_path=""']), 'funções novas com
   where (n.nspname = 'public' and p.proname in ('menu_save_category', 'menu_delete_category', 'menu_save_item',
            'menu_delete_item', 'menu_set_item_availability', 'menu_set_item_photo', 'admin_moderate_menu_item',
            'restaurant_get_menu', 'get_restaurant_menu', 'restaurant_list_members', 'restaurant_remove_member',
-           'member_link_by_owner', 'service_find_user_by_email', 'get_operator_restaurants', 'admin_list_operators'))
+           'member_link_by_owner', 'service_find_user_by_email', 'get_operator_restaurants', 'admin_list_operators',
+           'member_invite_precheck', 'member_invite_log', 'decide_reservation'))
      or (n.nspname = 'private' and p.proname in ('restaurant_actor_role', 'can_edit_menu', 'menu_require_editor',
-           'can_write_menu_photo', 'can_read_menu_folder', 'menu_photo_in_use'));
+           'can_write_menu_photo', 'can_read_menu_folder', 'menu_photo_in_use', 'is_active_account',
+           'can_decide_restaurant', 'require_owner'));
 select ok(not bool_or(has_function_privilege('anon', p.oid, 'execute')), 'anon não executa nenhuma função nova')
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where (n.nspname = 'public' and p.proname in ('menu_save_category', 'menu_delete_category', 'menu_save_item',
@@ -605,8 +608,8 @@ select results_eq($$ select role::text, created_by from public.restaurant_member
   $$ values ('gerente'::text, 'b9000000-0000-4000-8000-0000000000d1'::uuid) $$, 'vínculo de gerente criado pelo dono');
 select is((select count(*)::int from public.restaurant_members where user_id = 'b9000000-0000-4000-8000-000000000054'), 0,
   'operador sem aceite continua sem vínculo');
-select is((select count(*)::int from public.restaurant_members where user_id = 'b9000000-0000-4000-8000-000000000021'), 1,
-  'dono do R2 continua só no R2');
+select is((select count(*)::int from public.restaurant_members where user_id = 'b9000000-0000-4000-8000-000000000021'
+           and restaurant_id = 'b9100000-0000-4000-8000-000000000001'), 0, 'dono do R2 não entrou no R1');
 select results_eq($$ select platform_role::text, status::text from public.profiles where id = 'b9000000-0000-4000-8000-000000000053' $$,
   $$ values ('user'::text, 'active'::text) $$, 'usuário comum continua usuário');
 select results_eq($$ select action, count(*)::int from public.audit_log where actor_id = 'b9000000-0000-4000-8000-0000000000d1'
@@ -614,6 +617,40 @@ select results_eq($$ select action, count(*)::int from public.audit_log where ac
   $$ values ('member_invite_attempt'::text, 1), ('member_invite_refused'::text, 7), ('member_invite_unchanged'::text, 1),
             ('member_linked'::text, 1), ('member_role_changed'::text, 2) $$,
   'cada desfecho do convite fica auditado com o dono como autor');
+
+-- falha interna do convite (envio do e-mail etc.): só no audit_log
+set local role service_role;
+select lives_ok($$ select public.member_invite_log('b9000000-0000-4000-8000-0000000000d1', 'b9100000-0000-4000-8000-000000000001',
+  'invite_failed', 'over_email_send_rate_limit') $$, 'falha de envio do convite fica registrada');
+select throws_ok($$ select public.member_invite_log('b9000000-0000-4000-8000-0000000000d1', 'b9100000-0000-4000-8000-000000000001',
+  'qualquer') $$, 'P0001', 'invalid_value', 'só desfechos de falha conhecidos');
+reset role;
+select ok(not has_function_privilege('authenticated', 'public.member_invite_log(uuid, uuid, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.member_invite_precheck(uuid, uuid, text)', 'execute'),
+  'authenticated não chama as RPCs internas do convite');
+select is((select metadata ->> 'failure' from public.audit_log where action = 'member_invite_failed'
+           and actor_id = 'b9000000-0000-4000-8000-0000000000d1'), 'invite_failed', 'desfecho real auditado');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
+select is((select count(*)::int from public.audit_log), 0, 'dono não lê o audit_log');
+reset role;
+
+-- restaurante inativo: dono não edita o cardápio; conta suspensa não lê o cardápio pelo app
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000021","role":"authenticated"}', true);
+select throws_ok($$ select public.menu_save_item('b9100000-0000-4000-8000-000000000003', 'b9300000-0000-4000-8000-000000000005',
+  'b9200000-0000-4000-8000-000000000003', 'Item do R3', 'x', 100) $$, 'P0001', 'not_allowed',
+  'dono de restaurante inativo não edita o cardápio');
+select throws_ok($$ select public.menu_set_item_availability('b9300000-0000-4000-8000-000000000005', false) $$,
+  'P0001', 'not_allowed', 'dono de restaurante inativo não muda disponibilidade');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000041","role":"authenticated"}', true);
+select lives_ok($$ select public.menu_set_item_availability('b9300000-0000-4000-8000-000000000005', false) $$,
+  'admin muda disponibilidade em restaurante inativo');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select is((select count(*)::int from public.get_restaurant_menu('b9100000-0000-4000-8000-000000000001')), 0,
+  'conta suspensa não lê o cardápio pelo app');
+select is((select count(*)::int from public.menu_categories), 0, 'conta suspensa não lê categorias direto');
+reset role;
 
 -- ---------------------------------------------------------------- 12. equipe e último dono
 set local role authenticated;
