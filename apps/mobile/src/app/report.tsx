@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { blockUser, REPORT_LABEL, reportUser, type ReportCategory } from '@/lib/discovery';
+import { reportSurprise } from '@/lib/surprise';
 import {
   Body,
   Chip,
@@ -16,7 +17,13 @@ import {
 const CATEGORIES = Object.keys(REPORT_LABEL) as ReportCategory[];
 
 export default function ReportScreen() {
-  const { target, context } = useLocalSearchParams<{ target: string; context?: string }>();
+  const { target, context, surprise } = useLocalSearchParams<{
+    target: string;
+    context?: string;
+    /** US-50: denúncia a partir da surpresa (o servidor calcula o alvo e copia a surpresa) */
+    surprise?: string;
+  }>();
+  const fromSurprise = context === 'surpresa' && !!surprise;
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [description, setDescription] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(true);
@@ -24,24 +31,33 @@ export default function ReportScreen() {
   // evita denúncia duplicada se só o bloqueio falhar e a pessoa tentar de novo
   const [reported, setReported] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // QA #35 P3-1: trava síncrona contra toque duplo (`busy` só vale no próximo render e
+  // report_surprise/report_user não são idempotentes)
+  const inFlight = useRef(false);
 
   async function submit() {
-    if (!target || !category) return;
+    if ((!target && !fromSurprise) || !category || inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     setBusy(true);
     try {
       const ctx = context === 'chat' || context === 'encontro' ? context : 'card';
       if (!reported) {
-        await reportUser({ targetId: target, context: ctx, category, description });
+        if (fromSurprise && surprise) {
+          await reportSurprise({ surpriseId: surprise, category, description });
+        } else {
+          await reportUser({ targetId: target, context: ctx, category, description });
+        }
         setReported(true);
       }
     } catch {
       setError('Não foi possível enviar a denúncia. Tente novamente.');
       setBusy(false);
+      inFlight.current = false;
       return;
     }
     try {
-      if (alsoBlock) await blockUser(target);
+      if (alsoBlock && target) await blockUser(target);
       router.back();
     } catch {
       setError(
@@ -49,6 +65,7 @@ export default function ReportScreen() {
       );
     } finally {
       setBusy(false);
+      inFlight.current = false;
     }
   }
 
@@ -85,11 +102,13 @@ export default function ReportScreen() {
         multiline
         maxLength={2000}
       />
-      <Chip
-        label="Também bloquear esta pessoa"
-        selected={alsoBlock}
-        onPress={() => setAlsoBlock(!alsoBlock)}
-      />
+      {target ? (
+        <Chip
+          label="Também bloquear esta pessoa"
+          selected={alsoBlock}
+          onPress={() => setAlsoBlock(!alsoBlock)}
+        />
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );
