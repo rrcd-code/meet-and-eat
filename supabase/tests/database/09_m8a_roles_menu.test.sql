@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(198);
+select plan(218);
 
 -- ---------------------------------------------------------------- fixtures
 -- R1/R2 ativos, R3 inativo. D e D2 donos do R1, G gerente do R1, F funcionário do R1, S funcionário suspenso do R1,
@@ -103,7 +103,11 @@ select ok(bool_and(p.prosecdef), 'RPCs novas de escrita/painel são security def
     'public.restaurant_get_menu(uuid)'::regprocedure,
     'public.restaurant_list_members(uuid)'::regprocedure,
     'public.restaurant_remove_member(uuid, uuid)'::regprocedure,
-    'public.member_link_by_owner(uuid, text, uuid, text, uuid)'::regprocedure,
+    'public.member_create_invitation(uuid, text, uuid, text)'::regprocedure,
+    'public.restaurant_list_invitations(uuid)'::regprocedure,
+    'public.restaurant_revoke_invitation(uuid)'::regprocedure,
+    'public.get_my_restaurant_invitations()'::regprocedure,
+    'public.accept_restaurant_invitation(uuid)'::regprocedure,
     'public.service_find_user_by_email(text)'::regprocedure,
     'public.get_operator_restaurants()'::regprocedure,
     'public.admin_list_operators(uuid)'::regprocedure,
@@ -115,25 +119,30 @@ select ok(bool_and(p.proconfig @> array['search_path=""']), 'funções novas com
   where (n.nspname = 'public' and p.proname in ('menu_save_category', 'menu_delete_category', 'menu_save_item',
            'menu_delete_item', 'menu_set_item_availability', 'menu_set_item_photo', 'admin_moderate_menu_item',
            'restaurant_get_menu', 'get_restaurant_menu', 'restaurant_list_members', 'restaurant_remove_member',
-           'member_link_by_owner', 'service_find_user_by_email', 'get_operator_restaurants', 'admin_list_operators',
-           'member_invite_precheck', 'member_invite_log', 'decide_reservation'))
+           'member_create_invitation', 'service_find_user_by_email', 'get_operator_restaurants', 'admin_list_operators',
+           'member_invite_log', 'decide_reservation', 'restaurant_list_invitations', 'restaurant_revoke_invitation',
+           'get_my_restaurant_invitations', 'accept_restaurant_invitation'))
      or (n.nspname = 'private' and p.proname in ('restaurant_actor_role', 'can_edit_menu', 'menu_require_editor',
            'can_write_menu_photo', 'can_read_menu_folder', 'menu_photo_in_use', 'is_active_account',
-           'can_decide_restaurant', 'require_owner'));
+           'can_decide_restaurant', 'require_owner', 'invitation_status'));
 select ok(not bool_or(has_function_privilege('anon', p.oid, 'execute')), 'anon não executa nenhuma função nova')
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where (n.nspname = 'public' and p.proname in ('menu_save_category', 'menu_delete_category', 'menu_save_item',
            'menu_delete_item', 'menu_set_item_availability', 'menu_set_item_photo', 'admin_moderate_menu_item',
            'restaurant_get_menu', 'get_restaurant_menu', 'restaurant_list_members', 'restaurant_remove_member',
-           'member_link_by_owner', 'service_find_user_by_email'))
+           'member_create_invitation', 'service_find_user_by_email', 'member_invite_log', 'restaurant_list_invitations',
+           'restaurant_revoke_invitation', 'get_my_restaurant_invitations', 'accept_restaurant_invitation'))
      or (n.nspname = 'private' and p.proname in ('restaurant_actor_role', 'can_edit_menu', 'menu_require_editor',
-           'can_write_menu_photo', 'can_read_menu_folder', 'menu_photo_in_use'));
-select ok(not has_function_privilege('authenticated', 'public.member_link_by_owner(uuid, text, uuid, text, uuid)', 'execute'),
-  'authenticated não chama member_link_by_owner (só a Edge Function, com service role)');
+           'can_write_menu_photo', 'can_read_menu_folder', 'menu_photo_in_use', 'invitation_status'));
+select ok(not has_function_privilege('authenticated', 'public.member_create_invitation(uuid, text, uuid, text)', 'execute'),
+  'authenticated não cria convite direto (só a Edge Function, com service role)');
+select ok(not has_table_privilege('authenticated', 'public.restaurant_invitations', 'select')
+  and not has_table_privilege('authenticated', 'public.restaurant_invitations', 'insert')
+  and not has_table_privilege('anon', 'public.restaurant_invitations', 'select'), 'convites sem acesso direto à tabela');
 select ok(not has_function_privilege('authenticated', 'public.service_find_user_by_email(text)', 'execute'),
   'authenticated não consulta conta por e-mail (sem enumeração pelo dono)');
-select ok(has_function_privilege('service_role', 'public.member_link_by_owner(uuid, text, uuid, text, uuid)', 'execute'),
-  'service_role chama member_link_by_owner');
+select ok(has_function_privilege('service_role', 'public.member_create_invitation(uuid, text, uuid, text)', 'execute'),
+  'service_role cria convite');
 select ok(not has_function_privilege('authenticated', 'private.restaurant_actor_role(uuid)', 'execute'),
   'authenticated não chama private.restaurant_actor_role direto');
 select ok(not has_table_privilege('authenticated', 'public.menu_items', 'insert')
@@ -545,78 +554,154 @@ select is((select metadata ->> 'previous_member_role' from public.audit_log wher
            and metadata ->> 'user_id' = 'b9000000-0000-4000-8000-000000000056'), 'funcionario',
   'auditoria guarda o papel anterior');
 
--- dono convida gerente/funcionário (via Edge Function → service role). Pré-checagem ANTES de qualquer e-mail.
+-- dono convida gerente/funcionário: convite PENDENTE com aceite (QA PR #31 reteste 2). Nada depende da conta.
+-- N conta nova (pendente), U usuário ativo do app, ninguem@ sem conta, P operador sem vínculo, F já membro, O dono do R2.
 set local role service_role;
-select lives_ok($$ select public.member_invite_precheck('b9000000-0000-4000-8000-0000000000d1', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
-  'pré-checagem do dono passa e registra a tentativa');
-select throws_ok($$ select public.member_invite_precheck('b9000000-0000-4000-8000-0000000000d1', 'b9100000-0000-4000-8000-000000000001', 'dono') $$,
-  'P0001', 'invalid_role', 'pré-checagem: dono não convida dono');
-select throws_ok($$ select public.member_invite_precheck('b9000000-0000-4000-8000-000000000011', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
-  'P0001', 'not_allowed', 'pré-checagem: gerente não convida');
-select throws_ok($$ select public.member_invite_precheck('b9000000-0000-4000-8000-000000000021', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
-  'P0001', 'not_allowed', 'pré-checagem: dono do R2 não convida para o R1');
-select throws_ok($$ select public.member_invite_precheck('b9000000-0000-4000-8000-000000000041', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
-  'P0001', 'not_allowed', 'pré-checagem: admin não convida gerente/funcionário (só dono — CONFIRMADO)');
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', ' N@Example.test ', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'dono convida e-mail de conta nova');
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'u@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
+  'dono convida e-mail de usuário do app (mesmo resultado)');
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'ninguem@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
+  'dono convida e-mail sem conta (mesmo resultado)');
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'p@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
+  'dono convida operador sem vínculo');
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'f@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'dono convida membro atual para outro papel');
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'o@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
+  'dono convida dono de outro restaurante');
+select throws_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'z@example.test', 'b9100000-0000-4000-8000-000000000001', 'dono') $$,
+  'P0001', 'invalid_role', 'dono não convida dono');
+select throws_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'sem-arroba', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'P0001', 'invalid_email', 'e-mail inválido');
+select throws_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-000000000011', 'z@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'P0001', 'not_allowed', 'gerente não convida');
+select throws_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-000000000021', 'z@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'P0001', 'not_allowed', 'dono do R2 não convida para o R1');
+select throws_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-000000000041', 'z@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'P0001', 'not_allowed', 'admin não convida gerente/funcionário (só dono — CONFIRMADO)');
+select results_eq($$ select user_id, status from public.service_find_user_by_email(' N@example.test ') $$,
+  $$ values ('b9000000-0000-4000-8000-000000000051'::uuid, 'pending_onboarding'::text) $$, 'busca por e-mail da Edge Function');
 reset role;
-select is((select count(*)::int from public.audit_log where action = 'member_invite_attempt'
-           and actor_id = 'b9000000-0000-4000-8000-0000000000d1'), 1, 'só a tentativa aceita é contada');
-update public.app_config set value = value || '{"member_invites_per_hour":1}'::jsonb where key = 'limits';
+select is((select count(*)::int from public.restaurant_invitations where restaurant_id = 'b9100000-0000-4000-8000-000000000001' and status = 'pending'), 6,
+  'seis convites pendentes');
+select is((select email from public.restaurant_invitations where email like 'n@%'), 'n@example.test', 'e-mail normalizado');
+update public.app_config set value = value || '{"member_invites_per_hour":6}'::jsonb where key = 'limits';
 set local role service_role;
-select throws_ok($$ select public.member_invite_precheck('b9000000-0000-4000-8000-0000000000d1', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
-  'P0001', 'rate_limited', 'limite de tentativas por hora barra ANTES do e-mail');
+select throws_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'z@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
+  'P0001', 'rate_limited', 'limite de tentativas por hora (antes de qualquer e-mail)');
 reset role;
 update public.app_config set value = value || '{"member_invites_per_hour":20}'::jsonb where key = 'limits';
 
-set local role service_role;
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'n@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente', 'b9000000-0000-4000-8000-000000000051'),
-  'linked', 'dono convida conta nova (criada na chamada) como gerente');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'F@Example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente'), 'role_changed',
-  'novo convite de quem já é membro troca o papel');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'f@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente'), 'unchanged',
-  'mesmo papel não muda nada');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'f@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'role_changed',
-  'volta a funcionário');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'p@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'not_eligible',
-  'operador existente sem aceite não entra (OPEN QUESTION M8A-09)');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'o@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'not_eligible',
-  'membro de outro restaurante não entra sem aceite');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'm@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'not_eligible',
-  'conta pendente que não nasceu nesta chamada não entra');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'x@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario', 'b9000000-0000-4000-8000-000000000053'),
-  'not_eligible', 'conta de usuário ativo não entra, mesmo se apontada como nova');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'ninguem@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'not_eligible',
-  'e-mail sem conta: mesmo desfecho');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'a@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'not_eligible',
-  'conta de admin não entra');
-select is(public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'd1@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario'), 'not_eligible',
-  'dono não se rebaixa');
-select throws_ok($$ select public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'd2@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$,
-  'P0001', 'member_is_owner', 'dono não rebaixa outro dono');
-select throws_ok($$ select public.member_link_by_owner('b9000000-0000-4000-8000-0000000000d1', 'u@example.test', 'b9100000-0000-4000-8000-000000000001', 'dono') $$,
-  'P0001', 'invalid_role', 'vínculo: dono não convida dono');
-select throws_ok($$ select public.member_link_by_owner('b9000000-0000-4000-8000-000000000011', 'u@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
-  'P0001', 'not_allowed', 'vínculo: gerente não convida');
-select throws_ok($$ select public.member_link_by_owner('b9000000-0000-4000-8000-000000000041', 'u@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
-  'P0001', 'not_allowed', 'vínculo: admin não convida gerente/funcionário');
-select results_eq($$ select user_id, status from public.service_find_user_by_email(' N@example.test ') $$,
-  $$ values ('b9000000-0000-4000-8000-000000000051'::uuid, 'active'::text) $$, 'busca por e-mail da Edge Function');
+-- resistência à enumeração: nenhum vínculo nasce no convite; a lista de convites é igual para conta e sem conta
+select is((select count(*)::int from public.restaurant_members where restaurant_id = 'b9100000-0000-4000-8000-000000000001'
+           and user_id in ('b9000000-0000-4000-8000-000000000051', 'b9000000-0000-4000-8000-000000000031',
+                           'b9000000-0000-4000-8000-000000000054')), 0, 'convite não cria vínculo (conta nova ou existente)');
+select results_eq($$ select coalesce(array_agg(a.attname::text order by a.attnum), '{}')
+  from unnest((select proargnames from pg_proc where oid = 'public.restaurant_list_invitations(uuid)'::regprocedure)) with ordinality a(attname, attnum)
+  where a.attnum > 1 $$,
+  $$ values (array['invitation_id', 'email', 'member_role', 'status', 'invited_at', 'expires_at']) $$,
+  'lista de convites só tem e-mail, papel, status e datas (sem conta nem id de usuário)');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
+select results_eq($$ select member_role, status, expires_at - invited_at from public.restaurant_list_invitations('b9100000-0000-4000-8000-000000000001')
+  where email in ('u@example.test', 'ninguem@example.test') $$,
+  $$ values ('funcionario'::text, 'pending'::text, interval '7 days'), ('funcionario', 'pending', interval '7 days') $$,
+  'usuário do app e e-mail sem conta aparecem iguais para o dono');
+select is((select count(*)::int from public.restaurant_list_members('b9100000-0000-4000-8000-000000000001')), 5, 'equipe do dono não muda com convites');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000011","role":"authenticated"}', true);
+select is((select count(*)::int from public.restaurant_list_invitations('b9100000-0000-4000-8000-000000000001')), 6, 'gerente vê os convites');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select throws_ok($$ select * from public.restaurant_list_invitations('b9100000-0000-4000-8000-000000000001') $$, 'P0001', 'not_allowed', 'funcionário não vê convites');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000021","role":"authenticated"}', true);
+select throws_ok($$ select * from public.restaurant_list_invitations('b9100000-0000-4000-8000-000000000001') $$, 'P0001', 'not_allowed', 'dono do R2 não vê convites do R1');
 reset role;
+-- renovar: novo convite para o mesmo e-mail pendente atualiza papel e prazo (sem duplicar)
+set local role service_role;
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'u@example.test', 'b9100000-0000-4000-8000-000000000001', 'gerente') $$, 'convite renovado');
+reset role;
+select results_eq($$ select count(*)::int, min(role::text) from public.restaurant_invitations where email = 'u@example.test' $$,
+  $$ values (1, 'gerente'::text) $$, 'renovação não duplica e troca o papel');
+select set_config('t.inv_n', (select id::text from public.restaurant_invitations where email = 'n@example.test'), true);
+select set_config('t.inv_u', (select id::text from public.restaurant_invitations where email = 'u@example.test'), true);
+select set_config('t.inv_x', (select id::text from public.restaurant_invitations where email = 'ninguem@example.test'), true);
+select set_config('t.inv_f', (select id::text from public.restaurant_invitations where email = 'f@example.test'), true);
+
+-- aceite
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000053","role":"authenticated"}', true);
+select throws_ok($$ select public.accept_restaurant_invitation(current_setting('t.inv_n')::uuid) $$,
+  'P0001', 'invitation_unavailable', 'outra pessoa não aceita convite de outro e-mail');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000051","role":"authenticated"}', true);
+select results_eq($$ select restaurant_id, member_role from public.get_my_restaurant_invitations() $$,
+  $$ values ('b9100000-0000-4000-8000-000000000001'::uuid, 'gerente'::text) $$, 'conta nova vê o próprio convite');
+select lives_ok($$ select public.accept_restaurant_invitation(current_setting('t.inv_n')::uuid) $$, 'conta nova aceita');
+select throws_ok($$ select public.accept_restaurant_invitation(current_setting('t.inv_n')::uuid) $$,
+  'P0001', 'invitation_unavailable', 'aceitar de novo é recusado');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000031","role":"authenticated"}', true);
+select throws_ok($$ select public.accept_restaurant_invitation(current_setting('t.inv_u')::uuid) $$,
+  'P0001', 'account_in_use', 'conta já usada no app não vira operador (só o titular vê o motivo)');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000054","role":"authenticated"}', true);
+select lives_ok($$ select public.accept_restaurant_invitation((select invitation_id from public.get_my_restaurant_invitations())) $$,
+  'operador existente aceita explicitamente');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000021","role":"authenticated"}', true);
+select lives_ok($$ select public.accept_restaurant_invitation((select invitation_id from public.get_my_restaurant_invitations())) $$,
+  'membro de outro restaurante aceita explicitamente');
+select lives_ok($$ select public.restaurant_remove_member('b9100000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000021') $$,
+  'e pode sair depois');
+reset role;
+select results_eq($$ select user_id, role::text, created_by from public.restaurant_members where restaurant_id = 'b9100000-0000-4000-8000-000000000001'
+  and user_id in ('b9000000-0000-4000-8000-000000000051', 'b9000000-0000-4000-8000-000000000054') order by user_id $$,
+  $$ values ('b9000000-0000-4000-8000-000000000051'::uuid, 'gerente'::text, 'b9000000-0000-4000-8000-0000000000d1'::uuid),
+            ('b9000000-0000-4000-8000-000000000054'::uuid, 'funcionario'::text, 'b9000000-0000-4000-8000-0000000000d1'::uuid) $$,
+  'vínculos criados só no aceite, com o dono como autor do convite');
 select results_eq($$ select platform_role::text, status::text from public.profiles where id = 'b9000000-0000-4000-8000-000000000051' $$,
-  $$ values ('restaurant_operator'::text, 'active'::text) $$, 'conta nova vira operador ativo');
-select results_eq($$ select role::text, created_by from public.restaurant_members
-  where restaurant_id = 'b9100000-0000-4000-8000-000000000001' and user_id = 'b9000000-0000-4000-8000-000000000051' $$,
-  $$ values ('gerente'::text, 'b9000000-0000-4000-8000-0000000000d1'::uuid) $$, 'vínculo de gerente criado pelo dono');
-select is((select count(*)::int from public.restaurant_members where user_id = 'b9000000-0000-4000-8000-000000000054'), 0,
-  'operador sem aceite continua sem vínculo');
-select is((select count(*)::int from public.restaurant_members where user_id = 'b9000000-0000-4000-8000-000000000021'
-           and restaurant_id = 'b9100000-0000-4000-8000-000000000001'), 0, 'dono do R2 não entrou no R1');
-select results_eq($$ select platform_role::text, status::text from public.profiles where id = 'b9000000-0000-4000-8000-000000000053' $$,
-  $$ values ('user'::text, 'active'::text) $$, 'usuário comum continua usuário');
-select results_eq($$ select action, count(*)::int from public.audit_log where actor_id = 'b9000000-0000-4000-8000-0000000000d1'
-  and action like 'member_%' group by action order by action $$,
-  $$ values ('member_invite_attempt'::text, 1), ('member_invite_refused'::text, 7), ('member_invite_unchanged'::text, 1),
-            ('member_linked'::text, 1), ('member_role_changed'::text, 2) $$,
-  'cada desfecho do convite fica auditado com o dono como autor');
+  $$ values ('restaurant_operator'::text, 'active'::text) $$, 'conta nova vira operador ativo ao aceitar');
+select results_eq($$ select platform_role::text, status::text from public.profiles where id = 'b9000000-0000-4000-8000-000000000031' $$,
+  $$ values ('user'::text, 'active'::text) $$, 'usuário do app continua usuário');
+
+-- revogar
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select throws_ok($$ select public.restaurant_revoke_invitation(current_setting('t.inv_f')::uuid) $$,
+  'P0001', 'not_allowed', 'funcionário não revoga');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
+select lives_ok($$ select public.restaurant_revoke_invitation(current_setting('t.inv_f')::uuid) $$, 'dono revoga convite pendente');
+select throws_ok($$ select public.restaurant_revoke_invitation(current_setting('t.inv_f')::uuid) $$,
+  'P0001', 'invitation_unavailable', 'revogar de novo é recusado');
+select throws_ok($$ select public.restaurant_revoke_invitation(current_setting('t.inv_n')::uuid) $$,
+  'P0001', 'invitation_unavailable', 'convite aceito não é revogado');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000011","role":"authenticated"}', true);
+select lives_ok($$ select public.restaurant_revoke_invitation(current_setting('t.inv_x')::uuid) $$, 'gerente revoga convite pendente');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select throws_ok($$ select public.accept_restaurant_invitation(current_setting('t.inv_f')::uuid) $$,
+  'P0001', 'invitation_unavailable', 'convite revogado não é aceito');
+reset role;
+select results_eq($$ select role::text from public.restaurant_members where user_id = 'b9000000-0000-4000-8000-000000000012' $$,
+  $$ values ('funcionario'::text) $$, 'papel do membro não mudou com o convite revogado');
+
+-- expirar (7 dias, PROPOSTA)
+update public.restaurant_invitations set expires_at = now() - interval '1 minute' where id = current_setting('t.inv_u')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
+select is((select status from public.restaurant_list_invitations('b9100000-0000-4000-8000-000000000001') where email = 'u@example.test'), 'expired',
+  'convite vencido aparece como expirado');
+select throws_ok($$ select public.restaurant_revoke_invitation(current_setting('t.inv_u')::uuid) $$,
+  'P0001', 'invitation_unavailable', 'convite vencido não é revogado');
+select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-000000000031","role":"authenticated"}', true);
+select is((select count(*)::int from public.get_my_restaurant_invitations()), 0, 'convite vencido some para o convidado');
+reset role;
+set local role service_role;
+select lives_ok($$ select public.member_create_invitation('b9000000-0000-4000-8000-0000000000d1', 'u@example.test', 'b9100000-0000-4000-8000-000000000001', 'funcionario') $$,
+  'novo convite depois do vencido');
+reset role;
+select results_eq($$ select status, count(*)::int from public.restaurant_invitations where email = 'u@example.test'
+  group by status order by status $$, $$ values ('expired'::text, 1), ('pending'::text, 1) $$,
+  'vencido fica registrado como expirado e o novo nasce pendente');
+select results_eq($$ select action, count(*)::int from public.audit_log
+  where action like 'member_invitation_%' and entity_id in (select id::text from public.restaurant_invitations)
+  group by action order by action $$,
+  $$ values ('member_invitation_accepted'::text, 3), ('member_invitation_created'::text, 8), ('member_invitation_revoked'::text, 2) $$,
+  'criação, aceite e revogação auditados');
 
 -- falha interna do convite (envio do e-mail etc.): só no audit_log
 set local role service_role;
@@ -626,7 +711,7 @@ select throws_ok($$ select public.member_invite_log('b9000000-0000-4000-8000-000
   'qualquer') $$, 'P0001', 'invalid_value', 'só desfechos de falha conhecidos');
 reset role;
 select ok(not has_function_privilege('authenticated', 'public.member_invite_log(uuid, uuid, text, text)', 'execute')
-  and not has_function_privilege('authenticated', 'public.member_invite_precheck(uuid, uuid, text)', 'execute'),
+  and not has_function_privilege('authenticated', 'public.service_find_user_by_email(text)', 'execute'),
   'authenticated não chama as RPCs internas do convite');
 select is((select metadata ->> 'failure' from public.audit_log where action = 'member_invite_failed'
            and actor_id = 'b9000000-0000-4000-8000-0000000000d1'), 'invite_failed', 'desfecho real auditado');
@@ -657,7 +742,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
 select results_eq($$ select member_role, count(*)::int from public.restaurant_list_members('b9100000-0000-4000-8000-000000000001')
   group by member_role order by member_role $$,
-  $$ values ('dono'::text, 2), ('funcionario'::text, 2), ('gerente'::text, 2) $$, 'dono lista a equipe com papéis');
+  $$ values ('dono'::text, 2), ('funcionario'::text, 3), ('gerente'::text, 2) $$, 'dono lista a equipe com papéis');
 select lives_ok($$ select public.restaurant_remove_member('b9100000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000012') $$,
   'dono remove funcionário');
 select lives_ok($$ select public.restaurant_remove_member('b9100000-0000-4000-8000-000000000001', 'b9000000-0000-4000-8000-000000000012') $$,
@@ -690,7 +775,7 @@ select throws_ok($$ select public.restaurant_remove_member('b9100000-0000-4000-8
   'P0001', 'last_owner', 'último dono ativo não sai');
 reset role;
 select is((select count(*)::int from public.audit_log where action = 'member_removed'
-           and entity_id = 'b9100000-0000-4000-8000-000000000001'), 3, 'remoções auditadas');
+           and entity_id = 'b9100000-0000-4000-8000-000000000001'), 4, 'remoções auditadas (inclui a saída do convidado de outro restaurante)');
 select is((select count(*)::int from public.restaurant_members where restaurant_id = 'b9100000-0000-4000-8000-000000000001'
            and role = 'dono'), 1, 'restaurante continua com um dono');
 -- o membro removido perde o acesso ao painel e ao cardápio do restaurante

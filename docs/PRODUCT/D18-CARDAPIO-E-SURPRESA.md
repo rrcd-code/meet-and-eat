@@ -167,4 +167,4 @@ Gate: testes de papel (dono/gerente/funcionário) e de acesso cruzado do cardáp
 | OQ-D18-07 | Tipos e limites | **RESPONDIDA** (C-7): listas fechadas + observação curta moderada |
 | OQ-D18-08 | Jurídico: base legal, papel do restaurante, retenção | **Decidir depois** (usuário) — checklist jurídico do M6 |
 | OQ-D18-09 | Aprovar o Marco 8? | **RESPONDIDA** (C-5, D-19): aprovado |
-| OQ-D18-10 | Vínculos `operator` existentes viram `dono`? Quem convida cada papel? | **RESPONDIDA** (usuário, 2026-12-22): `operator` → `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário (auditado). Implementado no M8-A (DECISION-LOG M8A-01) |
+| OQ-D18-10 | Vínculos `operator` existentes viram `dono`? Quem convida cada papel? | **RESPONDIDA** (usuário, 2026-12-22): `operator` → `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário (auditado). Implementado no M8-A (DECISION-LOG M8A-01). O convite do dono fica pendente até a pessoa aceitar no painel (PROPOSTA, M8A-03), para não revelar quem tem conta no app; a tela de convites/aceite entra no próximo PR do painel |

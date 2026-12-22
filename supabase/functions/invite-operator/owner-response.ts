@@ -1,28 +1,27 @@
 // Convite feito pelo DONO (gerente/funcionário). Módulo puro (sem APIs do Deno), testado no Vitest do painel
 // (apps/web/src/lib/invite-owner-response.test.ts).
 //
-// Regra (QA e Gatekeeper do PR #31): a resposta ao dono NÃO pode revelar se o e-mail tem conta no app.
-//   * Antes de olhar a conta alvo, só saem erros que dependem de quem chama ou do pedido
-//     (not_allowed, invalid_role, rate_limited — tentativas do próprio dono por hora).
-//   * Depois da pré-checagem, TODO desfecho vira a mesma resposta neutra { status: 'sent' } (HTTP 200): convite
-//     novo, conta existente recusada, troca de papel, membro dono, falha de envio do e-mail (inclusive limite de envio
-//     do Auth/SMTP), falha de busca ou de vínculo. O desfecho real vai só para o audit_log (o dono não lê).
-//   * Tempo: a resposta sai depois de um atraso FIXO, que não depende do processamento (o processamento continua em
-//     segundo plano via EdgeRuntime.waitUntil). Sem waitUntil, espera o processamento e completa até o piso.
-
-export type OwnerLinkOutcome = 'linked' | 'role_changed' | 'unchanged' | 'not_eligible';
-
-/** Desfechos internos registrados no audit_log (member_invite_log). */
-export type OwnerFailure = 'lookup_failed' | 'invite_failed' | 'link_failed';
+// Regra (QA e Gatekeeper do PR #31): nada do que o dono vê pode revelar se o e-mail tem conta no app.
+//   * O convite vira SEMPRE um convite pendente (member_create_invitation), sem olhar a conta. O vínculo só nasce
+//     quando a pessoa entra no painel com esse e-mail e aceita (accept_restaurant_invitation).
+//   * Erros só antes de olhar a conta, e só os que dependem de quem chama ou do pedido
+//     (not_allowed, invalid_role, invalid_email, rate_limited — tentativas do próprio dono por hora).
+//   * Depois, o aviso por e-mail roda em segundo plano: conta nova recebe o convite do Auth (cria a conta, sem
+//     vínculo); conta existente recebe o código de acesso ao painel. Qualquer falha vai só para o audit_log.
+//   * A resposta é sempre { status: 'sent' } (HTTP 200), depois de um atraso FIXO que não espera o aviso.
 
 export const OWNER_NEUTRAL_STATUS = 'sent';
 
 /** Atraso fixo da resposta do fluxo do dono (ms). */
 export const OWNER_RESPONSE_DELAY_MS = 2000;
 
-const PRECHECK_ERRORS: Record<string, number> = {
+/** Desfechos internos registrados no audit_log (member_invite_log). */
+export type OwnerFailure = 'lookup_failed' | 'invite_failed' | 'notify_failed';
+
+const CREATE_ERRORS: Record<string, number> = {
   not_allowed: 403,
   invalid_role: 400,
+  invalid_email: 400,
   rate_limited: 429,
 };
 
@@ -30,81 +29,63 @@ export type OwnerResponse = { http: number; body: { status: string } | { error: 
 
 export const NEUTRAL: OwnerResponse = { http: 200, body: { status: OWNER_NEUTRAL_STATUS } };
 
-/** Resposta para um erro da pré-checagem (antes de qualquer consulta à conta alvo). */
-export function precheckResponse(errorCode: string): OwnerResponse {
-  const http = PRECHECK_ERRORS[errorCode];
-  return http ? { http, body: { error: errorCode } } : { http: 500, body: { error: 'precheck_failed' } };
+/** Resposta para um erro ao criar o convite (antes de qualquer consulta à conta alvo). */
+export function createErrorResponse(errorCode: string): OwnerResponse {
+  const http = CREATE_ERRORS[errorCode];
+  return http ? { http, body: { error: errorCode } } : { http: 500, body: { error: 'invitation_failed' } };
 }
 
-type FoundUser = { user_id: string; status: string | null; links: number };
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
+type AuthResult = { error: { code?: string } | null };
 
 export interface OwnerInviteDeps {
-  precheck(): Promise<RpcResult<unknown>>;
-  findUser(): Promise<RpcResult<FoundUser[]>>;
-  /** Convite por e-mail (Auth). code = código do erro do Auth, se houver. */
-  invite(): Promise<{ userId: string | null; error: { code?: string } | null }>;
-  link(newUserId: string | null): Promise<RpcResult<OwnerLinkOutcome>>;
-  deleteUser(userId: string): Promise<void>;
+  createInvitation(): Promise<RpcResult<unknown>>;
+  findUser(): Promise<RpcResult<{ user_id: string }[]>>;
+  /** Conta nova: convite do Auth (cria a conta e manda o e-mail). */
+  inviteNewAccount(): Promise<AuthResult>;
+  /** Conta existente: código de acesso ao painel por e-mail (sem criar conta). */
+  notifyExistingAccount(): Promise<AuthResult>;
   logFailure(failure: OwnerFailure, detail: string | null): Promise<void>;
   sleep(ms: number): Promise<void>;
-  /** EdgeRuntime.waitUntil, quando existe: o processamento segue depois da resposta. */
+  /** EdgeRuntime.waitUntil, quando existe: mantém o aviso vivo depois da resposta. */
   waitUntil?: (p: Promise<unknown>) => void;
 }
 
-/** Tudo o que depende da conta alvo. Nunca lança: falhas viram registro no audit_log. */
-export async function processOwnerInvite(deps: OwnerInviteDeps): Promise<void> {
-  try {
-    const found = await deps.findUser();
-    if (found.error) return await deps.logFailure('lookup_failed', found.error.message);
-    const before = (found.data ?? [])[0] ?? null;
-
-    let createdHere: string | null = null;
-    if (before === null) {
-      const invited = await deps.invite();
-      if (invited.error) {
-        const code = invited.error.code ?? null;
-        // corrida: a conta passou a existir → segue só para o vínculo (que recusa conta não criada aqui)
-        if (code !== 'email_exists' && code !== 'user_already_exists') {
-          return await deps.logFailure('invite_failed', code);
-        }
-      } else {
-        createdHere = invited.userId;
-      }
-    }
-
-    const linked = await deps.link(createdHere);
-    if (linked.error) await deps.logFailure('link_failed', linked.error.message);
-    if ((linked.error || linked.data === 'not_eligible') && createdHere) {
-      // desfaz só a conta criada NESTA chamada, se continua sem vínculo e pendente
-      const now = await deps.findUser();
-      const row = (now.data ?? [])[0];
-      if (!now.error && row && row.user_id === createdHere && row.links === 0 && row.status === 'pending_onboarding') {
-        await deps.deleteUser(createdHere);
-      }
-    }
-  } catch (e) {
+/** Aviso por e-mail. Nunca lança: falhas viram registro no audit_log. */
+export async function notifyInvitee(deps: OwnerInviteDeps): Promise<void> {
+  const log = async (f: OwnerFailure, d: string | null) => {
     try {
-      await deps.logFailure('link_failed', e instanceof Error ? e.message.slice(0, 100) : null);
+      await deps.logFailure(f, d);
     } catch {
       // sem saída para o dono
     }
+  };
+  try {
+    const found = await deps.findUser();
+    if (found.error) return await log('lookup_failed', found.error.message.slice(0, 100));
+    const exists = (found.data ?? []).length > 0;
+    if (!exists) {
+      const r = await deps.inviteNewAccount();
+      if (!r.error) return;
+      const code = r.error.code ?? null;
+      // corrida: a conta passou a existir entre a busca e o convite → manda o código de acesso
+      if (code !== 'email_exists' && code !== 'user_already_exists') return await log('invite_failed', code);
+    }
+    const n = await deps.notifyExistingAccount();
+    if (n.error) await log('notify_failed', n.error.code ?? null);
+  } catch (e) {
+    await log('notify_failed', e instanceof Error ? e.message.slice(0, 100) : null);
   }
 }
 
 /** Fluxo completo do dono (depois de confirmar com o JWT que quem chama é dono do restaurante). */
 export async function runOwnerInvite(deps: OwnerInviteDeps): Promise<OwnerResponse> {
-  const pre = await deps.precheck();
-  if (pre.error) return precheckResponse(pre.error.message);
+  const created = await deps.createInvitation();
+  if (created.error) return createErrorResponse(created.error.message);
 
-  const work = processOwnerInvite(deps);
-  if (deps.waitUntil) {
-    deps.waitUntil(work);
-    await deps.sleep(OWNER_RESPONSE_DELAY_MS);
-  } else {
-    const started = Date.now();
-    await work;
-    await deps.sleep(Math.max(0, OWNER_RESPONSE_DELAY_MS - (Date.now() - started)));
-  }
+  // O aviso não é esperado: a resposta sai sempre após o mesmo atraso fixo.
+  const work = notifyInvitee(deps);
+  if (deps.waitUntil) deps.waitUntil(work);
+  await deps.sleep(OWNER_RESPONSE_DELAY_MS);
   return NEUTRAL;
 }

@@ -2,7 +2,7 @@
 // POST { email, restaurant_id, role? } — role: 'dono' (padrão) | 'gerente' | 'funcionario'.
 //   * dono: só o ADMIN convida (fluxo abaixo, inalterado).
 //   * gerente/funcionario: só o DONO do restaurante convida (inviteMember, mais abaixo). CONFIRMADO 2026-12-22.
-//     Resposta neutra { status: 'sent' } para todo desfecho depois da pré-checagem (não revela conta no app).
+//     O convite fica PENDENTE até a pessoa aceitar no painel; resposta neutra { status: 'sent' } (não revela conta).
 // Fluxo do admin (role = dono), com o JWT de um admin no Authorization:
 // 1. Confere que quem chama é admin ativo chamando uma RPC de admin COM O JWT DE QUEM CHAMA.
 // 2. Com a service role (só aqui, no servidor): confere o restaurante e, se a conta NÃO existia antes desta
@@ -72,7 +72,7 @@ async function handle(req: Request): Promise<Response> {
   const { data: userData, error: userError } = await asCaller.auth.getUser();
   if (userError || !userData.user) return json(401, { error: 'invalid_session' });
   if (role !== 'dono') {
-    return inviteMember(json, asCaller, url, serviceKey, userData.user.id, email, restaurantId, role);
+    return inviteMember(json, asCaller, url, anonKey, serviceKey, userData.user.id, email, restaurantId, role);
   }
   const { error: adminError } = await asCaller.rpc('admin_list_operators', {
     p_restaurant_id: restaurantId,
@@ -165,14 +165,15 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 // Dono convida gerente/funcionário do PRÓPRIO restaurante (QA e Gatekeeper do PR #31).
 // 1. Confere com o JWT de quem chama que ele é dono do restaurante (get_operator_restaurants traz o papel).
-// 2. Pré-checagem (service role) ANTES de qualquer e-mail: papel, dono e limite de tentativas/hora do dono.
-// 3. Daí em diante a resposta é SEMPRE { status: 'sent' }, depois de um atraso fixo, para qualquer desfecho
-//    (ver owner-response.ts). O desfecho real fica só no audit_log.
+// 2. member_create_invitation (service role): papel, dono, limite de tentativas/hora e convite PENDENTE, sem olhar
+//    se o e-mail tem conta. O vínculo só nasce quando a pessoa aceita no painel (accept_restaurant_invitation).
+// 3. Aviso por e-mail em segundo plano; resposta SEMPRE { status: 'sent' } após atraso fixo (owner-response.ts).
 async function inviteMember(
   json: Json,
   // deno-lint-ignore no-explicit-any
   asCaller: any,
   url: string,
+  anonKey: string,
   serviceKey: string,
   callerId: string,
   email: string,
@@ -187,32 +188,27 @@ async function inviteMember(
   }
 
   const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const anon = createClient(url, anonKey, { auth: { persistSession: false } });
+  const redirectTo = Deno.env.get('OPERATOR_INVITE_REDIRECT_URL') ?? undefined;
   const result = await runOwnerInvite({
-    precheck: async () =>
-      await service.rpc('member_invite_precheck', {
-        p_actor_id: callerId,
-        p_restaurant_id: restaurantId,
-        p_role: role,
-      }),
-    findUser: async () => await service.rpc('service_find_user_by_email', { p_email: email }),
-    invite: async () => {
-      const redirectTo = Deno.env.get('OPERATOR_INVITE_REDIRECT_URL') ?? undefined;
-      const { data, error } = await service.auth.admin.inviteUserByEmail(email, { redirectTo });
-      return {
-        userId: data?.user?.id ?? null,
-        error: error ? { code: (error as { code?: string }).code } : null,
-      };
-    },
-    link: async (newUserId) =>
-      await service.rpc('member_link_by_owner', {
+    createInvitation: async () =>
+      await service.rpc('member_create_invitation', {
         p_actor_id: callerId,
         p_email: email,
         p_restaurant_id: restaurantId,
         p_role: role,
-        p_new_user_id: newUserId,
       }),
-    deleteUser: async (userId) => {
-      await service.auth.admin.deleteUser(userId);
+    findUser: async () => await service.rpc('service_find_user_by_email', { p_email: email }),
+    inviteNewAccount: async () => {
+      const { error } = await service.auth.admin.inviteUserByEmail(email, { redirectTo });
+      return { error: error ? { code: (error as { code?: string }).code } : null };
+    },
+    notifyExistingAccount: async () => {
+      const { error } = await anon.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+      });
+      return { error: error ? { code: (error as { code?: string }).code } : null };
     },
     logFailure: async (failure, detail) => {
       await service.rpc('member_invite_log', {
