@@ -596,10 +596,9 @@ update public.app_config set value = value || '{"member_invites_per_hour":20}'::
 select is((select count(*)::int from public.restaurant_members where restaurant_id = 'b9100000-0000-4000-8000-000000000001'
            and user_id in ('b9000000-0000-4000-8000-000000000051', 'b9000000-0000-4000-8000-000000000031',
                            'b9000000-0000-4000-8000-000000000054')), 0, 'convite não cria vínculo (conta nova ou existente)');
-select results_eq($$ select coalesce(array_agg(a.attname::text order by a.attnum), '{}')
-  from unnest((select proargnames from pg_proc where oid = 'public.restaurant_list_invitations(uuid)'::regprocedure)) with ordinality a(attname, attnum)
-  where a.attnum > 1 $$,
-  $$ values (array['invitation_id', 'email', 'member_role', 'status', 'invited_at', 'expires_at']) $$,
+select is((select array_to_string(proargnames[2:], ',') from pg_proc
+           where oid = 'public.restaurant_list_invitations(uuid)'::regprocedure),
+  'invitation_id,email,member_role,status,invited_at,expires_at',
   'lista de convites só tem e-mail, papel, status e datas (sem conta nem id de usuário)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b9000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
