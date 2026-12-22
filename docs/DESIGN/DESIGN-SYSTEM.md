@@ -201,7 +201,7 @@ Convenções dos wireframes: `[ Botão ]` primário, `( Botão )` secundário, `
 └──────────────────────────────┘
 ```
 
-- **UX-2 (feito):** pilha + gestos + botões circulares (desfazer 48 · passar 64 · curtir 64 · denunciar 48), vazio "Ninguém por perto agora" (Atualizar / Ampliar raio → aba Perfil até o UX-3 trazer a edição do raio).
+- **UX-2 (feito):** pilha + gestos + botões circulares (desfazer 48 · passar 64 · curtir 64 · denunciar 48), vazio "Ninguém por perto agora" (Atualizar / Ampliar raio → `/edit/availability`, raio + disponibilidade, desde o UX-3).
 - Arrastar: direita = curtir, esquerda = passar; rotação ≤ 12°; carimbo próprio **"QUERO"** (manjericão) / **"AGORA NÃO"** (canela) — textos nossos; abaixo do limiar volta com mola.
 - Botões circulares repetem os gestos (acessibilidade: gesto nunca é o único caminho); háptico médio no curtir.
 - Denunciar no menu ⋯ do perfil detalhado e no cartão (ícone bandeira).
@@ -342,6 +342,12 @@ Status: ●Proposta ─ ●Aceita ─ ○Restaurante ─ ○Confirmada   (timeli
 ```
 
 - **UX-1 (feito):** cartão de aviso, Sair (secundário), Excluir conta (danger) — comportamento inalterado.
+- **UX-3 (feito):** cabeçalho com `Avatar` 96 (foto principal), nome e idade; "Ver como os outros me veem" abre o
+  `ProfileDetail` em modo `preview` (sem curtir/passar/denunciar, sem selo e sem blocos "em comum", que dependem de quem
+  vê). Linhas `Card` → telas `/edit/photos`, `/edit/about` (nome, gênero/quero conhecer com consentimento, bairro),
+  `/edit/food`, `/edit/dietary`, `/edit/favorites`, `/edit/availability`; moldura comum `EditScreen` (Header com Voltar +
+  "Salvar" fixo). Fotos: adicionar/remover (não remove a última); **reordenar = OPEN QUESTION UX3-OQ-01** (exige RPC).
+  Bio fora (UX3-OQ-05).
 
 ### 8.8 Privacidade e dados — UX-3
 
@@ -358,6 +364,9 @@ Status: ●Proposta ─ ●Aceita ─ ○Restaurante ─ ○Confirmada   (timeli
 └──────────────────────────────┘
 ```
 
+- **UX-3 (feito):** autorizações revogáveis (gênero, restrições) com confirmação e efeito descrito; termos/política com
+  data e versão do aceite (sem link: UX3-OQ-04); contagem de bloqueios (lista/desbloqueio: UX3-OQ-02); cópia dos dados
+  indisponível (UX3-OQ-03); Sair; Excluir conta (fluxo existente). Status de cada I-xx no checklist jurídico §B.1.
 - Resolve na UI as inconsistências I-01, I-02, I-04 (link), I-06 e I-08 (texto de finalidade) do
   `docs/M6/loja-e-juridico/CHECKLIST-REVISAO-JURIDICA.md`. I-03, I-05, I-07 dependem do jurídico (OPEN QUESTION).
 

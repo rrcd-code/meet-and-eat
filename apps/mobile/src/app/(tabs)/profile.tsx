@@ -1,65 +1,164 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { signOut } from '@/lib/auth';
-import { deleteAccount } from '@/lib/chat';
-import { Button } from '@/ui/Button';
+import { MAX_PHOTOS } from '@/lib/onboarding-rules';
+import { loadOwnSummary, previewCandidate, type OwnSummary } from '@/lib/profile';
+import { Avatar } from '@/ui/Avatar';
+import { Button, type IconName } from '@/ui/Button';
+import { usePhotoUrls } from '@/ui/CandidateCard';
 import { Card } from '@/ui/Card';
 import { ErrorText, ScrollScreen, Title } from '@/ui/components';
-import { colors, type } from '@/ui/theme';
+import { ProfileDetail } from '@/ui/ProfileDetail';
+import { SectionTitle } from '@/ui/SectionTitle';
+import { SkeletonGroup } from '@/ui/Skeleton';
+import { colors, spacing, type } from '@/ui/theme';
 
+function EditRow({
+  icon,
+  title,
+  subtitle,
+  href,
+}: {
+  icon: IconName;
+  title: string;
+  subtitle: string;
+  href: Href;
+}) {
+  return (
+    <Card
+      onPress={() => router.push(href)}
+      accessibilityLabel={`${title}. ${subtitle}`}
+      style={styles.row}
+    >
+      <View style={styles.rowInner}>
+        <Ionicons name={icon} size={24} color={colors.primary} />
+        <View style={styles.rowText}>
+          <Text style={styles.rowTitle}>{title}</Text>
+          <Text style={styles.rowSubtitle}>{subtitle}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+      </View>
+    </Card>
+  );
+}
+
+/** Perfil próprio (UX-3): cabeçalho, pré-visualização e atalhos de edição. */
 export default function ProfileScreen() {
-  const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<OwnSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const urls = usePhotoUrls(summary?.photoPaths.slice(0, 1) ?? []);
 
-  function confirmDelete() {
-    Alert.alert(
-      'Excluir conta?',
-      'Seu perfil, fotos, gostos, matches e mensagens serão apagados. Isso não pode ser desfeito.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: () => {
-            setBusy(true);
-            setError(null);
-            deleteAccount()
-              .catch(() => setError('Não foi possível excluir agora. Tente novamente.'))
-              .finally(() => setBusy(false));
-          },
-        },
-      ],
-    );
-  }
+  // recarrega ao voltar de uma tela de edição
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setError(null);
+      loadOwnSummary()
+        .then((s) => active && setSummary(s))
+        .catch(() => active && setError('Não foi possível carregar seu perfil.'));
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const name = summary?.displayName ?? 'Seu perfil';
+  const photoCount = summary?.photoPaths.length ?? 0;
 
   return (
     <ScrollScreen>
       <Title>Seu perfil</Title>
-      <Card tone="flat">
-        <Ionicons name="construct-outline" size={24} color={colors.brand} />
-        <Text style={styles.cardText}>
-          A edição do perfil e da privacidade chega numa próxima entrega.
-        </Text>
-      </Card>
+      {!summary && !error ? <SkeletonGroup accessibilityLabel="Carregando seu perfil" /> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {summary ? (
+        <View style={styles.identity}>
+          <Avatar name={summary.displayName} uri={urls[0]} size={96} ring />
+          <Text accessibilityRole="header" style={styles.name}>
+            {summary.age !== null ? `${name}, ${summary.age}` : name}
+          </Text>
+          <Button
+            title="Ver como os outros me veem"
+            variant="secondary"
+            icon="eye-outline"
+            onPress={() => setPreviewing(true)}
+          />
+        </View>
+      ) : null}
+
+      <SectionTitle title="Editar perfil" />
+      <EditRow
+        icon="images-outline"
+        title="Fotos"
+        subtitle={`${photoCount} de ${MAX_PHOTOS}`}
+        href="/edit/photos"
+      />
+      <EditRow
+        icon="person-outline"
+        title="Sobre você"
+        subtitle="Nome, gênero, quem quer conhecer e bairro"
+        href="/edit/about"
+      />
+      <EditRow
+        icon="restaurant-outline"
+        title="Gostos gastronômicos"
+        subtitle="Culinárias, estilo de saída, preço e intenção"
+        href="/edit/food"
+      />
+      <EditRow
+        icon="nutrition-outline"
+        title="Restrições alimentares"
+        subtitle="Privado, só para filtrar restaurantes"
+        href="/edit/dietary"
+      />
+      <EditRow
+        icon="storefront-outline"
+        title="Restaurantes favoritos"
+        subtitle="Até 5"
+        href="/edit/favorites"
+      />
+      <EditRow
+        icon="calendar-outline"
+        title="Disponibilidade e distância"
+        subtitle={
+          summary?.radiusKm ? `Raio de ${summary.radiusKm} km` : 'Dias, períodos e raio de busca'
+        }
+        href="/edit/availability"
+      />
+
+      <SectionTitle title="Conta" />
+      <EditRow
+        icon="shield-checkmark-outline"
+        title="Privacidade e dados"
+        subtitle="Autorizações, bloqueios e exclusão da conta"
+        href="/privacy"
+      />
       <Button
         title="Sair"
         variant="secondary"
         icon="log-out-outline"
         onPress={() => void signOut()}
       />
-      <Button
-        title={busy ? 'Excluindo…' : 'Excluir minha conta'}
-        variant="danger"
-        icon="trash-outline"
-        onPress={confirmDelete}
-        disabled={busy}
-      />
-      {error ? <ErrorText>{error}</ErrorText> : null}
+
+      {previewing && summary ? (
+        <ProfileDetail
+          candidate={previewCandidate(summary)}
+          preview
+          onClose={() => setPreviewing(false)}
+        />
+      ) : null}
     </ScrollScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  cardText: { ...type.body, color: colors.text },
+  identity: { alignItems: 'center', gap: spacing.sm },
+  name: { ...type.heading, color: colors.text, textAlign: 'center' },
+  row: { padding: spacing.md },
+  rowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
+  rowText: { flex: 1, gap: spacing.xxs },
+  rowTitle: { ...type.bodyStrong, color: colors.text },
+  rowSubtitle: { ...type.small, color: colors.muted },
 });

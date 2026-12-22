@@ -15,10 +15,15 @@ import { useReducedMotion } from './useReducedMotion';
 export interface ProfileDetailProps {
   candidate: Candidate | null;
   onClose: () => void;
-  onLike: () => void;
-  onPass: () => void;
-  onReport: () => void;
+  onLike?: () => void;
+  onPass?: () => void;
+  onReport?: () => void;
   busy?: boolean;
+  /**
+   * Pré-visualização do próprio perfil (UX-3): sem curtir/passar/denunciar, sem selo e sem
+   * blocos "em comum" — esses dependem de quem vê.
+   */
+  preview?: boolean;
 }
 
 function Block({ title, icon, children }: { title: string; icon: string; children: ReactNode }) {
@@ -89,6 +94,7 @@ export function ProfileDetail({
   onPass,
   onReport,
   busy,
+  preview,
 }: ProfileDetailProps) {
   const reduced = useReducedMotion();
   const urls = usePhotoUrls(candidate?.photo_paths ?? []);
@@ -100,6 +106,17 @@ export function ProfileDetail({
 
   // blocos na ordem de leitura; uma foto extra entra a cada dois blocos
   const sections: ReactNode[] = [];
+  if (preview) {
+    sections.push(
+      <View key="preview" style={styles.previewNote}>
+        <Ionicons name="eye-outline" size={18} color={colors.text} />
+        <Text style={styles.whyText}>
+          Assim as pessoas veem seu perfil. Cozinhas, estilo, favoritos e horários aparecem só
+          quando houver algo em comum com quem vê, junto com a compatibilidade.
+        </Text>
+      </View>,
+    );
+  }
   if (candidate.reasons.length > 0) {
     sections.push(
       <View key="why" style={styles.why}>
@@ -152,19 +169,20 @@ export function ProfileDetail({
       </Block>,
     );
   }
-  sections.push(
-    <Block key="slot" title="Disponibilidade em comum" icon="calendar-outline">
-      {blocks.hasCommonSlot ? (
-        <Text style={styles.body}>
-          {blocks.commonSlot
-            ? `Vocês dois estão livres ${blocks.commonSlot}.`
-            : 'Vocês têm horário livre em comum.'}
-        </Text>
-      ) : (
-        <Text style={styles.muted}>Ainda sem horário em comum.</Text>
-      )}
-    </Block>,
-  );
+  if (!preview)
+    sections.push(
+      <Block key="slot" title="Disponibilidade em comum" icon="calendar-outline">
+        {blocks.hasCommonSlot ? (
+          <Text style={styles.body}>
+            {blocks.commonSlot
+              ? `Vocês dois estão livres ${blocks.commonSlot}.`
+              : 'Vocês têm horário livre em comum.'}
+          </Text>
+        ) : (
+          <Text style={styles.muted}>Ainda sem horário em comum.</Text>
+        )}
+      </Block>,
+    );
 
   const content: ReactNode[] = [];
   let photo = 1;
@@ -203,20 +221,22 @@ export function ProfileDetail({
       <SafeAreaView style={styles.root} accessibilityViewIsModal>
         <View style={styles.topBar}>
           <IconButton icon="chevron-down" accessibilityLabel="Fechar perfil" onPress={onClose} />
-          <IconButton
-            icon="flag-outline"
-            accessibilityLabel={`Denunciar ${name}`}
-            onPress={onReport}
-          />
+          {preview || !onReport ? null : (
+            <IconButton
+              icon="flag-outline"
+              accessibilityLabel={`Denunciar ${name}`}
+              onPress={onReport}
+            />
+          )}
         </View>
         <ScrollView contentContainerStyle={styles.scroll}>
           <Photo n={1} uri={urls[0]} name={candidate.display_name} />
           <View style={styles.identity}>
             <View style={styles.nameRow}>
               <Text accessibilityRole="header" style={styles.name}>
-                {name}, {candidate.age}
+                {candidate.age > 0 ? `${name}, ${candidate.age}` : name}
               </Text>
-              <ScoreBadge score={candidate.score} />
+              {preview ? null : <ScoreBadge score={candidate.score} />}
             </View>
             {distance ? (
               <View style={styles.meta}>
@@ -229,25 +249,27 @@ export function ProfileDetail({
             <Fragment key={i}>{c}</Fragment>
           ))}
         </ScrollView>
-        <View style={styles.actions}>
-          <IconButton
-            icon="close"
-            size="lg"
-            accessibilityLabel="Passar"
-            onPress={onPass}
-            disabled={busy}
-            haptics="light"
-          />
-          <IconButton
-            icon="heart"
-            size="lg"
-            tone="primary"
-            accessibilityLabel="Curtir"
-            onPress={onLike}
-            disabled={busy}
-            haptics="medium"
-          />
-        </View>
+        {preview || !onPass || !onLike ? null : (
+          <View style={styles.actions}>
+            <IconButton
+              icon="close"
+              size="lg"
+              accessibilityLabel="Passar"
+              onPress={onPass}
+              disabled={busy}
+              haptics="light"
+            />
+            <IconButton
+              icon="heart"
+              size="lg"
+              tone="primary"
+              accessibilityLabel="Curtir"
+              onPress={onLike}
+              disabled={busy}
+              haptics="medium"
+            />
+          </View>
+        )}
       </SafeAreaView>
     </Modal>
   );
@@ -289,6 +311,14 @@ const styles = StyleSheet.create({
   whyTitle: { ...type.subheading, color: colors.success },
   whyRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
   whyText: { ...type.body, color: colors.text, flex: 1 },
+  previewNote: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    alignItems: 'flex-start',
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primarySoft,
+  },
   block: {
     padding: spacing.md,
     gap: spacing.sm,

@@ -196,6 +196,7 @@ export default function BasicsScreen() {
             maxLength={80}
             placeholder="Ex.: Boa Viagem"
           />
+          <Body>O bairro fica só no sistema e nunca aparece no seu perfil.</Body>
         </>
       )}
       {error ? <ErrorText>{error}</ErrorText> : null}
