@@ -3,6 +3,15 @@ import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { haptic, type HapticKind } from './haptics';
 import { colors, radii, shadows, spacing, touch, type } from './theme';
+import { useReducedMotion } from './useReducedMotion';
+
+/**
+ * Estilo de "pressionado": com "reduzir movimento" ativo, só a opacidade muda (sem escala).
+ * Gatekeeper PR #25, P3.
+ */
+export function pressedStyle(reduced: boolean) {
+  return reduced ? styles.pressedStatic : styles.pressed;
+}
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -14,7 +23,10 @@ export interface ButtonProps {
   disabled?: boolean;
   loading?: boolean;
   icon?: IconName;
-  /** Retorno tátil ao tocar. Padrão: leve no primário, nenhum nos demais. */
+  /**
+   * Retorno tátil ao tocar. Padrão: nenhum — o háptico é opt-in por ação (curtir, match,
+   * chips), não global (Gatekeeper PR #25, P3; DESIGN-SYSTEM §6).
+   */
   haptics?: HapticKind;
   accessibilityHint?: string;
   testID?: string;
@@ -38,6 +50,7 @@ export function Button({
   accessibilityHint,
   testID,
 }: ButtonProps) {
+  const reduced = useReducedMotion();
   const inactive = !!disabled || !!loading;
   const tint = LABEL_COLOR[variant];
   return (
@@ -50,14 +63,14 @@ export function Button({
       accessibilityHint={accessibilityHint}
       disabled={inactive}
       onPress={() => {
-        haptic(haptics ?? (variant === 'primary' ? 'light' : 'none'));
+        haptic(haptics ?? 'none');
         onPress();
       }}
       style={({ pressed }) => [
         styles.base,
         styles[variant],
         inactive && styles.inactive,
-        pressed && styles.pressed,
+        pressed && pressedStyle(reduced),
       ]}
     >
       {loading ? (
@@ -99,9 +112,10 @@ export function IconButton({
   tone = 'neutral',
   size = 'md',
   disabled,
-  haptics = 'light',
+  haptics = 'none',
   testID,
 }: IconButtonProps) {
+  const reduced = useReducedMotion();
   const dim = size === 'lg' ? touch.iconCircleLg : touch.min;
   const { bg, fg } = TONE[tone];
   return (
@@ -121,7 +135,7 @@ export function IconButton({
         { width: dim, height: dim, backgroundColor: bg },
         tone === 'neutral' && styles.circleNeutral,
         disabled && styles.inactive,
-        pressed && styles.pressed,
+        pressed && pressedStyle(reduced),
       ]}
     >
       <Ionicons name={icon} size={size === 'lg' ? 30 : 22} color={fg} />
@@ -145,6 +159,7 @@ const styles = StyleSheet.create({
   label: { ...type.button, textAlign: 'center' },
   inactive: { opacity: 0.45 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  pressedStatic: { opacity: 0.85 },
   circle: {
     borderRadius: radii.pill,
     alignItems: 'center',

@@ -15,11 +15,17 @@ const impact = Haptics.impactAsync as jest.Mock;
 describe('Button', () => {
   beforeEach(() => impact.mockClear());
 
-  it('primário chama onPress e dá retorno tátil leve', async () => {
+  it('primário chama onPress e não vibra por padrão (háptico é opt-in, GK #25 P3)', async () => {
     const onPress = jest.fn();
     await render(<Button title="Continuar" onPress={onPress} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Continuar' }));
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(impact).not.toHaveBeenCalled();
+  });
+
+  it('háptico pedido explicitamente é disparado', async () => {
+    await render(<Button title="Curtir" onPress={jest.fn()} haptics="light" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
     expect(impact).toHaveBeenCalledWith('light');
   });
 
@@ -56,7 +62,7 @@ describe('Button', () => {
       throw new Error('sem motor');
     });
     const onPress = jest.fn();
-    await render(<Button title="Curtir" onPress={onPress} />);
+    await render(<Button title="Curtir" onPress={onPress} haptics="medium" />);
     await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
     expect(onPress).toHaveBeenCalled();
   });

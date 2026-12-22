@@ -1,108 +1,277 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { photoUrl, type Candidate } from '@/lib/discovery';
+import { reasonIcon } from '@/lib/profile-blocks';
 import { initials } from './Avatar';
 import { ScoreBadge } from './ScoreBadge';
-import { colors, fonts, radii, shadows, spacing, type } from './theme';
+import { colors, fonts, palette, radii, shadows, spacing, type } from './theme';
 
-export function CandidateCard({ candidate }: { candidate: Candidate }) {
-  const [uri, setUri] = useState<string | null>(null);
-
+/** Resolve as URLs assinadas de todas as fotos do candidato (na ordem de `photo_paths`). */
+export function usePhotoUrls(paths: string[]): (string | null)[] {
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  const key = paths.join('|');
   useEffect(() => {
     let active = true;
-    photoUrl(candidate.photo_paths[0]).then((u) => active && setUri(u));
+    const list = key ? key.split('|') : [];
+    Promise.all(list.map((p) => photoUrl(p).catch(() => null))).then((u) => active && setUrls(u));
     return () => {
       active = false;
     };
-  }, [candidate.photo_paths]);
+  }, [key]);
+  return urls;
+}
 
+export function distanceLabel(km: number | null): string | null {
+  return km === null ? null : `até ${km} km`;
+}
+
+export interface CandidateCardProps {
+  candidate: Candidate;
+  /** Toque na área de informações (e ação "ativar" do leitor de tela). */
+  onOpenProfile?: () => void;
+  onLike?: () => void;
+  onPass?: () => void;
+  /** Cartão de trás da pilha: só imagem, fora da árvore de acessibilidade. */
+  behind?: boolean;
+}
+
+/**
+ * Cartão da pilha de descoberta: foto em tela cheia, indicadores de foto no topo, gradiente
+ * carvão embaixo com nome, idade, faixa de distância, selo e motivos em chips.
+ * Toque na metade esquerda/direita da foto troca a foto; toque embaixo abre o perfil.
+ * Para o leitor de tela o cartão é UM elemento com ações (curtir, passar, fotos, perfil).
+ */
+export function CandidateCard({
+  candidate,
+  onOpenProfile,
+  onLike,
+  onPass,
+  behind,
+}: CandidateCardProps) {
+  const urls = usePhotoUrls(candidate.photo_paths);
+  const [index, setIndex] = useState(0);
+  const total = candidate.photo_paths.length;
+  const current = Math.min(index, Math.max(total - 1, 0));
+  const uri = urls[current] ?? null;
   const name = candidate.display_name ?? 'Sem nome';
+  const distance = distanceLabel(candidate.distance_km);
+
+  const prev = () => setIndex((i) => Math.max(0, i - 1));
+  const next = () => setIndex((i) => Math.min(total - 1, i + 1));
+
+  const summary = [
+    `${name}, ${candidate.age} anos`,
+    distance,
+    `compatibilidade ${candidate.score} por cento`,
+    total > 1 ? `foto ${current + 1} de ${total}` : null,
+    ...candidate.reasons,
+  ]
+    .filter(Boolean)
+    .join('. ');
+
+  const actions = [
+    { name: 'activate', label: 'Ver perfil completo' },
+    { name: 'like', label: 'Curtir' },
+    { name: 'pass', label: 'Passar' },
+    ...(total > 1
+      ? [
+          { name: 'nextPhoto', label: 'Próxima foto' },
+          { name: 'prevPhoto', label: 'Foto anterior' },
+        ]
+      : []),
+  ];
+
+  function onAction(e: AccessibilityActionEvent) {
+    switch (e.nativeEvent.actionName) {
+      case 'activate':
+        onOpenProfile?.();
+        break;
+      case 'like':
+        onLike?.();
+        break;
+      case 'pass':
+        onPass?.();
+        break;
+      case 'nextPhoto':
+        next();
+        break;
+      case 'prevPhoto':
+        prev();
+        break;
+    }
+  }
+
   return (
-    <View style={styles.card}>
-      <View style={styles.photo}>
-        {uri ? (
-          <Image source={{ uri }} style={styles.image} accessibilityIgnoresInvertColors />
-        ) : (
-          <View
-            style={styles.placeholder}
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
-          >
-            <Text style={styles.placeholderText}>{initials(candidate.display_name)}</Text>
-          </View>
-        )}
-        <View style={styles.badge}>
-          <ScoreBadge score={candidate.score} />
+    <View
+      testID={behind ? 'card-behind' : 'candidate-card'}
+      style={styles.card}
+      accessible={!behind}
+      accessibilityLabel={behind ? undefined : summary}
+      accessibilityHint={behind ? undefined : 'Use as ações para curtir, passar ou ver o perfil'}
+      accessibilityActions={behind ? undefined : actions}
+      onAccessibilityAction={behind ? undefined : onAction}
+      importantForAccessibility={behind ? 'no-hide-descendants' : 'yes'}
+      accessibilityElementsHidden={behind}
+    >
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={150}
+          accessibilityIgnoresInvertColors
+        />
+      ) : (
+        <View style={styles.placeholder}>
+          <Text style={styles.placeholderText}>{initials(candidate.display_name)}</Text>
+          <Ionicons name="restaurant" size={28} color={colors.brand} />
         </View>
-      </View>
-      <View style={styles.body}>
-        <Text
-          style={styles.name}
-          accessibilityRole="header"
-          accessibilityLabel={`${name}, ${candidate.age} anos, compatibilidade ${candidate.score} por cento`}
-        >
-          {name}, {candidate.age}
-        </Text>
-        {candidate.distance_km !== null ? (
-          <View style={styles.metaRow}>
-            <Ionicons name="location-outline" size={16} color={colors.muted} />
-            <Text style={styles.meta}>até {candidate.distance_km} km</Text>
+      )}
+
+      {behind ? null : (
+        <>
+          {/* zonas de toque para trocar de foto (metade superior do cartão) */}
+          <View style={styles.tapZones}>
+            <Pressable testID="photo-prev" style={styles.zone} onPress={prev} />
+            <Pressable testID="photo-next" style={styles.zone} onPress={next} />
           </View>
-        ) : null}
-        {candidate.reasons.length > 0 ? (
-          <View style={styles.reasons}>
-            <Text style={styles.reasonsTitle}>Por que combinam</Text>
-            {candidate.reasons.map((r) => (
-              <View key={r} style={styles.reasonRow}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-                <Text style={styles.reason}>{r}</Text>
+
+          <View style={styles.top} pointerEvents="none">
+            {total > 1 ? (
+              <View style={styles.indicators}>
+                {candidate.photo_paths.map((p, i) => (
+                  <View
+                    key={p}
+                    testID={i === current ? 'photo-indicator-active' : 'photo-indicator'}
+                    style={[styles.indicator, i === current && styles.indicatorActive]}
+                  />
+                ))}
               </View>
-            ))}
+            ) : null}
+            <View style={styles.badge}>
+              <ScoreBadge score={candidate.score} />
+            </View>
           </View>
-        ) : null}
-        {!candidate.has_common_slot ? (
-          <View style={styles.metaRow}>
-            <Ionicons name="calendar-outline" size={16} color={colors.muted} />
-            <Text style={styles.warn}>Sem horário em comum</Text>
-          </View>
-        ) : null}
-        {candidate.bio ? <Text style={styles.bio}>{candidate.bio}</Text> : null}
-      </View>
+
+          <Pressable testID="card-info" onPress={onOpenProfile} style={styles.infoWrap}>
+            <LinearGradient
+              colors={['rgba(42,30,26,0)', 'rgba(42,30,26,0.72)', 'rgba(42,30,26,0.94)']}
+              locations={[0, 0.35, 1]}
+              style={styles.gradient}
+            >
+              <View style={styles.nameRow}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {name}, <Text style={styles.age}>{candidate.age}</Text>
+                </Text>
+                <Ionicons name="information-circle-outline" size={26} color={palette.white} />
+              </View>
+              {distance ? (
+                <View style={styles.metaRow}>
+                  <Ionicons name="location-outline" size={16} color={palette.white} />
+                  <Text style={styles.meta}>{distance}</Text>
+                  {!candidate.has_common_slot ? (
+                    <>
+                      <Ionicons name="calendar-outline" size={16} color={palette.white} />
+                      <Text style={styles.meta}>Sem horário em comum</Text>
+                    </>
+                  ) : null}
+                </View>
+              ) : null}
+              {candidate.reasons.length > 0 ? (
+                <View style={styles.reasons}>
+                  {candidate.reasons.slice(0, 2).map((r) => (
+                    <View key={r} style={styles.reasonChip}>
+                      <Ionicons name={reasonIcon(r)} size={14} color={palette.basilSoft} />
+                      <Text style={styles.reason} numberOfLines={1}>
+                        {r}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </LinearGradient>
+          </Pressable>
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
+    flex: 1,
     borderRadius: radii.xl,
     overflow: 'hidden',
+    backgroundColor: colors.skeleton,
     ...shadows.raised,
   },
-  photo: { height: 380, backgroundColor: colors.skeleton },
-  image: { width: '100%', height: '100%' },
   placeholder: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.sm,
     backgroundColor: colors.primarySoft,
   },
-  placeholderText: { fontFamily: fonts.display, fontSize: 96, color: colors.brand },
-  badge: { position: 'absolute', top: spacing.md, right: spacing.md },
-  body: { padding: spacing.lg, gap: spacing.sm },
-  name: { ...type.title, color: colors.text },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  meta: { ...type.small, color: colors.muted },
-  reasons: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.successSoft,
+  placeholderText: {
+    fontFamily: fonts.display,
+    fontSize: 112,
+    lineHeight: 124,
+    color: colors.brand,
   },
-  reasonsTitle: { ...type.smallStrong, color: colors.success },
-  reasonRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  reason: { ...type.small, color: colors.text, flex: 1 },
-  warn: { ...type.small, color: colors.muted },
-  bio: { ...type.body, color: colors.text },
+  tapZones: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    left: 0,
+    bottom: '35%',
+    flexDirection: 'row',
+  },
+  zone: { flex: 1 },
+  top: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    right: spacing.sm,
+    gap: spacing.sm,
+  },
+  indicators: { flexDirection: 'row', gap: spacing.xs },
+  indicator: {
+    flex: 1,
+    height: 4,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+  indicatorActive: { backgroundColor: palette.white },
+  badge: { alignSelf: 'flex-end' },
+  infoWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  gradient: {
+    paddingHorizontal: spacing.lg - 4,
+    paddingTop: spacing.xxl + spacing.md,
+    paddingBottom: spacing.lg - 4,
+    gap: spacing.sm,
+  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  name: { ...type.display, color: palette.white, flexShrink: 1 },
+  age: { fontFamily: fonts.displayBold },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  meta: { ...type.smallStrong, color: palette.white, marginRight: spacing.sm },
+  reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2 },
+  reasonChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    maxWidth: '100%',
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(31,81,52,0.92)',
+  },
+  reason: { ...type.caption, color: palette.white, flexShrink: 1 },
 });

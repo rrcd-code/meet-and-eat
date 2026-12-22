@@ -139,9 +139,10 @@ Princípios (PROPOSTA):
 
 1. **Movimento responde a gesto** — arrastar cartão, abrir sheet, confirmar. Nada se mexe sozinho, exceto o pulso do esqueleto e **um** momento orquestrado: a comemoração do match.
 2. **Curto**: 120 ms (pressionar), 200 ms (entrar/sair), 320 ms (sheet, match). Mola só no retorno elástico do cartão (UX-2).
-3. **Háptico com parcimônia**: leve no botão primário, seleção nos chips, médio no curtir, sucesso no match. Falha do háptico nunca bloqueia a ação.
+3. **Háptico com parcimônia e opt-in** (UX-2, GK #25 P3): `Button`/`IconButton` não vibram por padrão; cada ação pede o seu (`haptics`): seleção nos chips, leve no passar e no "Mandar mensagem", médio no curtir, sucesso ao abrir um match novo. Falha do háptico nunca bloqueia a ação.
 4. **Reduzir movimento** (`useReducedMotion` → `AccessibilityInfo.isReduceMotionEnabled` + evento `reduceMotionChanged`): sem pulso no esqueleto, sheet sem deslizar, toast sem subir, cartão do UX-2 sai por fade em vez de voo, match sem confete (só aparece).
-5. UX-1 usa `Animated` do RN; `react-native-reanimated` + `react-native-gesture-handler` entram no UX-2 (gestos do cartão).
+5. UX-1 usa `Animated` do RN; no UX-2 entram `react-native-reanimated` 4.7.1 (+ `react-native-worklets` 0.13.0) e `react-native-gesture-handler` 3.3 (API de hooks `usePanGesture`), todos incluídos no Expo Go do SDK 58.
+6. **Pressionar** (`pressedStyle`): opacidade 0,85 + escala 0,98; com "reduzir movimento" só a opacidade (GK #25 P3).
 
 ---
 
@@ -166,11 +167,14 @@ Princípios (PROPOSTA):
 | `SectionTitle`                 | novo           | Cabeçalho de seção + ação opcional.                                                                           |
 | `Logo` / `LogoMark`            | novo           | Marca coração-garfo (SVG) + wordmark; role image "Meet & Eat".                                                 |
 | `Field`, `Section`, `Title`, `Body`, `Notice` | reestilizado | Campo com contorno `clay` (≥3:1) e foco tomate 2,5 dp; Notice em caixa tomateSoft (live region polite).                  |
-| `CandidateCard`                | reestilizado   | Foto 380 dp (ou iniciais grandes), selo, nome display, distância com ícone, bloco "Por que combinam".          |
+| `CandidateCard`                | UX-2           | Cartão em tela cheia (expo-image + gradiente carvão), indicadores e toque esq./dir. para trocar foto, motivos em chips; um único elemento acessível com ações (ver perfil, curtir, passar, fotos). |
+| `SwipeDeck`                    | UX-2           | Pilha com arrastar (limiar 28% da largura ou 900 pt/s), rotação ≤ 12°, carimbos "QUERO"/"AGORA NÃO", mola de volta; reduzir movimento = sem rotação, saída por fade. |
+| `ProfileDetail`                | UX-2           | Perfil detalhado em tela cheia (Modal): fotos intercaladas com blocos; só dados que o feed expõe.               |
+| `MatchCelebration`             | UX-2           | Fotos que se aproximam e se sobrepõem + selo coração-talher + farelos de comida; reduzir movimento = estático. |
 | `PrimaryButton`/`SecondaryButton` | mantidos    | Atalhos para `Button` primary/ghost (mesma API, mesmo comportamento).                                          |
 | Barra de abas                  | reestilizada   | Ionicons contorno/preenchido, rótulos Figtree 12, ativa tomateDeep, inativa canela.                            |
 
-Futuros (UX-2+): `SwipeDeck`, `PhotoPager` (indicadores), `MatchCelebration`, `RestaurantCard` com imagem, `DayChips`,
+Futuros (UX-3+): `RestaurantCard` com imagem, `DayChips`,
 `TimeGrid`, `StatusTimeline`, `MessageBubble`, `DaySeparator`, `PhotoGrid` editável.
 
 ---
@@ -197,6 +201,7 @@ Convenções dos wireframes: `[ Botão ]` primário, `( Botão )` secundário, `
 └──────────────────────────────┘
 ```
 
+- **UX-2 (feito):** pilha + gestos + botões circulares (desfazer 48 · passar 64 · curtir 64 · denunciar 48), vazio "Ninguém por perto agora" (Atualizar / Ampliar raio → aba Perfil até o UX-3 trazer a edição do raio).
 - Arrastar: direita = curtir, esquerda = passar; rotação ≤ 12°; carimbo próprio **"QUERO"** (manjericão) / **"AGORA NÃO"** (canela) — textos nossos; abaixo do limiar volta com mola.
 - Botões circulares repetem os gestos (acessibilidade: gesto nunca é o único caminho); háptico médio no curtir.
 - Denunciar no menu ⋯ do perfil detalhado e no cartão (ícone bandeira).
@@ -228,6 +233,12 @@ Convenções dos wireframes: `[ Botão ]` primário, `( Botão )` secundário, `
 ```
 
 - Abre como tela (stack) a partir do cartão; restrições alimentares e gênero **nunca** aparecem (OQ-06/06b).
+- **UX-2 (feito):** abre em tela cheia (Modal) ao tocar nas informações do cartão. Dados: só o que `get_discovery_feed` já
+  expõe a quem vê (nome, idade, bio, faixa de distância, score, até 3 motivos, `has_common_slot`, fotos). Os blocos
+  "Cozinhas em comum", "Jeito de sair" (estilo/faixa de preço iguais), "Restaurantes favoritos" (há favorito em comum) e
+  "Disponibilidade em comum" são derivados dos motivos (`lib/profile-blocks.ts`) e só aparecem quando existem.
+  **Follow-up (exige RPC nova, fora do UX-2):** cozinhas favoritas completas, estilo de saída, faixa de preço ($–$$$),
+  nomes dos restaurantes favoritos em comum e lista de horários em comum da outra pessoa — hoje protegidos por RLS "select own".
 
 ### 8.3 Match — UX-2 (todos os apps: momento comemorativo)
 

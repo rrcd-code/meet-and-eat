@@ -32,3 +32,14 @@ export {
   StepHeader,
   Title,
 } from './components';
+export { pressedStyle } from './Button';
+export {
+  SwipeDeck,
+  swipeDecision,
+  cardRotation,
+  SWIPE,
+  type SwipeDeckHandle,
+  type SwipeDirection,
+} from './SwipeDeck';
+export { ProfileDetail, type ProfileDetailProps } from './ProfileDetail';
+export { MatchCelebration } from './MatchCelebration';
