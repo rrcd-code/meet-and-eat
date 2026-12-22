@@ -73,3 +73,15 @@ Migration `20261217000000_p3_hardening_2.sql`, testes `08_p3_hardening_2`, Edge 
 | P3-05 | PROPOSTA                               | QA20-2: recusas de `prepare_account_deletion` com mensagem = código (`underage`, `suspended`, `banned`, `last_admin`; errcode 42501 mantido). A `delete-account` responde `{ "error": <código> }`: 400 para as recusas, 401 `not_authenticated`, 405 `method_not_allowed`, 500 `internal` (erro inesperado não é mais 400, então o painel mostra "tente de novo" em vez de "fale com o suporte"). Contrato em `supabase/functions/delete-account/errors.ts`. |
 | P3-06 | PROPOSTA                               | PR #16 P3: a RLS de leitura de `dietary_private` exige consentimento `restricoes_alimentares` ativo (defesa em profundidade). Revogar continua **apagando** as restrições — trocar por ocultar é decisão do PO (OPEN QUESTION mantida no backlog). |
 | P3-07 | PROPOSTA                               | PR #15 P3: `send_message` apara das bordas os invisíveis da checagem de vazio (ZWJ, ZWSP, BOM, marcas de direção etc.), mas **não** os que modificam o caractere anterior (seletores de variação, tags de bandeira, seletores mongóis, CGJ, U+1160) para não alterar emojis; recusa mensagem sem caractere-base visível (só invisíveis + marcas combinantes dos blocos U+0300–036F, U+0483–0489, U+1AB0–1AFF, U+1DC0–1DFF, U+20D0–20FF, U+FE20–FE2F). Marcas de outros alfabetos (ex.: sinais vocálicos índicos) sozinhas ainda passam. |
+
+## D-18 — Cardápio e surpresa (produto, 2026-12-22)
+
+Requisitos em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`. Nada implementado; mudanças de banco PENDENTES DE APROVAÇÃO.
+
+| Item   | Estado                         | Descrição |
+| ------ | ------------------------------ | --------- |
+| D18-01 | CONFIRMADO (usuário, 2026-12-22) | Cardápio estruturado (nome, descrição, preço, categoria, tags, foto opcional); surpresa com consentimento prévio do convidado (sabe só que existe) e aceite do restaurante; sem pagamento no app. |
+| D18-02 | PROPOSTA | Tabelas `menu_categories`, `menu_items`, `menu_item_tags`, `catalog_menu_tags`, `surprises`, `surprise_status_history`; escrita só por RPC auditada; `surprises` sem SELECT direto (RPC por papel: criador, convidado, restaurante). |
+| D18-03 | PROPOSTA | Bucket privado `menu-photos` (`<restaurant_id>/<item_id>/<uuid>`), 1 KB–5 MB, JPEG/PNG/WebP, sem EXIF; escrita só por membros do restaurante (revisão do ADR-008; OQ-D18-04). |
+| D18-04 | PROPOSTA | "Gestor" = papel `operator` existente; gerente/funcionário continuam fora (OQ-D18-01). |
+| D18-05 | OPEN QUESTION | Filtro de cardápio "bom para os dois" (inferência de restrições do outro) — OQ-D18-02. |

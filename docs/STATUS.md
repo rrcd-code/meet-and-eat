@@ -27,6 +27,7 @@
 - D-13 PR #12 fechado (duplicado do #10)
 - D-14 P3-03 (`reserva_confirmada` no pseudo_id de quem propôs, uma vez por reserva), GK9-4 (operador sem checagem de idade), GK11-1 (histórico mostra o nome do operador) confirmados; M4-11 resolvido: admin pode abrir o painel do restaurante
 - D-15 o último admin ativo não exclui a própria conta (2026-12-17 14:38) — implementado em `fix/db-p3-m5` (aguarda QA/Gatekeeper/merge)
+- D-18 Novas features (2026-12-22): cardápio no encontro, cardápio no painel e surpresa com consentimento — requisitos PROPOSTOS em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md` (US-35..51, OQ-D18-01..09); Marco 8 PENDENTE DE APROVAÇÃO
 - D-17 Marco UX (M7) aprovado (2026-12-18 01:19); usuário ausente — padrões adotados: Tinder/Bumble/Hinge/iFood só como referência funcional; só libs do Expo Go; design system em `docs/DESIGN/DESIGN-SYSTEM.md`
 - D-16 Marco 6 aprovado **só para a preparação sem custo** (2026-12-17); gastos, contas, deploy e publicação **não** aprovados. Canal de suporte: OPEN QUESTION. Revisão jurídica: decidir depois.
 

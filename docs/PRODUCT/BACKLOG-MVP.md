@@ -66,6 +66,30 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 
 | US-34 | Página web para pedir exclusão de conta (exigência da Google Play) | Página pública acessível sem o app; pedido gera exclusão pelo mesmo fluxo do US-04 |
 
+## Épico E10 — Cardápio e surpresa (D-18, status: proposto — PENDENTE DE APROVAÇÃO, Marco 8)
+
+Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D18-01..09) em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`.
+
+| ID    | História | Status |
+| ----- | -------- | ------ |
+| US-35 | Ver o cardápio do restaurante ao propor/responder encontro e na reserva | proposto |
+| US-36 | Destacar itens compatíveis com as minhas restrições (com consentimento, nunca revelado ao outro) | proposto |
+| US-37 | Selo "bom para os dois" com opt-in dos dois | proposto — OPEN QUESTION (OQ-D18-02) |
+| US-38 | Operador ("gestor") cria/edita/reordena/exclui categorias e itens (RBAC por restaurante, auditado) | proposto |
+| US-39 | Foto opcional por item (JPEG/PNG/WebP, 1 KB–5 MB, sem EXIF, bucket `menu-photos`) | proposto |
+| US-40 | Marcar item indisponível | proposto |
+| US-41 | Admin oculta item/foto impróprios | proposto |
+| US-42 | Criar surpresa só em reserva confirmada | proposto |
+| US-43 | Convidado sabe só que existe surpresa; aceita/recusa com limites | proposto |
+| US-44 | Criador vê resposta/limites e ajusta | proposto |
+| US-45 | Restaurante aceita/recusa surpresa com motivo | proposto |
+| US-46 | Restaurante vê só o necessário da surpresa | proposto |
+| US-47 | Convidado revoga consentimento até X h antes | proposto — OPEN QUESTION (OQ-D18-05) |
+| US-48 | Criador cancela; cascata com a reserva | proposto |
+| US-49 | Expiração automática por prazo | proposto |
+| US-50 | Denunciar surpresa (contexto `surpresa`) | proposto |
+| US-51 | Avisos só no app (sem push) | proposto |
+
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 
 - OQ-12: consentimentos duplicados (mesmo tipo/versão) — manter como log append-only?
