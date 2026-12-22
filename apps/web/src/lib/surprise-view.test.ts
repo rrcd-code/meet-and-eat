@@ -3,6 +3,8 @@ import {
   SURPRISE_GENERIC_ERROR,
   SurpriseError,
   decideDeadline,
+  latestSurpriseFor,
+  menuItemText,
   pendingCount,
   recipientText,
   showDecision,
@@ -48,9 +50,9 @@ describe('papéis e prazos (D19-03, M8C-10)', () => {
   it('respeita can_decide do servidor', () => {
     expect(showDecision(surprise({ can_decide: false }), 'dono', NOW)).toBe(false);
   });
-  it('prazo de decisão = horário − 3 h (bordas)', () => {
+  it('sem decide_until (resposta antiga): prazo de decisão = horário − 3 h (bordas)', () => {
     const starts = new Date(NOW + 3 * HOUR).toISOString();
-    expect(decideDeadline(starts).getTime()).toBe(NOW);
+    expect(decideDeadline({ starts_at: starts }).getTime()).toBe(NOW);
     expect(showDecision(surprise({ starts_at: starts }), 'dono', NOW)).toBe(false);
     expect(showDecision(surprise({ starts_at: starts }), 'dono', NOW - 60_000)).toBe(true);
   });
@@ -93,5 +95,69 @@ describe('erros em pt-BR neutro', () => {
       SURPRISE_GENERIC_ERROR,
     );
     expect(surpriseErrorMessage(null)).toBe(SURPRISE_GENERIC_ERROR);
+  });
+});
+
+describe('D-20 no painel', () => {
+  it('QA #36 P3-2: prazo vem de decide_until do servidor, não de 3 h fixas', () => {
+    const starts = new Date(NOW + 10 * HOUR).toISOString();
+    const until = new Date(NOW + 5 * HOUR).toISOString(); // config com 5 h
+    expect(decideDeadline({ starts_at: starts, decide_until: until }).toISOString()).toBe(until);
+    // passou o prazo do servidor (mesmo faltando mais de 3 h): esconde os botões
+    const late = surprise({ starts_at: starts, decide_until: new Date(NOW - 1).toISOString() });
+    expect(showDecision(late, 'dono', NOW)).toBe(false);
+    const ok = surprise({ starts_at: starts, decide_until: until });
+    expect(showDecision(ok, 'dono', NOW)).toBe(true);
+  });
+
+  it('menuItemText: nome, aviso de indisponível e item excluído sem nome', () => {
+    expect(menuItemText({ menu_item_name: null, menu_item_unavailable: null })).toBeNull();
+    expect(menuItemText({ menu_item_name: 'Cartola', menu_item_unavailable: false })).toEqual({
+      name: 'Cartola',
+      unavailable: false,
+    });
+    expect(menuItemText({ menu_item_name: 'Cartola', menu_item_unavailable: true })).toEqual({
+      name: 'Cartola',
+      unavailable: true,
+    });
+    expect(menuItemText({ menu_item_name: null, menu_item_unavailable: true })).toEqual({
+      name: null,
+      unavailable: true,
+    });
+  });
+
+  it('QA #36 P3-1: marca do pedido usa a tentativa mais nova, não a primeira da lista', () => {
+    const old = surprise({
+      surprise_id: 't1',
+      request_id: 'rq1',
+      status: 'recusada_restaurante',
+      attempt: 1,
+      updated_at: '2027-01-14T10:00:00.000Z',
+    });
+    const fresh = surprise({
+      surprise_id: 't2',
+      request_id: 'rq1',
+      status: 'aguardando_restaurante',
+      attempt: 2,
+      updated_at: '2027-01-14T09:00:00.000Z',
+    });
+    const other = surprise({ surprise_id: 'x', request_id: 'rq2' });
+    expect(latestSurpriseFor([old, fresh, other], 'rq1')?.surprise_id).toBe('t2');
+    expect(latestSurpriseFor([fresh, old], 'rq1')?.surprise_id).toBe('t2');
+    expect(latestSurpriseFor([other], 'rq1')).toBeNull();
+    // sem attempt (resposta antiga): a atualização mais recente
+    const a = surprise({
+      surprise_id: 'a',
+      request_id: 'rq3',
+      attempt: undefined,
+      updated_at: '2027-01-14T08:00:00.000Z',
+    });
+    const b = surprise({
+      surprise_id: 'b',
+      request_id: 'rq3',
+      attempt: undefined,
+      updated_at: '2027-01-14T11:00:00.000Z',
+    });
+    expect(latestSurpriseFor([b, a], 'rq3')?.surprise_id).toBe('b');
   });
 });

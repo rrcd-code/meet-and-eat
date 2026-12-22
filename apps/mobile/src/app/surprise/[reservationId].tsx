@@ -20,14 +20,17 @@ import { Header } from '@/ui/Header';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { CreatorSurpriseView, InviteeSurpriseView } from '@/ui/SurpriseViews';
 import { colors } from '@/ui/theme';
+import { usePushOnce } from '@/ui/usePushOnce';
 
 export default function SurpriseStatusScreen() {
-  const { reservationId, name, other, startsAt } = useLocalSearchParams<{
+  const { reservationId, name, other, startsAt, restaurantId } = useLocalSearchParams<{
     reservationId: string;
     name?: string;
     other?: string;
     startsAt?: string;
+    restaurantId?: string;
   }>();
+  const push = usePushOnce();
   const person = name || 'essa pessoa';
   const [row, setRow] = useState<SurpriseRow | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,14 +132,19 @@ export default function SurpriseStatusScreen() {
   }
 
   function report(id: string) {
-    router.push({
+    push({
       pathname: '/report',
       params: { target: other ?? '', context: 'surpresa', surprise: id },
     });
   }
 
   const inviteeView = row && row.my_role === 'convidado' ? toInviteeView(row) : null;
-  const params = { reservationId: reservationId ?? '', name: person, other: other ?? '' };
+  const params = {
+    reservationId: reservationId ?? '',
+    name: person,
+    other: other ?? '',
+    restaurantId: restaurantId ?? '',
+  };
 
   return (
     <ScrollScreen
@@ -161,7 +169,7 @@ export default function SurpriseStatusScreen() {
           busy={busy}
           error={error}
           onAccept={() =>
-            router.push({
+            push({
               pathname: '/surprise/accept',
               params: { ...params, surpriseId: inviteeView.surpriseId },
             })
@@ -179,9 +187,15 @@ export default function SurpriseStatusScreen() {
           busy={busy}
           error={error}
           onEdit={() =>
-            router.push({
+            push({
               pathname: '/surprise/plan',
               params: { ...params, startsAt: startsAt ?? row.starts_at, edit: '1' },
+            })
+          }
+          onPlanAgain={() =>
+            push({
+              pathname: '/surprise/plan',
+              params: { ...params, startsAt: startsAt ?? row.starts_at, again: '1' },
             })
           }
           onCancel={() => confirmCancel(row.surprise_id)}

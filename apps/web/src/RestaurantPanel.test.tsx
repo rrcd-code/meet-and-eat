@@ -575,4 +575,28 @@ describe('Surpresas no painel (M8-C painel)', () => {
     await user.click(screen.getByRole('button', { name: 'Voltar às surpresas' }));
     expect(await screen.findByText('Surpresa para o titular da reserva')).toBeInTheDocument();
   });
+
+  it('QA #36 P3-1: a marca do pedido mostra a tentativa mais nova, não a recusada', async () => {
+    vi.mocked(surpriseApi.listSurprises).mockResolvedValue([
+      // a recusada vem primeiro na lista (ordem do servidor por status/horário)
+      {
+        ...pendingSurprise,
+        surprise_id: 's-old',
+        status: 'recusada_restaurante',
+        can_decide: false,
+        attempt: 1,
+        updated_at: new Date(Date.now() + 1000).toISOString(),
+      },
+      { ...pendingSurprise, surprise_id: 's-new', attempt: 2 },
+    ]);
+    await renderPanel();
+    expect(
+      await screen.findByRole('button', {
+        name: 'Ver surpresa deste pedido (Aguardando sua decisão)',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Ver surpresa deste pedido \(Recusada/ }),
+    ).not.toBeInTheDocument();
+  });
 });

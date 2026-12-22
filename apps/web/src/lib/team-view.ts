@@ -62,14 +62,30 @@ export function canSeeTeam(role: PanelRole | null | undefined): boolean {
   return canSeeMembers(role) || canSeeInvitations(role);
 }
 
-/** O dono remove gerente/funcionário (não outro dono); qualquer membro sai sozinho (M8A-04). */
+/**
+ * Último dono (GK PR #32/#36): o próprio dono, sem outro dono na lista. A RPC recusa a saída com `last_owner`;
+ * a tela esconde "Sair". A lista não traz o status da conta: se o outro dono estiver inativo, o botão aparece e o
+ * servidor continua recusando com `last_owner` (mensagem própria).
+ */
+export function isLastOwner(
+  members: readonly TeamMember[],
+  member: TeamMember,
+  currentUserId: string | null,
+): boolean {
+  if (member.user_id !== currentUserId || member.member_role !== 'dono') return false;
+  return !members.some((m) => m.member_role === 'dono' && m.user_id !== member.user_id);
+}
+
+/** O dono remove gerente/funcionário (não outro dono); qualquer membro sai sozinho (M8A-04), menos o último dono. */
 export function canRemoveMember(
   actor: PanelRole | null | undefined,
   member: TeamMember,
   currentUserId: string | null,
+  members?: readonly TeamMember[],
 ): boolean {
   if (actor !== 'dono') return false;
-  if (member.user_id === currentUserId) return true;
+  if (member.user_id === currentUserId)
+    return !members || !isLastOwner(members, member, currentUserId);
   return member.member_role !== 'dono';
 }
 

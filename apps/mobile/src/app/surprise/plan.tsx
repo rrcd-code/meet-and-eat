@@ -1,9 +1,12 @@
-// US-42 (criar) e US-44 (ajustar em `ajuste_necessario`). Dois passos: escolha (tipo + observação) e revisão.
+// US-42 (criar), US-44 (ajustar em `ajuste_necessario`) e D20-04/05 (nova ideia depois da recusa do restaurante,
+// `again=1`). Dois passos: escolha (tipo + prato opcional + observação) e revisão.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { createSurprise, loadReservationSurprise, updateSurprise } from '@/lib/surprise';
 import {
+  canPlanAnotherIdea,
+  conflictingLimitLabel,
   conflictsWithLimits,
   CREATOR_NOTE_MAX,
   limitLabels,
@@ -27,20 +30,32 @@ import {
 } from '@/ui/components';
 import { Header } from '@/ui/Header';
 import { SkeletonGroup } from '@/ui/Skeleton';
+import { SurpriseMenuPicker, type ChosenMenuItem } from '@/ui/SurpriseMenuPicker';
 import { colors, radii, spacing, type } from '@/ui/theme';
 
 const NOTHING_TO_EDIT = 'Não há surpresa para ajustar neste encontro.';
+const NO_NEW_IDEA = 'Não dá para planejar outra ideia para este encontro.';
+
+function errorCode(e: unknown): string | undefined {
+  const c = typeof e === 'object' && e !== null ? (e as { message?: unknown }).message : undefined;
+  return typeof c === 'string' ? c : undefined;
+}
 
 export default function PlanSurpriseScreen() {
-  const { reservationId, name, edit } = useLocalSearchParams<{
+  const { reservationId, name, edit, again, restaurantId } = useLocalSearchParams<{
     reservationId: string;
     name?: string;
     edit?: string;
+    again?: string;
+    restaurantId?: string;
   }>();
   const person = name || 'essa pessoa';
   const editing = edit === '1';
+  // D20-04: nova ideia (tentativa 2). Só abre se a RPC disser `can_create_again` na tentativa recusada.
+  const retrying = !editing && again === '1';
+  const needsExisting = editing || retrying;
   const [existing, setExisting] = useState<SurpriseRow | null | undefined>(
-    editing ? undefined : null,
+    needsExisting ? undefined : null,
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [kind, setKind] = useState<SurpriseType | null>(null);
@@ -50,19 +65,31 @@ export default function PlanSurpriseScreen() {
   const [error, setError] = useState<string | null>(null);
   // QA #35 P3-3: tipo anterior que conflita com os limites (desmarcado e explicado)
   const [clearedType, setClearedType] = useState<SurpriseType | null>(null);
+  // D20-03: prato opcional (só `comida_especifica`)
+  const [menuItem, setMenuItem] = useState<ChosenMenuItem | null>(null);
+  const [menuKey, setMenuKey] = useState(0);
+  const [itemNotice, setItemNotice] = useState<string | null>(null);
   const inFlight = useRef(false);
 
   // ajuste: carrega a surpresa para preencher e mostrar os limites do convidado
   useEffect(() => {
-    if (!editing || !reservationId) return;
+    if (!needsExisting || !reservationId) return;
     let active = true;
     loadReservationSurprise(reservationId)
       .then((r) => {
         if (!active) return;
         // só quem criou ajusta; para o convidado (ou sem surpresa) a tela mostra a mensagem neutra
         const mine = r && r.my_role === 'criador' ? r : null;
+        if (retrying) {
+          // nova ideia: começa do zero (tipo, prato e observação novos); só os limites herdados importam
+          setExisting(canPlanAnotherIdea(mine) ? mine : null);
+          return;
+        }
         setExisting(mine);
         if (!mine) return;
+        if (mine.surprise_type === 'comida_especifica' && mine.menu_item_id) {
+          setMenuItem({ id: mine.menu_item_id, name: mine.menu_item_name ?? 'Prato escolhido' });
+        }
         if (
           mine.surprise_type &&
           (SURPRISE_TYPES as readonly string[]).includes(mine.surprise_type)
@@ -82,10 +109,13 @@ export default function PlanSurpriseScreen() {
     return () => {
       active = false;
     };
-  }, [editing, reservationId]);
+  }, [needsExisting, retrying, reservationId]);
 
   const limits = existing?.invitee_limits ?? [];
-  const blocked = (t: SurpriseType) => editing && conflictsWithLimits(t, limits);
+  // no ajuste e na nova ideia o app conhece os limites do convidado (a RPC devolve ao criador)
+  const blocked = (t: SurpriseType) => needsExisting && conflictsWithLimits(t, limits);
+  const blockedTypes = needsExisting ? SURPRISE_TYPES.filter((t) => blocked(t)) : [];
+  const withItem = kind === 'comida_especifica' ? menuItem : null;
   const noteRequired = kind === 'outro' && note.trim().length === 0;
   const canContinue = !!kind && !blocked(kind) && !noteRequired;
 
@@ -104,16 +134,32 @@ export default function PlanSurpriseScreen() {
           surpriseId: existing.surprise_id,
           type: kind,
           note,
-          menuItemId: existing.menu_item_id,
+          menuItemId: withItem?.id ?? null,
         });
         AccessibilityInfo.announceForAccessibility('Surpresa ajustada e enviada ao restaurante.');
+      } else if (retrying) {
+        if (!existing) {
+          setError(NO_NEW_IDEA);
+          return;
+        }
+        await createSurprise({ reservationId, type: kind, note, menuItemId: withItem?.id ?? null });
+        AccessibilityInfo.announceForAccessibility('Nova ideia enviada ao restaurante.');
       } else {
-        await createSurprise({ reservationId, type: kind, note });
+        await createSurprise({ reservationId, type: kind, note, menuItemId: withItem?.id ?? null });
         AccessibilityInfo.announceForAccessibility(`Convite de surpresa enviado para ${person}.`);
       }
       router.back();
     } catch (e) {
-      setError(surpriseErrorMessage(e, editing ? 'update' : 'create'));
+      const action = editing ? 'update' : retrying ? 'retry' : 'create';
+      if (errorCode(e) === 'invalid_item') {
+        // prato esgotou/sumiu entre a lista e o envio: tira a escolha, recarrega a lista e volta ao passo 1
+        setMenuItem(null);
+        setMenuKey((k) => k + 1);
+        setItemNotice(surpriseErrorMessage(e, action));
+        setStep('choose');
+      } else {
+        setError(surpriseErrorMessage(e, action));
+      }
     } finally {
       setBusy(false);
       inFlight.current = false;
@@ -123,13 +169,15 @@ export default function PlanSurpriseScreen() {
   const remaining = CREATOR_NOTE_MAX - note.length;
   const header = (
     <Header
-      title={editing ? 'Ajustar a surpresa' : 'Planejar uma surpresa'}
+      title={
+        editing ? 'Ajustar a surpresa' : retrying ? 'Planejar outra ideia' : 'Planejar uma surpresa'
+      }
       subtitle={`Para ${person}`}
       onBack={() => (step === 'review' ? setStep('choose') : router.back())}
     />
   );
 
-  if (editing && existing === undefined) {
+  if (needsExisting && existing === undefined) {
     return (
       <ScrollScreen header={header}>
         {loadError ? (
@@ -141,14 +189,15 @@ export default function PlanSurpriseScreen() {
     );
   }
 
-  // QA #35 P3-2: `edit=1` sem surpresa do criador → mensagem neutra (não revela nada ao convidado)
-  if (editing && existing === null) {
+  // QA #35 P3-2: `edit=1` sem surpresa do criador → mensagem neutra (não revela nada ao convidado).
+  // Mesmo padrão para `again=1` sem nova tentativa permitida.
+  if (needsExisting && existing === null) {
     return (
       <ScrollScreen
         header={header}
         footer={<SecondaryButton title="Voltar ao encontro" onPress={() => router.back()} />}
       >
-        <Body>{NOTHING_TO_EDIT}</Body>
+        <Body>{editing ? NOTHING_TO_EDIT : NO_NEW_IDEA}</Body>
       </ScrollScreen>
     );
   }
@@ -160,7 +209,13 @@ export default function PlanSurpriseScreen() {
         footer={
           <View style={styles.footer}>
             <PrimaryButton
-              title={editing ? 'Enviar ajuste' : 'Enviar convite de surpresa'}
+              title={
+                editing
+                  ? 'Enviar ajuste'
+                  : retrying
+                    ? 'Enviar nova ideia ao restaurante'
+                    : 'Enviar convite de surpresa'
+              }
               loading={busy}
               onPress={() => void submit()}
             />
@@ -179,11 +234,23 @@ export default function PlanSurpriseScreen() {
         <View style={styles.box}>
           <Text style={styles.label}>Tipo</Text>
           <Text style={styles.value}>{SURPRISE_TYPE_LABEL[kind]}</Text>
+          {kind === 'comida_especifica' ? (
+            <>
+              <Text style={styles.label}>Prato do cardápio</Text>
+              <Text style={styles.value}>{withItem ? withItem.name : 'Sem prato escolhido'}</Text>
+            </>
+          ) : null}
           <Text style={styles.label}>Observação para o restaurante</Text>
           <Text style={styles.value}>{note.trim() || 'Sem observação'}</Text>
         </View>
         {editing ? (
           <Body>O ajuste vai direto para o restaurante, que ainda precisa aceitar.</Body>
+        ) : retrying ? (
+          <Body>
+            {person} já aceitou a surpresa e não recebe um novo convite. A nova ideia vai direto
+            para o restaurante, que ainda precisa aceitar. Esta é a última tentativa para este
+            encontro.
+          </Body>
         ) : (
           <>
             <Body>
@@ -205,7 +272,13 @@ export default function PlanSurpriseScreen() {
         <PrimaryButton title="Revisar" disabled={!canContinue} onPress={() => setStep('review')} />
       }
     >
-      {editing && limits.length > 0 ? (
+      {retrying ? (
+        <Body>
+          O restaurante não pôde fazer a ideia anterior. Você pode planejar outra uma vez; {person}{' '}
+          não recebe um novo convite e os limites que já marcou continuam valendo.
+        </Body>
+      ) : null}
+      {needsExisting && limits.length > 0 ? (
         <View style={styles.box} accessibilityLabel={`Limites de ${person}`}>
           <Text style={styles.label}>Limites de {person}</Text>
           {limitLabels(limits).map((l) => (
@@ -218,7 +291,7 @@ export default function PlanSurpriseScreen() {
       <Section
         label="Tipo de surpresa"
         hint={
-          editing
+          needsExisting
             ? 'Opções que não combinam com os limites ficam desativadas.'
             : 'Escolha uma opção.'
         }
@@ -234,10 +307,16 @@ export default function PlanSurpriseScreen() {
               onPress={() => {
                 setKind(t);
                 setClearedType(null);
+                setItemNotice(null);
               }}
             />
           ))}
         </ChipGroup>
+        {blockedTypes.map((t) => (
+          <Text key={t} style={styles.hint}>
+            {`"${SURPRISE_TYPE_LABEL[t]}" está desativado: ${person} marcou "${conflictingLimitLabel(t, limits)}".`}
+          </Text>
+        ))}
         {clearedType ? (
           <Text style={styles.warning} accessibilityLiveRegion="polite">
             {`"${SURPRISE_TYPE_LABEL[clearedType]}" não combina com os limites de ${person}. Escolha outro tipo para continuar.`}
@@ -245,6 +324,39 @@ export default function PlanSurpriseScreen() {
         ) : null}
         {kind ? <Text style={styles.hint}>{SURPRISE_TYPE_HINT[kind]}</Text> : null}
       </Section>
+      {kind === 'comida_especifica' ? (
+        <Section
+          label="Escolher um prato do cardápio (opcional)"
+          hint={`Só você e o restaurante veem o prato; ${person} não fica sabendo.`}
+        >
+          {itemNotice ? (
+            <Text style={styles.warning} accessibilityLiveRegion="polite">
+              {itemNotice}
+            </Text>
+          ) : null}
+          {restaurantId ? (
+            <SurpriseMenuPicker
+              restaurantId={restaurantId}
+              selected={menuItem}
+              onSelect={(item) => {
+                setMenuItem(item);
+                setItemNotice(null);
+              }}
+              refreshKey={menuKey}
+            />
+          ) : (
+            <Text style={styles.hint}>
+              O cardápio não está disponível nesta tela. Descreva o prato na observação.
+            </Text>
+          )}
+        </Section>
+      ) : null}
+      {editing && existing?.creator_note_hidden ? (
+        <Text style={styles.warning}>
+          Sua observação anterior foi ocultada pela moderação e não será reenviada. Escreva uma nova
+          se quiser.
+        </Text>
+      ) : null}
       <Field
         label={
           kind === 'outro'

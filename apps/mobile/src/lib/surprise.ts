@@ -1,7 +1,12 @@
 // Surpresa com consentimento (Marco 8-C). Tudo por RPC (supabase/migrations/20261222020000_m8c_surprise.sql):
 // as tabelas não têm grants para o app.
 import type { ReportCategory } from './discovery';
-import type { SurpriseRow, SurpriseType, SurpriseLimit } from './surprise-rules';
+import {
+  currentSurpriseRow,
+  type SurpriseRow,
+  type SurpriseType,
+  type SurpriseLimit,
+} from './surprise-rules';
 import { supabase } from './supabase';
 
 function check<T>(res: { data: T; error: unknown }): T {
@@ -9,25 +14,33 @@ function check<T>(res: { data: T; error: unknown }): T {
   return res.data;
 }
 
-/** A surpresa da reserva (no máximo uma por reserva), ou null. */
+/**
+ * A surpresa atual da reserva, ou null. O criador pode ter 2 tentativas (D20-04): vale a mais nova.
+ * O convidado recebe uma linha só, com id estável (D20-05).
+ */
 export async function loadReservationSurprise(reservationId: string): Promise<SurpriseRow | null> {
   const rows = check(
     await supabase.rpc('get_my_surprises', { p_reservation_id: reservationId }),
   ) as SurpriseRow[] | null;
-  return rows?.[0] ?? null;
+  return currentSurpriseRow(rows);
 }
 
+/**
+ * Cria a surpresa (tentativa 1) ou a nova ideia depois da recusa do restaurante (tentativa 2, mesma RPC).
+ * `menuItemId` só vale para `comida_especifica` (o servidor recusa com `invalid_item` nos outros tipos).
+ */
 export async function createSurprise(input: {
   reservationId: string;
   type: SurpriseType;
   note: string;
+  menuItemId?: string | null;
 }): Promise<string> {
   return check(
     await supabase.rpc('create_surprise', {
       p_reservation_id: input.reservationId,
       p_type: input.type,
       p_note: input.note.trim() || null,
-      p_menu_item_id: null,
+      p_menu_item_id: input.type === 'comida_especifica' ? (input.menuItemId ?? null) : null,
     }),
   ) as string;
 }

@@ -4,6 +4,7 @@ import {
   TeamError,
   canInvite,
   canRemoveMember,
+  isLastOwner,
   canSeeInvitations,
   canSeeMembers,
   canSeeTeam,
@@ -45,6 +46,17 @@ describe('equipe: quem vê e quem faz (M8A-03/04/10)', () => {
     expect(canRemoveMember('dono', member('d2', 'dono'), 'me')).toBe(false);
     expect(canRemoveMember('dono', member('me', 'dono'), 'me')).toBe(true);
     expect(canRemoveMember('admin', member('g', 'gerente'), 'me')).toBe(false);
+  });
+  it('último dono (GK PR #32/#36): sem outro dono na lista, não sai pela tela', () => {
+    const me = member('me', 'dono');
+    const alone = [me, member('g', 'gerente')];
+    const two = [me, member('d2', 'dono')];
+    expect(isLastOwner(alone, me, 'me')).toBe(true);
+    expect(isLastOwner(two, me, 'me')).toBe(false);
+    expect(isLastOwner(alone, member('g', 'gerente'), 'me')).toBe(false);
+    expect(canRemoveMember('dono', me, 'me', alone)).toBe(false);
+    expect(canRemoveMember('dono', me, 'me', two)).toBe(true);
+    expect(canRemoveMember('dono', member('g', 'gerente'), 'me', alone)).toBe(true);
   });
   it('mensagem neutra do convite e proteção do último dono', () => {
     expect(INVITE_NEUTRAL_MESSAGE).toBe('Convite enviado se o e-mail for válido.');

@@ -1,11 +1,11 @@
 // Entrada da surpresa no encontro confirmado (US-42, US-43). Carrega a surpresa da reserva e mostra:
 // convidado → card "Há uma surpresa para você" com Aceitar/Recusar; criador → status curto;
 // nenhuma → "Planejar uma surpresa" (até 12 h antes, PROPOSTA).
-import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, StyleSheet, Text, View } from 'react-native';
 import { loadReservationSurprise, respondSurprise } from '@/lib/surprise';
 import {
+  canPlanAnotherIdea,
   canStillCreate,
   CREATE_MIN_HOURS,
   creatorStatusShort,
@@ -18,6 +18,7 @@ import { Button } from './Button';
 import { ErrorText } from './Toast';
 import { InviteeSurpriseView } from './SurpriseViews';
 import { colors, radii, shadows, spacing, type } from './theme';
+import { usePushOnce } from './usePushOnce';
 
 export interface SurpriseEntryProps {
   reservationId: string;
@@ -32,6 +33,8 @@ export interface SurpriseEntryProps {
    * nada; com surpresa, o criador vê o status final e ambos têm "Denunciar". Só usa o que a RPC devolve.
    */
   past?: boolean;
+  /** Restaurante da reserva: lista o cardápio no prato opcional da surpresa de comida (D20-03). */
+  restaurantId?: string | null;
 }
 
 export function SurpriseEntry({
@@ -41,7 +44,9 @@ export function SurpriseEntry({
   otherId,
   refreshKey,
   past = false,
+  restaurantId = null,
 }: SurpriseEntryProps) {
+  const push = usePushOnce();
   const [row, setRow] = useState<SurpriseRow | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,14 +73,20 @@ export function SurpriseEntry({
     };
   }, [reservationId, refreshKey, nonce]);
 
-  const params = { reservationId, name: person, other: otherId ?? '', startsAt };
+  const params = {
+    reservationId,
+    name: person,
+    other: otherId ?? '',
+    startsAt,
+    restaurantId: restaurantId ?? '',
+  };
 
   function openStatus() {
-    router.push({ pathname: '/surprise/[reservationId]', params });
+    push({ pathname: '/surprise/[reservationId]', params });
   }
 
   function report(surpriseId: string) {
-    router.push({
+    push({
       pathname: '/report',
       params: { target: otherId ?? '', context: 'surpresa', surprise: surpriseId },
     });
@@ -130,7 +141,7 @@ export function SurpriseEntry({
               title="Planejar uma surpresa"
               variant="secondary"
               icon="gift-outline"
-              onPress={() => router.push({ pathname: '/surprise/plan', params })}
+              onPress={() => push({ pathname: '/surprise/plan', params })}
             />
           </>
         ) : (
@@ -153,7 +164,7 @@ export function SurpriseEntry({
           busy={busy}
           error={error ?? loadError}
           onAccept={() =>
-            router.push({
+            push({
               pathname: '/surprise/accept',
               params: { ...params, surpriseId: view.surpriseId },
             })
@@ -175,6 +186,13 @@ export function SurpriseEntry({
         Sua surpresa
       </Text>
       {status ? <Text style={styles.status}>{creatorStatusShort(status)}</Text> : null}
+      {!past && canPlanAnotherIdea(row) ? (
+        <Button
+          title="Planejar outra ideia"
+          icon="gift-outline"
+          onPress={() => push({ pathname: '/surprise/plan', params: { ...params, again: '1' } })}
+        />
+      ) : null}
       <Button
         title={row.can_edit ? 'Ver e ajustar a surpresa' : 'Ver surpresa'}
         variant="secondary"

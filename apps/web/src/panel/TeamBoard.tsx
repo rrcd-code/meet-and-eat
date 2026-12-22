@@ -11,6 +11,7 @@ import {
   canSeeInvitations,
   canSeeMembers,
   inviteMember,
+  isLastOwner,
   listInvitations,
   listMembers,
   removeMember,
@@ -61,6 +62,7 @@ export function TeamBoard({ restaurantId, role, currentUserId, onLeft }: Props) 
     showInvitations,
     useCallback(() => listInvitations(restaurantId), [restaurantId]),
   );
+  const memberList = members.load.state === 'ok' ? members.load.data : [];
   const [notice, setNotice] = useState<NoticeState>(null);
   const [revoking, setRevoking] = useState<TeamInvitation | null>(null);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
@@ -176,7 +178,7 @@ export function TeamBoard({ restaurantId, role, currentUserId, onLeft }: Props) 
                         <time dateTime={m.linked_at}>{formatDateTime(m.linked_at)}</time>
                       </td>
                       <td>
-                        {canRemoveMember(role, m, currentUserId) ? (
+                        {canRemoveMember(role, m, currentUserId, memberList) ? (
                           <button
                             type="button"
                             className="secondary"
@@ -189,6 +191,10 @@ export function TeamBoard({ restaurantId, role, currentUserId, onLeft }: Props) 
                           >
                             {self ? 'Sair' : 'Remover'}
                           </button>
+                        ) : isLastOwner(memberList, m, currentUserId) ? (
+                          <span className="muted">
+                            Único dono: para sair, o restaurante precisa de outro dono.
+                          </span>
                         ) : (
                           <span className="muted">—</span>
                         )}

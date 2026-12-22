@@ -164,7 +164,13 @@ describe('Criador (US-42, US-44, US-48)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Planejar uma surpresa' }));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/surprise/plan',
-      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: STARTS },
+      params: {
+        reservationId: 'rq1',
+        name: 'Bia',
+        other: 'u2',
+        startsAt: STARTS,
+        restaurantId: '',
+      },
     });
 
     const soon = new Date(Date.now() + 2 * 3600_000).toISOString();
@@ -213,6 +219,7 @@ describe('Criador (US-42, US-44, US-48)', () => {
       reservationId: 'rq1',
       type: 'aniversario',
       note: 'Vela no bolo',
+      menuItemId: null,
     });
     await act(async () => resolve('s1'));
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
@@ -373,7 +380,14 @@ describe('Criador (US-42, US-44, US-48)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Ajustar a surpresa' }));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/surprise/plan',
-      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: STARTS, edit: '1' },
+      params: {
+        reservationId: 'rq1',
+        name: 'Bia',
+        other: 'u2',
+        startsAt: STARTS,
+        edit: '1',
+        restaurantId: '',
+      },
     });
   });
 
@@ -443,6 +457,7 @@ describe('Convidado (US-43, US-47)', () => {
         name: 'Rafa',
         other: 'u1',
         startsAt: STARTS,
+        restaurantId: '',
         surpriseId: 's1',
       },
     });
@@ -707,7 +722,7 @@ describe('Pós-encontro (QA #35 P2-1, US-50)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Ver surpresa' }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/surprise/[reservationId]',
-      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: PAST },
+      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: PAST, restaurantId: '' },
     });
     await fireEvent.press(screen.getByRole('button', { name: 'Denunciar a surpresa' }));
     expect(mockPush).toHaveBeenLastCalledWith({

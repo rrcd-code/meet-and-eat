@@ -3,6 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { formatSlot } from '@/lib/plans-rules';
 import {
+  canPlanAnotherIdea,
   creatorStatusText,
   declineReasonLabel,
   inviteeStatusText,
@@ -121,6 +122,8 @@ interface CreatorProps {
   onEdit?: () => void;
   onCancel?: () => void;
   onReport?: () => void;
+  /** D20-04: "Planejar outra ideia" depois da recusa do restaurante (uma vez; o servidor decide). */
+  onPlanAgain?: () => void;
 }
 
 export function CreatorSurpriseView({
@@ -132,7 +135,9 @@ export function CreatorSurpriseView({
   onEdit,
   onCancel,
   onReport,
+  onPlanAgain,
 }: CreatorProps) {
+  const again = canPlanAnotherIdea(row);
   const typeLabel = surpriseTypeLabel(row.surprise_type);
   const limits = limitLabels(row.invitee_limits);
   const reason = declineReasonLabel(row.decline_reason);
@@ -193,6 +198,15 @@ export function CreatorSurpriseView({
         </View>
       ) : null}
       <Text style={styles.meta}>Custos combinados e pagos no restaurante.</Text>
+      {again && onPlanAgain ? (
+        <>
+          <Text style={styles.body}>
+            Você pode planejar outra ideia uma vez. {person} já aceitou e não recebe um novo
+            convite; os limites que marcou continuam valendo.
+          </Text>
+          <Button title="Planejar outra ideia" disabled={busy} onPress={onPlanAgain} />
+        </>
+      ) : null}
       {row.can_edit && onEdit ? (
         <Button title="Ajustar a surpresa" disabled={busy} onPress={onEdit} />
       ) : null}

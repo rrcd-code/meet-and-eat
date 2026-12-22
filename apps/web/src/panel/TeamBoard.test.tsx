@@ -161,4 +161,34 @@ describe('Equipe do restaurante (M8A-03/04)', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/último dono ativo/);
     expect(onLeft).not.toHaveBeenCalled();
   });
+
+  it('último dono na lista: sem "Sair", com explicação (GK PR #32/#36); o servidor também recusa', async () => {
+    mocked.listMembers.mockResolvedValue([
+      {
+        user_id: 'me',
+        email: 'dono@example.test',
+        display_name: 'Dona Teste',
+        member_role: 'dono',
+        linked_at: FUTURE,
+      },
+      {
+        user_id: 'g1',
+        email: 'gerente@example.test',
+        display_name: 'Gerente Teste',
+        member_role: 'gerente',
+        linked_at: FUTURE,
+      },
+    ]);
+    render(<TeamBoard restaurantId="r1" role="dono" currentUserId="me" />);
+    expect(await screen.findByText(/Único dono: para sair/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sair do restaurante' })).toBeNull();
+    // remover o gerente continua possível
+    expect(screen.getByRole('button', { name: 'Remover Gerente Teste da equipe' })).toBeEnabled();
+  });
+
+  it('com outro dono na lista, "Sair" aparece (a regra de dono ativo fica no servidor)', async () => {
+    render(<TeamBoard restaurantId="r1" role="dono" currentUserId="me" />);
+    expect(await screen.findByRole('button', { name: 'Sair do restaurante' })).toBeInTheDocument();
+    expect(screen.queryByText(/Único dono/)).toBeNull();
+  });
 });
