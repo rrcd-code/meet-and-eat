@@ -26,6 +26,15 @@ Respostas do usuário em 2026-12-22, segunda rodada (D-19, CONFIRMADO):
 | C-7 | Tipos de surpresa e limites do convidado: **listas fechadas + uma observação curta moderada** para o restaurante. |
 | C-8 | Selo "bom para os dois": **não**. Cada pessoa vê só os próprios filtros. |
 
+Respostas do usuário em 2026-12-22 16:55, terceira rodada (D-20, CONFIRMADO):
+
+| # | Decisão |
+| - | ------- |
+| C-9 | `pedido_de_namoro` × limite `nada_em_publico` é **conflito** (mesmo tratamento dos outros conflitos tipo × limite). |
+| C-10 | "Compatível comigo" (US-36): **só a etiqueta exata**, sem inferência (vegano não conta para vegetariano). |
+| C-11 | Surpresa de comida especial: o criador **pode, opcionalmente,** escolher um prato **disponível** do cardápio do restaurante da reserva. O convidado nunca vê o prato; o restaurante vê o nome e um aviso se o prato depois ficar esgotado ou oculto. |
+| C-12 | O restaurante **não** pede ajuste por enquanto. Se o restaurante recusar (com motivo), quem criou pode criar **uma** nova ideia na mesma reserva (no máximo 1 tentativa extra). Recusa ou revogação do convidado e cancelamento (criador, restaurante, admin) não liberam outra. O convidado não fica sabendo da tentativa anterior. |
+
 Fora do escopo (não pedido): pedido/compra de pratos pelo app, pagamento, sinal/caução, avaliação de pratos, importação automática de cardápio (PDF/iFood), IA para descrever pratos, push (ADR-006 sem FCM aprovado).
 
 ## 2. Dependências e premissas
@@ -57,10 +66,10 @@ Fora do escopo (não pedido): pedido/compra de pratos pelo app, pagamento, sinal
 ### 5.1 Regras gerais (PROPOSTA salvo indicação)
 
 - **Pré-condição anti-assédio:** só existe surpresa em **reserva `confirmed`** pelo restaurante, com match ativo, sem bloqueio, ambos com conta ativa.
-- **Quem cria:** qualquer um dos dois participantes. **Uma surpresa por reserva** (PROPOSTA, OQ-D18-06): enquanto houver uma ativa, o outro não cria. Se o convidado recusar, não se cria outra surpresa para essa reserva.
+- **Quem cria:** qualquer um dos dois participantes. **Uma surpresa por reserva** (PROPOSTA, OQ-D18-06): enquanto houver uma ativa, o outro não cria. Se o convidado recusar, não se cria outra surpresa para essa reserva. **Exceção (CONFIRMADO, C-12):** depois de recusa do restaurante, o mesmo criador pode criar uma nova ideia (uma vez).
 - **Tipos (lista fechada CONFIRMADA em C-7; itens e slugs PROPOSTA — o pedido citou comida específica, aniversário, pedido de namoro e música):** `comida_especifica` (pode apontar um item do cardápio), `aniversario`, `pedido_de_namoro`, `musica`, `decoracao`, `outro`. Mais **uma observação curta** de até 200 caracteres para o restaurante (C-7), vista só pelo criador e pelo restaurante.
 - **Limites do convidado (lista fechada CONFIRMADA em C-7; códigos PROPOSTA — o pedido citou "sem música ao vivo" e "nada em público"):** `sem_musica_ao_vivo`, `nada_em_publico` (sem plateia/anúncio no salão), `sem_fotos_ou_video`, `sem_alcool`, `sem_decoracao_chamativa`; mais uma observação curta opcional de até 140 caracteres para o restaurante (o criador também vê — PROPOSTA; o campo avisa "O restaurante e quem preparou a surpresa vão ler").
-- **Moderação das observações (PROPOSTA, C-7 "moderada"):** o servidor recusa links, e-mails, telefones e @perfis; o texto entra na evidência de denúncia (US-50) e o admin pode ocultá-lo. Sem serviço pago de moderação. O servidor recusa combinações incompatíveis (ex.: tipo `musica` × `sem_musica_ao_vivo`).
+- **Moderação das observações (PROPOSTA, C-7 "moderada"):** o servidor recusa links, e-mails, telefones e @perfis; o texto entra na evidência de denúncia (US-50) e o admin pode ocultá-lo. Sem serviço pago de moderação. O servidor recusa combinações incompatíveis (ex.: tipo `musica` × `sem_musica_ao_vivo`; `pedido_de_namoro` × `nada_em_publico` — CONFIRMADO, C-9).
 - **Ordem:** convidado primeiro, depois restaurante (C-2, C-3). O restaurante só vê a surpresa depois do aceite do convidado.
 - **Sem pagamento no app** (C-4): a tela diz "Custos combinados e pagos no restaurante".
 
@@ -79,7 +88,7 @@ Prazos PROPOSTA (`app_config`): convidado responde em até **24 h** ou até **6 
 
 | ID | História | Critérios de aceite | Rótulo |
 | -- | -------- | ------------------- | ------ |
-| US-42 | Como participante de uma reserva confirmada, quero preparar uma surpresa | **Dado** reserva `confirmed` com ≥ 12 h de antecedência, **quando** escolho tipo, observação curta e (opcional) item disponível do cardápio, **então** a surpresa nasce em `aguardando_convidado`. **Dado** reserva pendente/cancelada, match inativo, bloqueio ou prazo vencido, **então** o servidor recusa. Segunda surpresa na mesma reserva (de qualquer dos dois) é recusada; nova surpresa após recusa do convidado é recusada. | Surpresa e consentimento CONFIRMADO (C-2); catálogo de tipos/slugs e pré-condições PROPOSTA |
+| US-42 | Como participante de uma reserva confirmada, quero preparar uma surpresa | **Dado** reserva `confirmed` com ≥ 12 h de antecedência, **quando** escolho tipo, observação curta e (opcional) item disponível do cardápio, **então** a surpresa nasce em `aguardando_convidado`. **Dado** reserva pendente/cancelada, match inativo, bloqueio ou prazo vencido, **então** o servidor recusa. Segunda surpresa na mesma reserva (de qualquer dos dois) é recusada; nova surpresa após recusa do convidado é recusada. **Dado** a surpresa recusada pelo restaurante, **quando** o mesmo criador cria outra ideia (≥ 12 h antes), **então** ela nasce como nova pergunta ao convidado, sem sinal da anterior; uma terceira é recusada (C-12). **Dado** item do cardápio indisponível, oculto ou de outro restaurante, **então** o servidor recusa (C-11). | Surpresa e consentimento CONFIRMADO (C-2); catálogo de tipos/slugs e pré-condições PROPOSTA |
 | US-43 | Como convidado, quero ser perguntado se aceito uma surpresa, sabendo só que ela existe | **Quando** abro o encontro, **então** vejo "Fulano preparou uma surpresa para o encontro. Você aceita?" com Aceitar / Recusar e a lista de limites opcionais. A resposta da API para o convidado **não contém** tipo, observação nem item (teste de API). Recusar não mostra motivo ao criador e não cancela a reserva. Texto neutro: recusar é normal e não exige justificativa. | CONFIRMADO (C-2) |
 | US-44 | Como criador, quero ver a resposta e os limites e ajustar a surpresa | **Dado** aceite sem conflito, **então** status `aguardando_restaurante` e vejo os limites. **Dado** conflito, **então** `ajuste_necessario`; ao editar, o servidor valida de novo. **Dado** recusa, **então** vejo "A surpresa não foi aceita" sem detalhes. | PROPOSTA |
 | US-45 | Como dono ou gerente, quero aceitar ou recusar a surpresa com motivo | **Dado** surpresa `aguardando_restaurante` do meu restaurante, **quando** aceito, **então** ela vai para `confirmada` e o histórico grava data, hora e quem decidiu (como GK11-1). **Quando** recuso, **então** preciso escolher um motivo (`nao_oferecemos`, `sem_estrutura_no_horario`, `item_indisponivel`, `outro`) e posso escrever até 200 caracteres; o criador vê o motivo e o convidado vê só "A surpresa não vai acontecer". **Dado** funcionário do mesmo restaurante, **quando** tenta aceitar ou recusar pela API, **então** recebe erro (ele só lê — US-46). **Dado** membro de outro restaurante, **quando** tenta ler ou decidir, **então** recebe erro (acesso cruzado). | Aceite do restaurante CONFIRMADO (C-3); quem decide (dono/gerente), leitura do funcionário e motivos PROPOSTA (D19-03) |
@@ -163,7 +172,7 @@ Gate: testes de papel (dono/gerente/funcionário) e de acesso cruzado do cardáp
 | OQ-D18-03 | Preço obrigatório ou "sob consulta"? | OPEN QUESTION — padrão PROPOSTA: obrigatório (implementado assim no M8-A) |
 | OQ-D18-04 | Bucket das fotos do cardápio | OPEN QUESTION — padrão PROPOSTA: leitura pública, upload só por dono/gerente (implementado assim no M8-A) |
 | OQ-D18-05 | Prazos (revogar 2 h; convidado 24 h/6 h; restaurante 3 h; criar 12 h) | OPEN QUESTION — padrão PROPOSTA: os valores acima, em `app_config` |
-| OQ-D18-06 | Os dois podem fazer surpresa no mesmo encontro? | OPEN QUESTION — padrão PROPOSTA: uma surpresa por reserva |
+| OQ-D18-06 | Os dois podem fazer surpresa no mesmo encontro? | OPEN QUESTION — padrão PROPOSTA: uma surpresa por reserva; tentativa extra após recusa do restaurante **CONFIRMADA** (C-12, D-20) |
 | OQ-D18-07 | Tipos e limites | **RESPONDIDA** (C-7): listas fechadas + observação curta moderada |
 | OQ-D18-08 | Jurídico: base legal, papel do restaurante, retenção | **Decidir depois** (usuário) — checklist jurídico do M6 |
 | OQ-D18-09 | Aprovar o Marco 8? | **RESPONDIDA** (C-5, D-19): aprovado |
