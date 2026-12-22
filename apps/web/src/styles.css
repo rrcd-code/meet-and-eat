@@ -606,3 +606,52 @@ table.metrics caption {
     justify-items: start;
   }
 }
+
+/* Surpresas (M8-C painel) */
+.badge-count {
+  background: #8c1d14;
+  color: #fff;
+  margin: 0 0 0 6px;
+}
+.badge-surprise {
+  background: #efe3f7;
+  color: #5a2378;
+}
+.badge-surprise-aguardando_restaurante {
+  background: #fff1c7;
+  color: #6b4a00;
+}
+.badge-surprise-confirmada,
+.badge-surprise-realizada {
+  background: #d8f3e0;
+  color: #1f6b3a;
+}
+.badge-surprise-recusada_restaurante,
+.badge-surprise-cancelada,
+.badge-surprise-revogada,
+.badge-surprise-expirada {
+  background: #ece7e4;
+  color: #4d4038;
+}
+.surprises {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.surprise h3 {
+  margin: 0 0 4px;
+}
+.limits {
+  margin: 0;
+  padding-left: 18px;
+}
+.moderation-notes {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.report-surprise {
+  margin-top: 16px;
+}

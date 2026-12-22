@@ -24,7 +24,11 @@ import { canSeeTeam } from './lib/team-view';
 import { LeaveRestaurant } from './panel/LeaveRestaurant';
 import { MenuBoard } from './panel/MenuBoard';
 import { MyInvitations } from './panel/MyInvitations';
+import { SurpriseBoard } from './panel/SurpriseBoard';
 import { TeamBoard } from './panel/TeamBoard';
+import { useSurprises } from './panel/useSurprises';
+import { SurpriseModeration } from './admin/SurpriseModeration';
+import { pendingCount, statusLabel, type RestaurantSurprise } from './lib/surprise-view';
 
 interface Props {
   /** Operador: cabeçalho próprio com "Sair". Admin (M4-11): embutido na área admin, sem cabeçalho. */
@@ -34,7 +38,7 @@ interface Props {
   currentUserId?: string | null;
 }
 
-type Section = 'pedidos' | 'cardapio' | 'equipe';
+type Section = 'pedidos' | 'surpresas' | 'cardapio' | 'equipe';
 
 type Load<T> =
   { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T };
@@ -44,6 +48,7 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
   const [restaurants, setRestaurants] = useState<Load<OperatorRestaurant[]>>({ state: 'loading' });
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('pedidos');
+  const [moderating, setModerating] = useState<string | null>(null);
   const selectId = useId();
 
   const loadRestaurants = useCallback(() => {
@@ -67,8 +72,18 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
   const role: PanelRole | null = current
     ? (current.member_role ?? (isAdmin ? 'admin' : 'funcionario'))
     : null;
-  const sections: { value: Section; label: string }[] = [
+  // Membro do restaurante: carrega sempre (badge) e atualiza a cada 30 s. Admin: só ao abrir a seção, sem
+  // atualização automática, porque cada leitura dele é auditada (GK PR #34 P3-1).
+  const surprises = useSurprises(
+    restaurantId,
+    role !== null && (!isAdmin || section === 'surpresas'),
+    !isAdmin,
+  );
+  const surpriseList = surprises.load.state === 'ok' ? surprises.load.data : [];
+  const pendingSurprises = pendingCount(surpriseList);
+  const sections: { value: Section; label: string; badge?: number }[] = [
     { value: 'pedidos', label: 'Pedidos' },
+    { value: 'surpresas', label: 'Surpresas', badge: isAdmin ? 0 : pendingSurprises },
     { value: 'cardapio', label: 'Cardápio' },
     ...(canSeeTeam(role) ? [{ value: 'equipe' as const, label: 'Equipe' }] : []),
   ];
@@ -144,7 +159,10 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
           <select
             id={selectId}
             value={restaurantId ?? ''}
-            onChange={(e) => setRestaurantId(e.target.value)}
+            onChange={(e) => {
+              setModerating(null);
+              setRestaurantId(e.target.value);
+            }}
           >
             {list.map((r) => (
               <option key={r.restaurant_id} value={r.restaurant_id}>
@@ -164,9 +182,18 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
                 type="button"
                 className="chip"
                 aria-current={activeSection === s.value ? 'page' : undefined}
-                onClick={() => setSection(s.value)}
+                aria-label={s.badge ? `${s.label}, ${s.badge} aguardando decisão` : undefined}
+                onClick={() => {
+                  setModerating(null);
+                  setSection(s.value);
+                }}
               >
                 {s.label}
+                {s.badge ? (
+                  <span className="badge badge-count" aria-hidden="true">
+                    {s.badge}
+                  </span>
+                ) : null}
               </button>
             ))}
           </nav>
@@ -175,6 +202,31 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
               key={restaurantId}
               restaurantId={restaurantId}
               allowDecide={canDecideReservations(role)}
+              surprises={isAdmin ? [] : surpriseList}
+              onOpenSurprises={() => setSection('surpresas')}
+            />
+          ) : null}
+          {activeSection === 'surpresas' && moderating ? (
+            <SurpriseModeration
+              key={moderating}
+              surpriseId={moderating}
+              backLabel="Voltar às surpresas"
+              onBack={() => {
+                setModerating(null);
+                surprises.refresh();
+                // a lista volta a ser montada: o foco vai para o título dela
+                window.setTimeout(() => document.getElementById('surpresas-titulo')?.focus(), 0);
+              }}
+            />
+          ) : null}
+          {activeSection === 'surpresas' && !moderating ? (
+            <SurpriseBoard
+              key={restaurantId}
+              load={surprises.load}
+              role={role}
+              refreshing={surprises.refreshing}
+              onRefresh={surprises.refresh}
+              onModerate={isAdmin ? (id) => setModerating(id) : undefined}
             />
           ) : null}
           {activeSection === 'cardapio' ? (
@@ -201,9 +253,14 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
 function RequestBoard({
   restaurantId,
   allowDecide,
+  surprises,
+  onOpenSurprises,
 }: {
   restaurantId: string;
   allowDecide: boolean;
+  /** Surpresas já carregadas (membros do restaurante): badge no pedido correspondente. */
+  surprises: RestaurantSurprise[];
+  onOpenSurprises: () => void;
 }) {
   const [filter, setFilter] = useState<StatusFilter>('pending');
   const [requests, setRequests] = useState<Load<RestaurantRequest[]>>({ state: 'loading' });
@@ -395,6 +452,8 @@ function RequestBoard({
                 <RequestRow
                   key={r.request_id}
                   request={r}
+                  surprise={surprises.find((s) => s.request_id === r.request_id) ?? null}
+                  onOpenSurprises={onOpenSurprises}
                   past={past}
                   decidable={decidable}
                   busy={busyId !== null}
@@ -431,6 +490,8 @@ function RequestBoard({
 
 interface RowProps {
   request: RestaurantRequest;
+  surprise: RestaurantSurprise | null;
+  onOpenSurprises: () => void;
   past: boolean;
   decidable: boolean;
   busy: boolean;
@@ -457,6 +518,19 @@ function RequestRow(props: RowProps) {
           {past ? <span className="badge badge-past">horário passou</span> : null}
           {r.status === 'declined' && r.decline_reason ? (
             <p className="reason">Motivo: {r.decline_reason}</p>
+          ) : null}
+          {props.surprise ? (
+            <p>
+              <button
+                type="button"
+                className="link"
+                onClick={props.onOpenSurprises}
+                aria-label={`Ver surpresa deste pedido (${statusLabel(props.surprise.status)})`}
+              >
+                <span className="badge badge-surprise">Surpresa</span>{' '}
+                {statusLabel(props.surprise.status)}
+              </button>
+            </p>
           ) : null}
         </td>
         <td>

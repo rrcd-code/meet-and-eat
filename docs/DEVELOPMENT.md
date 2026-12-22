@@ -152,6 +152,54 @@ where r.name = 'Cozinha Exemplo Mar' and u.email = 'funcionario@exemplo.com';
 
 (A conta precisa existir: entre uma vez pelo app ou convide pelo painel.)
 
+### Surpresas no painel (Marco 8-C, painel)
+
+O painel do restaurante ganhou a seção **Surpresas** (badge com o número de surpresas aguardando decisão, também no pedido de reserva correspondente). Só aparecem surpresas que o convidado já aceitou sem conflito (`restaurant_list_surprises`). O card mostra só o que a RPC devolve: "Surpresa para o titular da reserva" ou "Surpresa para o acompanhante", status, horário, prazo ("Decidir até" = horário − 3 h, PROPOSTA OQ-D18-05), tipo, item, observações moderadas e limites do convidado — **nunca nome nem id de usuário**.
+
+| Papel | Surpresas |
+| ----- | --------- |
+| Dono / Gerente | aceitar (confirmação), recusar (motivo da lista fechada obrigatório + texto opcional ≤ 200), cancelar confirmada antes do horário (motivo obrigatório) |
+| Funcionário | só lê (sem botões) |
+| Admin (aba "Painel do restaurante" → Surpresas) | lê (cada leitura é auditada, `surprises_listed`; sem atualização automática) e **Moderar**: ocultar/reexibir observações (nota obrigatória para ocultar) e cancelar com nota. Não aceita nem recusa pelo restaurante (M8C-10) |
+
+Denúncias com contexto **Surpresa** (aba Denúncias) têm "Ver cópia da surpresa" (leitura auditada) e "Moderar a surpresa atual".
+
+**Receita local (dados fictícios).** O seed não cria usuários do app. Crie duas contas fictícias pelo app no emulador (ex.: `ana.teste@exemplo.com`, `bruno.teste@exemplo.com`) ou no Studio (Authentication → Add user) e rode no SQL Editor do Studio:
+
+```sql
+-- 1) perfis ativos + match + reserva confirmada no "Cozinha Exemplo Mar" daqui a 2 dias (tudo fictício)
+update public.profiles set status = 'active', display_name = 'Pessoa Teste'
+  where id in (select id from auth.users where email in ('ana.teste@exemplo.com', 'bruno.teste@exemplo.com'));
+with u as (
+  select (select id from auth.users where email = 'ana.teste@exemplo.com') a,
+         (select id from auth.users where email = 'bruno.teste@exemplo.com') b
+)
+insert into public.matches (user_a, user_b) select least(a, b), greatest(a, b) from u on conflict do nothing;
+insert into public.reservation_requests (match_id, proposer_id, restaurant_id, starts_at, contact_first_name, status)
+select m.id, (select id from auth.users where email = 'ana.teste@exemplo.com'), r.id, now() + interval '48 hours', 'Ana', 'confirmed'
+from public.matches m, public.restaurants r
+where r.name = 'Cozinha Exemplo Mar'
+  and (select id from auth.users where email = 'ana.teste@exemplo.com') in (m.user_a, m.user_b)
+  and (select id from auth.users where email = 'bruno.teste@exemplo.com') in (m.user_a, m.user_b);
+-- 2) surpresa de Bruno para Ana (titular), já aceita por ela, aguardando o restaurante
+insert into public.surprises (reservation_id, restaurant_id, starts_at, creator_id, invitee_id, invitee_is_holder,
+  surprise_type, creator_note, status, invitee_deadline, invitee_accepted_at, sent_to_restaurant_at, invitee_limits, invitee_note)
+select rr.id, rr.restaurant_id, rr.starts_at, (select id from auth.users where email = 'bruno.teste@exemplo.com'), rr.proposer_id, true,
+  'aniversario', 'Vela no bolo, por favor', 'aguardando_restaurante', now() + interval '1 hour', now(), now(),
+  '{sem_alcool,nada_em_publico}', 'Prefiro discreto'
+from public.reservation_requests rr
+where rr.contact_first_name = 'Ana' and rr.status = 'confirmed' order by rr.created_at desc limit 1;
+```
+
+(O caminho completo pelo app também funciona: Bruno cria a surpresa no encontro confirmado e Ana aceita — `feat/m8-app-surpresa`.) Depois:
+
+1. `pnpm --filter @meet-and-eat/web dev`, entre com `operador@exemplo.com` (dono) → badge **Surpresas 1** → card "Surpresa para o titular da reserva" sem nomes.
+2. **Recusar** sem motivo → aviso no campo; escolha "Sem estrutura no horário" e envie. Texto com `@`, link ou telefone volta com o erro de contato (`note_not_allowed`) e o diálogo segue aberto. Ou **Aceitar** → confirmada → "Cancelar surpresa" (motivo obrigatório).
+3. Funcionário (receita da seção acima) → Surpresas sem botões.
+4. `admin@exemplo.com` → Painel do restaurante → Surpresas → **Moderar** → ocultar a observação (nota obrigatória); o dono deixa de ver o texto. Confira a auditoria: `select action, entity_id from public.audit_log where action in ('surprises_listed', 'surprise_viewed', 'surprise_note_hidden') order by created_at desc;`.
+
+**Testes.** Painel: `pnpm --filter @meet-and-eat/web test` (inclui `SurpriseBoard`, `SurpriseModeration`, `surprise-view` e a integração em `RestaurantPanel.test.tsx`). Banco: `pnpm db:test` (arquivo `12_m8c_panel_followups.test.sql`). Sem a CLI do Supabase, um Postgres 16 com o stub mínimo de `auth`/`storage` + shim do pgTAP roda as migrations e os testes em ordem (receita usada pelos agentes: `pg_ctl … start`, aplicar `supabase/migrations/*.sql` em ordem, rodar cada `supabase/tests/database/*.sql` sem a linha `create extension pgtap`, `pg_ctl … stop`).
+
 ## Verificações (as mesmas do CI)
 
 ```bash

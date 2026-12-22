@@ -4,8 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReportDetail, ReportRow } from '../lib/admin-view';
 
 vi.mock('../lib/admin', async () => (await import('./test-mocks')).adminLibMock());
+vi.mock('../lib/surprises', async () =>
+  (await import('../panel/surprise-mocks')).surpriseLibMock(),
+);
 
 import * as api from '../lib/admin';
+import * as surpriseApi from '../lib/surprises';
 import { AdminError } from '../lib/admin-view';
 import { ReportsTab } from './ReportsTab';
 
@@ -194,5 +198,53 @@ describe('Denúncias (US-27)', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Ver denúncia contra Carla' })).toHaveFocus(),
     );
+  });
+});
+
+describe('Denúncia de surpresa (US-50)', () => {
+  it('cópia da surpresa só carrega quando o admin pede; leva à moderação', async () => {
+    mocked.listReports.mockResolvedValue([{ ...row, context: 'surpresa' }]);
+    mocked.getReport.mockResolvedValue({ ...detail, context: 'surpresa' });
+    vi.mocked(surpriseApi.adminGetReportSurprise).mockResolvedValue({
+      surprise_id: 'sid-r',
+      captured_at: '2026-12-22T10:00:00Z',
+      reporter_role: 'convidado',
+      status: 'confirmada',
+      type: 'pedido_de_namoro',
+      creator_note: 'Nota sintética da denúncia',
+      invitee_limits: ['nada_em_publico'],
+      invitee_note: null,
+      menu_item_name: null,
+      decline_reason: null,
+      decline_text: null,
+      starts_at: '2026-12-30T20:00:00Z',
+    });
+    vi.mocked(surpriseApi.adminGetSurprise).mockResolvedValue({
+      surprise_id: 'sid-r',
+      status: 'confirmada',
+      type: 'pedido_de_namoro',
+      menu_item_id: null,
+      creator_note: 'Nota sintética da denúncia',
+      creator_note_hidden: false,
+      invitee_limits: ['nada_em_publico'],
+      invitee_note: null,
+      invitee_note_hidden: false,
+      decline_reason: null,
+      decline_text: null,
+      decline_text_hidden: false,
+      starts_at: '2026-12-30T20:00:00Z',
+      history: [],
+    });
+    const user = await openDetail();
+    expect(screen.getAllByText('Surpresa').length).toBeGreaterThan(0);
+    expect(surpriseApi.adminGetReportSurprise).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /Ver cópia da surpresa/ }));
+    expect(await screen.findByText('Pedido de namoro')).toBeInTheDocument();
+    expect(surpriseApi.adminGetReportSurprise).toHaveBeenCalledWith('rep-1');
+    await user.click(screen.getByRole('button', { name: 'Moderar a surpresa atual' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Moderação da surpresa' }),
+    ).toBeInTheDocument();
+    expect(surpriseApi.adminGetSurprise).toHaveBeenCalledWith('sid-r');
   });
 });

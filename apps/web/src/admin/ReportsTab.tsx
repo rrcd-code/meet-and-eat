@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { ReportSurprise } from './ReportSurprise';
 import { ConfirmDialog } from '../components/Dialog';
 import {
   ACTION_TEXT,
@@ -334,6 +335,10 @@ function ReportBody({ report: r, busy, onAction, onOpenPhotos }: BodyProps) {
         </ol>
       )}
       <p className="muted">A identidade de quem denunciou não é exibida.</p>
+
+      {r.context === 'surpresa' ? (
+        <ReportSurprise key={r.report_id} reportId={r.report_id} />
+      ) : null}
 
       <div className="actions">
         {r.status === 'open'

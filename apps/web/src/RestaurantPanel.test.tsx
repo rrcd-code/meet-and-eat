@@ -19,6 +19,7 @@ vi.mock('./lib/team', async () => ({
   listInvitations: vi.fn().mockResolvedValue([]),
   removeMember: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('./lib/surprises', async () => (await import('./panel/surprise-mocks')).surpriseLibMock());
 vi.mock('./lib/menu', async () => ({
   ...(await vi.importActual<typeof import('./lib/menu-view')>('./lib/menu-view')),
   getMenu: vi.fn().mockResolvedValue([]),
@@ -27,6 +28,8 @@ vi.mock('./lib/menu', async () => ({
 
 import * as api from './lib/reservations';
 import { removeMember } from './lib/team';
+import * as surpriseApi from './lib/surprises';
+import type { RestaurantSurprise } from './lib/surprise-view';
 import { ReservationError } from './lib/reservation-view';
 import { RestaurantPanel } from './RestaurantPanel';
 
@@ -386,7 +389,7 @@ describe('Papéis no painel (M8A-10)', () => {
       within(nav)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Pedidos', 'Cardápio']);
+    ).toEqual(['Pedidos', 'Surpresas', 'Cardápio']);
   });
 
   it('sem papel na resposta: menor privilégio (só leitura)', async () => {
@@ -410,7 +413,7 @@ describe('Papéis no painel (M8A-10)', () => {
         within(nav)
           .getAllByRole('button')
           .map((b) => b.textContent),
-      ).toEqual(['Pedidos', 'Cardápio', 'Equipe']);
+      ).toEqual(['Pedidos', 'Surpresas', 'Cardápio', 'Equipe']);
       await userEvent.setup().click(within(nav).getByRole('button', { name: 'Cardápio' }));
       expect(await screen.findByText(/cardápio está vazio/)).toBeInTheDocument();
       expect(within(nav).getByRole('button', { name: 'Cardápio' })).toHaveAttribute(
@@ -483,5 +486,93 @@ describe('Painel do restaurante aberto pelo admin (M4-11)', () => {
     mocked.getOperatorRestaurants.mockResolvedValue([]);
     render(<RestaurantPanel mode="admin" />);
     expect(await screen.findByText('Nenhum restaurante ativo.')).toBeInTheDocument();
+  });
+});
+
+describe('Surpresas no painel (M8-C painel)', () => {
+  const pendingSurprise: RestaurantSurprise = {
+    surprise_id: 's-1',
+    request_id: 'q-futuro',
+    recipient: 'titular',
+    recipient_label: 'Surpresa para o titular da reserva',
+    status: 'aguardando_restaurante',
+    surprise_type: 'decoracao',
+    menu_item_id: null,
+    menu_item_name: null,
+    creator_note: null,
+    invitee_limits: [],
+    invitee_note: null,
+    starts_at: new Date(Date.now() + 48 * HOUR).toISOString(),
+    decline_reason: null,
+    decline_text: null,
+    decided_at: null,
+    can_decide: true,
+    updated_at: new Date().toISOString(),
+  };
+
+  it('badge na seção e no pedido; o link abre a lista de surpresas', async () => {
+    vi.mocked(surpriseApi.listSurprises).mockResolvedValue([pendingSurprise]);
+    const user = await renderPanel();
+    const nav = screen.getByRole('navigation', { name: 'Seções do restaurante' });
+    expect(
+      await within(nav).findByRole('button', { name: 'Surpresas, 1 aguardando decisão' }),
+    ).toBeInTheDocument();
+    const link = await screen.findByRole('button', {
+      name: 'Ver surpresa deste pedido (Aguardando sua decisão)',
+    });
+    await user.click(link);
+    expect(await screen.findByText('Surpresa para o titular da reserva')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Aceitar:/ })).toBeInTheDocument();
+    expect(surpriseApi.listSurprises).toHaveBeenCalledWith('r1');
+  });
+
+  it('funcionário abre Surpresas e não vê botões de decisão', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'funcionario' },
+    ]);
+    vi.mocked(surpriseApi.listSurprises).mockResolvedValue([pendingSurprise]);
+    const user = await renderPanel();
+    const nav = screen.getByRole('navigation', { name: 'Seções do restaurante' });
+    await user.click(within(nav).getByRole('button', { name: /Surpresas/ }));
+    expect(await screen.findByText('Surpresa para o titular da reserva')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Aceitar|Recusar/ })).not.toBeInTheDocument();
+  });
+
+  it('admin só lê a lista (auditada) ao abrir a seção e modera pela tela própria', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'admin' },
+    ]);
+    vi.mocked(surpriseApi.listSurprises).mockResolvedValue([
+      { ...pendingSurprise, can_decide: false },
+    ]);
+    vi.mocked(surpriseApi.adminGetSurprise).mockResolvedValue({
+      surprise_id: 's-1',
+      status: 'aguardando_restaurante',
+      type: 'decoracao',
+      menu_item_id: null,
+      creator_note: null,
+      creator_note_hidden: false,
+      invitee_limits: [],
+      invitee_note: null,
+      invitee_note_hidden: false,
+      decline_reason: null,
+      decline_text: null,
+      decline_text_hidden: false,
+      starts_at: pendingSurprise.starts_at,
+      history: [],
+    });
+    render(<RestaurantPanel mode="admin" />);
+    await screen.findByRole('table');
+    expect(surpriseApi.listSurprises).not.toHaveBeenCalled();
+    const user = userEvent.setup();
+    const nav = screen.getByRole('navigation', { name: 'Seções do restaurante' });
+    await user.click(within(nav).getByRole('button', { name: 'Surpresas' }));
+    await screen.findByText('Surpresa para o titular da reserva');
+    expect(surpriseApi.listSurprises).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Aceitar:/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Moderar:/ }));
+    expect(await screen.findByRole('heading', { name: 'Moderação da surpresa' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Voltar às surpresas' }));
+    expect(await screen.findByText('Surpresa para o titular da reserva')).toBeInTheDocument();
   });
 });
