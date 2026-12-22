@@ -377,6 +377,17 @@ export interface OperatorRow {
   restaurant_id: string;
   restaurant_name: string;
   linked_at: string;
+  /** Papel no restaurante (Marco 8-A): dono | gerente | funcionario. */
+  member_role?: MemberRole;
+}
+
+export type MemberRole = 'dono' | 'gerente' | 'funcionario';
+
+export function memberRoleLabel(role: string | null | undefined): string {
+  if (role === 'dono') return 'Dono';
+  if (role === 'gerente') return 'Gerente';
+  if (role === 'funcionario') return 'Funcionário';
+  return '—';
 }
 
 export type InviteResult = 'invited' | 'linked';

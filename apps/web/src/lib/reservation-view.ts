@@ -6,6 +6,8 @@ export type RequestStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled';
 export interface OperatorRestaurant {
   restaurant_id: string;
   name: string;
+  /** Papel de quem está logado (Marco 8-A): dono | gerente | funcionario | admin. */
+  member_role?: 'dono' | 'gerente' | 'funcionario' | 'admin';
 }
 
 export interface RestaurantRequest {

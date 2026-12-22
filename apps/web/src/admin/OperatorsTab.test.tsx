@@ -18,6 +18,7 @@ const op: OperatorRow = {
   restaurant_id: 'r-mar',
   restaurant_name: 'Cozinha Mar',
   linked_at: '2026-12-01T10:00:00Z',
+  member_role: 'dono',
 };
 
 const restaurant = {

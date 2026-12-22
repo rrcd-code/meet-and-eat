@@ -1,5 +1,9 @@
-// Edge Function: convite de operador de restaurante por e-mail (US-31, Marco 5).
-// POST { email, restaurant_id } com o JWT de um admin no Authorization.
+// Edge Function: convite de membro de restaurante por e-mail (US-31, Marco 5; papéis no Marco 8-A, D-18).
+// POST { email, restaurant_id, role? } — role: 'dono' (padrão) | 'gerente' | 'funcionario'.
+//   * dono: só o ADMIN convida (fluxo abaixo, inalterado).
+//   * gerente/funcionario: só o DONO do restaurante convida (inviteMember, mais abaixo). CONFIRMADO 2026-12-22.
+//     O convite fica PENDENTE até a pessoa aceitar no painel; resposta neutra { status: 'sent' } (não revela conta).
+// Fluxo do admin (role = dono), com o JWT de um admin no Authorization:
 // 1. Confere que quem chama é admin ativo chamando uma RPC de admin COM O JWT DE QUEM CHAMA.
 // 2. Com a service role (só aqui, no servidor): confere o restaurante e, se a conta NÃO existia antes desta
 //    chamada (admin_find_user_by_email),
@@ -9,6 +13,7 @@
 // Resposta: { status: 'invited' | 'linked' } ou { error: '<codigo>' } (conta alvo inelegível: `account_not_eligible`). Nunca expor a service role ao cliente.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { jsonResponse, preflight } from '../_shared/cors.ts';
+import { runOwnerInvite } from './owner-response.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +49,7 @@ async function handle(req: Request): Promise<Response> {
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !anonKey || !serviceKey) return json(500, { error: 'server_not_configured' });
 
-  let body: { email?: unknown; restaurant_id?: unknown };
+  let body: { email?: unknown; restaurant_id?: unknown; role?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -54,6 +59,10 @@ async function handle(req: Request): Promise<Response> {
   const restaurantId = typeof body.restaurant_id === 'string' ? body.restaurant_id : '';
   if (!EMAIL_RE.test(email) || email.length > 254) return json(400, { error: 'invalid_email' });
   if (!UUID_RE.test(restaurantId)) return json(400, { error: 'invalid_restaurant' });
+  const role = body.role === undefined || body.role === null ? 'dono' : body.role;
+  if (role !== 'dono' && role !== 'gerente' && role !== 'funcionario') {
+    return json(400, { error: 'invalid_role' });
+  }
 
   // 1. Quem chama é admin? (a RPC checa private.is_admin() com o JWT de quem chama)
   const asCaller = createClient(url, anonKey, {
@@ -62,6 +71,9 @@ async function handle(req: Request): Promise<Response> {
   });
   const { data: userData, error: userError } = await asCaller.auth.getUser();
   if (userError || !userData.user) return json(401, { error: 'invalid_session' });
+  if (role !== 'dono') {
+    return inviteMember(json, asCaller, url, anonKey, serviceKey, userData.user.id, email, restaurantId, role);
+  }
   const { error: adminError } = await asCaller.rpc('admin_list_operators', {
     p_restaurant_id: restaurantId,
   });
@@ -144,4 +156,71 @@ async function handle(req: Request): Promise<Response> {
   }
 
   return json(200, { status });
+}
+
+type Json = (status: number, body: unknown) => Response;
+
+// EdgeRuntime.waitUntil (Supabase Edge Runtime): o processamento continua depois da resposta.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+// Dono convida gerente/funcionário do PRÓPRIO restaurante (QA e Gatekeeper do PR #31).
+// 1. Confere com o JWT de quem chama que ele é dono do restaurante (get_operator_restaurants traz o papel).
+// 2. member_create_invitation (service role): papel, dono, limite de tentativas/hora e convite PENDENTE, sem olhar
+//    se o e-mail tem conta. O vínculo só nasce quando a pessoa aceita no painel (accept_restaurant_invitation).
+// 3. Aviso por e-mail em segundo plano; resposta SEMPRE { status: 'sent' } após atraso fixo (owner-response.ts).
+async function inviteMember(
+  json: Json,
+  // deno-lint-ignore no-explicit-any
+  asCaller: any,
+  url: string,
+  anonKey: string,
+  serviceKey: string,
+  callerId: string,
+  email: string,
+  restaurantId: string,
+  role: 'gerente' | 'funcionario',
+): Promise<Response> {
+  const { data: mine, error: mineError } = await asCaller.rpc('get_operator_restaurants');
+  if (mineError) return json(500, { error: 'role_check_failed' });
+  const rows = (mine as { restaurant_id: string; member_role: string }[] | null) ?? [];
+  if (!rows.some((r) => r.restaurant_id === restaurantId && r.member_role === 'dono')) {
+    return json(403, { error: 'not_allowed' });
+  }
+
+  const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const anon = createClient(url, anonKey, { auth: { persistSession: false } });
+  const redirectTo = Deno.env.get('OPERATOR_INVITE_REDIRECT_URL') ?? undefined;
+  const result = await runOwnerInvite({
+    createInvitation: async () =>
+      await service.rpc('member_create_invitation', {
+        p_actor_id: callerId,
+        p_email: email,
+        p_restaurant_id: restaurantId,
+        p_role: role,
+      }),
+    findUser: async () => await service.rpc('service_find_user_by_email', { p_email: email }),
+    inviteNewAccount: async () => {
+      const { error } = await service.auth.admin.inviteUserByEmail(email, { redirectTo });
+      return { error: error ? { code: (error as { code?: string }).code } : null };
+    },
+    notifyExistingAccount: async () => {
+      const { error } = await anon.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+      });
+      return { error: error ? { code: (error as { code?: string }).code } : null };
+    },
+    logFailure: async (failure, detail) => {
+      await service.rpc('member_invite_log', {
+        p_actor_id: callerId,
+        p_restaurant_id: restaurantId,
+        p_failure: failure,
+        p_detail: detail,
+      });
+    },
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    waitUntil:
+      typeof EdgeRuntime !== 'undefined' && EdgeRuntime ? (p) => EdgeRuntime!.waitUntil(p) : undefined,
+  });
+  return json(result.http, result.body);
 }
