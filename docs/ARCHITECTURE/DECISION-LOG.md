@@ -102,9 +102,9 @@ Requisitos em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`. Nada implementado. Marc
 
 | Item   | Estado                           | Descrição |
 | ------ | -------------------------------- | --------- |
-| D19-01 | CONFIRMADO (usuário, 2026-12-22) | Marco 8 aprovado; começa após o merge do UX-4; sem custo, local; ordem M8-A (papéis + cardápio no painel) → M8-B (cardápio no app) → M8-C (surpresa); PRs com QA + Gatekeeper. |
+| D19-01 | CONFIRMADO (usuário, 2026-12-22) | Marco 8 aprovado; começa após o merge do UX-4; sem custo, local; cardápio antes da surpresa (divisão M8-A papéis + cardápio no painel → M8-B cardápio no app → M8-C surpresa é PROPOSTA do PO); PRs com QA + Gatekeeper. |
 | D19-02 | CONFIRMADO                       | `restaurant_members.role` passa a `dono`/`gerente`/`funcionario`. Cardápio: dono e gerente editam; funcionário só lê e muda `is_available`. |
-| D19-03 | PROPOSTA                         | Vínculos `operator` existentes migram para `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário, auditado (OQ-D18-10, aguarda confirmação). Decidir pedidos de reserva e surpresas: dono e gerente; funcionário só vê. |
+| D19-03 | PROPOSTA                         | Vínculos `operator` existentes migram para `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário, auditado (OQ-D18-10, aguarda confirmação). Dono e gerente decidem pedidos de reserva e surpresas; o funcionário lê tipo, limites, observação moderada e status da surpresa, sem aceitar nem recusar. O restaurante não recebe nome novo: a surpresa aparece como "para o titular da reserva" ou "para o acompanhante" (calculado no servidor), e a RPC da surpresa não devolve nome nem id de usuário (M4-01 mantido). |
 | D19-04 | CONFIRMADO                       | Surpresa: tipos e limites em listas fechadas + uma observação curta moderada para o restaurante (criador ≤ 200, convidado ≤ 140 — tamanhos PROPOSTA; servidor recusa links, e-mails, telefones e @). |
 | D19-05 | PROPOSTA (sem decisão do usuário) | Preço obrigatório; uma surpresa por reserva (`surprises.reservation_id` único); convidado revoga até 2 h antes. |
 | D19-06 | PENDENTE (jurídico, "decidir depois") | Base legal, papel do restaurante e retenção dos dados da surpresa — checklist jurídico do M6. |

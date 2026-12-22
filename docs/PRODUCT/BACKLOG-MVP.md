@@ -72,23 +72,23 @@ Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D1
 
 | ID    | História | Status |
 | ----- | -------- | ------ |
-| US-35 | Ver o cardápio do restaurante ao propor/responder encontro e na reserva | aprovado (M8-B) |
-| US-36 | Destacar itens compatíveis com as minhas restrições (com consentimento, nunca revelado ao outro) | aprovado (M8-B) |
+| US-35 | Ver o cardápio do restaurante ao propor/responder encontro e na reserva | aprovado no escopo do M8-B; detalhes PROPOSTA |
+| US-36 | Destacar itens compatíveis com as minhas restrições (com consentimento, nunca revelado ao outro) | aprovado no escopo do M8-B; detalhes PROPOSTA |
 | US-37 | ~~Selo "bom para os dois"~~ | rejeitado (D-19) |
-| US-38 | Dono/gerente criam/editam/reordenam/excluem categorias e itens (RBAC por restaurante, auditado) | aprovado (M8-A) |
-| US-39 | Foto opcional por item (JPEG/PNG/WebP, 1 KB–5 MB, sem EXIF, bucket `menu-photos`) | aprovado (M8-A) |
-| US-40 | Dono/gerente/funcionário marcam item indisponível (esgotado) | aprovado (M8-A) |
-| US-41 | Admin oculta item/foto impróprios | aprovado (M8-A) |
-| US-42 | Criar surpresa só em reserva confirmada (uma por reserva — PROPOSTA; tipo em lista fechada + observação curta moderada) | aprovado (M8-C) |
-| US-43 | Convidado sabe só que existe surpresa; aceita/recusa com limites | aprovado (M8-C) |
-| US-44 | Criador vê resposta/limites e ajusta | aprovado (M8-C) |
-| US-45 | Restaurante aceita/recusa surpresa com motivo | aprovado (M8-C) |
-| US-46 | Restaurante vê só o necessário da surpresa | aprovado (M8-C) |
-| US-47 | Convidado revoga consentimento até 2 h antes (PROPOSTA, OQ-D18-05) | aprovado (M8-C) |
-| US-48 | Criador cancela; cascata com a reserva | aprovado (M8-C) |
-| US-49 | Expiração automática por prazo | aprovado (M8-C) |
-| US-50 | Denunciar surpresa (contexto `surpresa`) | aprovado (M8-C) |
-| US-51 | Avisos só no app (sem push) | aprovado (M8-C) |
+| US-38 | Dono/gerente criam/editam/reordenam/excluem categorias e itens (RBAC por restaurante, auditado) | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-39 | Foto opcional por item (JPEG/PNG/WebP, 1 KB–5 MB, sem EXIF, bucket `menu-photos`) | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-40 | Dono/gerente/funcionário marcam item indisponível (esgotado) | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-41 | Admin oculta item/foto impróprios | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-42 | Criar surpresa só em reserva confirmada (uma por reserva — PROPOSTA; tipo em lista fechada + observação curta moderada) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-43 | Convidado sabe só que existe surpresa; aceita/recusa com limites | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-44 | Criador vê resposta/limites e ajusta | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-45 | Dono/gerente aceitam/recusam surpresa com motivo (funcionário só lê — PROPOSTA) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-46 | Restaurante vê só o necessário da surpresa, como "para o titular da reserva"/"para o acompanhante", sem nome novo (PROPOSTA) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-47 | Convidado revoga consentimento até 2 h antes (PROPOSTA, OQ-D18-05) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-48 | Criador cancela; cascata com a reserva | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-49 | Expiração automática por prazo | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-50 | Denunciar surpresa (contexto `surpresa`) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-51 | Avisos só no app (sem push) | aprovado no escopo do M8-C; detalhes PROPOSTA |
 
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 
