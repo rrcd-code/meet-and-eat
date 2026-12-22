@@ -333,7 +333,8 @@ select results_eq($$ select tags from public.get_restaurant_menu('b9100000-0000-
   where item_name = 'Baião fictício' $$, $$ values (array['sem_gluten', 'vegetariano']) $$, 'app vê as tags do item');
 select is((select count(*)::int from public.get_restaurant_menu('b9100000-0000-4000-8000-000000000003')), 0,
   'restaurante inativo: cardápio vazio no app');
-select is((select count(*)::int from public.menu_items), 3, 'select direto: só itens visíveis (2 do R1 + 1 do R2)');
+select is((select count(*)::int from public.menu_items where restaurant_id::text like 'b9100000%'), 3,
+  'select direto: só itens visíveis (2 do R1 + 1 do R2; o seed local não conta)');
 select is((select count(*)::int from public.menu_categories where restaurant_id = 'b9100000-0000-4000-8000-000000000003'), 0,
   'select direto: categoria de restaurante inativo não aparece');
 select is((select count(*)::int from public.menu_item_tags where item_id = 'b9300000-0000-4000-8000-000000000003'), 0,
