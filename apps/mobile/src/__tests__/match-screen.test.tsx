@@ -1,22 +1,34 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { AccessibilityInfo, Alert } from 'react-native';
 import MatchScreen from '@/app/match/[id]';
-import { loadMatches, loadMatchRestaurants } from '@/lib/discovery';
+import { blockUser, loadMatches, loadMatchRestaurants, unmatch } from '@/lib/discovery';
 import { loadMatchPlans } from '@/lib/plans';
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     router: { push: jest.fn(), back: jest.fn() },
-    useLocalSearchParams: () => ({ id: 'm1' }),
+    useLocalSearchParams: jest.fn(() => ({ id: 'm1' })),
     useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
   };
 });
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn().mockResolvedValue(undefined),
+  selectionAsync: jest.fn().mockResolvedValue(undefined),
+  notificationAsync: jest.fn().mockResolvedValue(undefined),
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
+  NotificationFeedbackType: { Success: 'success', Error: 'error' },
+}));
 jest.mock('@/lib/discovery', () => ({
   loadMatches: jest.fn(),
   loadMatchRestaurants: jest.fn(),
   unmatch: jest.fn(),
   blockUser: jest.fn(),
+  photoUrl: jest.fn().mockResolvedValue(null),
 }));
+jest.mock('@/lib/onboarding', () => ({ listPhotos: jest.fn().mockResolvedValue([]) }));
 jest.mock('@/lib/plans', () => ({ loadMatchPlans: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
@@ -24,17 +36,32 @@ jest.mock('react-native-safe-area-context', () => {
 });
 
 const plans = loadMatchPlans as jest.Mock;
+const push = router.push as jest.Mock;
+const params = useLocalSearchParams as jest.Mock;
 
-describe('Tela do match — seção Planejar encontro', () => {
+const restaurant = {
+  restaurant_id: 'r1',
+  name: 'Cozinha Teste',
+  neighborhood: 'Boa Viagem',
+  address: 'Rua Fictícia, 1',
+  reason: 'Japonesa, que vocês dois curtem',
+};
+
+describe('Tela do match', () => {
   beforeEach(() => {
     plans.mockReset();
+    plans.mockResolvedValue([]);
+    push.mockReset();
+    params.mockReturnValue({ id: 'm1' });
     (loadMatches as jest.Mock).mockResolvedValue([
       { match_id: 'm1', other_id: 'u2', display_name: 'Bia', photo_path: null, created_at: '' },
     ]);
     (loadMatchRestaurants as jest.Mock).mockResolvedValue([]);
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   });
 
   it('mostra erro e permite tentar de novo quando a situação do encontro falha (QA P3)', async () => {
+    plans.mockReset();
     plans.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce([]);
     await render(<MatchScreen />);
     expect(await screen.findByText(/situação do encontro/)).toBeTruthy();
@@ -42,5 +69,71 @@ describe('Tela do match — seção Planejar encontro', () => {
     expect(await screen.findByText('Nenhum encontro planejado ainda.')).toBeTruthy();
     await waitFor(() => expect(plans).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/situação do encontro/)).toBeNull();
+  });
+
+  it('match novo: comemora, mostra as duas fotos, o restaurante sugerido e os CTAs', async () => {
+    params.mockReturnValue({ id: 'm1', novo: '1' });
+    (loadMatchRestaurants as jest.Mock).mockResolvedValue([restaurant]);
+    await render(<MatchScreen />);
+    expect(await screen.findByText('Deu match com Bia!')).toBeTruthy();
+    expect(screen.getByLabelText('Foto de Você')).toBeTruthy();
+    expect(screen.getByLabelText('Foto de Bia')).toBeTruthy();
+    expect(await screen.findByLabelText(/^Sugestão principal: Cozinha Teste/)).toBeTruthy();
+    expect(screen.getAllByTestId('confetti', { includeHiddenElements: true }).length).toBe(12);
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith('success');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mandar mensagem' }));
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/chat/[id]',
+      params: { id: 'm1', name: 'Bia', other: 'u2' },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Planejar encontro' }));
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/plan/[matchId]',
+      params: { matchId: 'm1', name: 'Bia', other: 'u2' },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Continuar descobrindo' }));
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it('com "reduzir movimento" não há confete', async () => {
+    (AccessibilityInfo.isReduceMotionEnabled as jest.Mock).mockResolvedValue(true);
+    params.mockReturnValue({ id: 'm1', novo: '1' });
+    await render(<MatchScreen />);
+    expect(await screen.findByText('Deu match com Bia!')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryAllByTestId('confetti', { includeHiddenElements: true })).toHaveLength(0),
+    );
+  });
+
+  it('ações de segurança ficam no menu "Mais opções" e continuam funcionando', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    (unmatch as jest.Mock).mockResolvedValue(undefined);
+    (blockUser as jest.Mock).mockResolvedValue(undefined);
+    await render(<MatchScreen />);
+    await screen.findByText('Bia');
+    expect(screen.queryByRole('button', { name: 'Bloquear' })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mais opções' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Denunciar' }));
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'card' },
+    });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mais opções' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Desfazer match' }));
+    const unmatchCall = alert.mock.calls.at(-1)!;
+    expect(unmatchCall[0]).toBe('Desfazer match?');
+    unmatchCall[2]![1]!.onPress!();
+    await waitFor(() => expect(unmatch).toHaveBeenCalledWith('m1'));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mais opções' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bloquear' }));
+    const blockCall = alert.mock.calls.at(-1)!;
+    expect(blockCall[0]).toBe('Bloquear?');
+    blockCall[2]![1]!.onPress!();
+    await waitFor(() => expect(blockUser).toHaveBeenCalledWith('u2'));
+    alert.mockRestore();
   });
 });

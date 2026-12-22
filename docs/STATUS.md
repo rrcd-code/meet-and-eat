@@ -72,5 +72,5 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 
 ## Próximo passo
 
-Marco UX: revisar o PR UX-1 (QA + Gatekeeper) e seguir para o UX-2 (Descobrir com gestos + tela de Match).
+Marco UX: PR UX-2 (`feat/ux-2-discover-match` — pilha de cartões com gestos, perfil detalhado, comemoração do match, P3s do GK #25) aguardando QA + Gatekeeper. Depois: UX-3 (perfil próprio + privacidade, inclui edição do raio).
 Fechar os gates M2–M5 com evidência em aparelho e no navegador. M6 segue só na preparação sem custo (D-16). Para executar o runbook o usuário precisa aprovar: gastos (Google Play US$ 25, Supabase Pro US$ 25/mês, domínio), criação das contas, canal de suporte (OPEN QUESTION) e quem faz a revisão jurídica.

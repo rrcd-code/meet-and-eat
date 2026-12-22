@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
@@ -5,29 +6,59 @@ import {
   blockUser,
   loadMatches,
   loadMatchRestaurants,
+  photoUrl,
   unmatch,
   type MatchSummary,
   type SuggestedRestaurant,
 } from '@/lib/discovery';
+import { listPhotos } from '@/lib/onboarding';
 import { loadMatchPlans } from '@/lib/plans';
 import { derivePlanState, planStatusLabel, type PlanState } from '@/lib/plans-rules';
-import {
-  Body,
-  ErrorText,
-  PrimaryButton,
-  ScrollScreen,
-  SecondaryButton,
-  Title,
-} from '@/ui/components';
+import { Button, IconButton } from '@/ui/Button';
+import { ErrorText, ScrollScreen } from '@/ui/components';
+import { haptic } from '@/ui/haptics';
+import { MatchCelebration } from '@/ui/MatchCelebration';
+import { Sheet } from '@/ui/Sheet';
+import { Skeleton } from '@/ui/Skeleton';
 import { colors, radii, shadows, spacing, type } from '@/ui/theme';
+import { useReducedMotion } from '@/ui/useReducedMotion';
+
+function RestaurantCard({ r, featured }: { r: SuggestedRestaurant; featured: boolean }) {
+  return (
+    <View
+      style={[styles.restaurant, featured && styles.restaurantFeatured]}
+      accessible
+      accessibilityLabel={`${featured ? 'Sugestão principal: ' : ''}${r.name}, ${r.neighborhood}, ${r.address}. ${r.reason}`}
+    >
+      <View style={styles.plate}>
+        <Ionicons name="restaurant" size={22} color={colors.brand} />
+      </View>
+      <View style={styles.restaurantText}>
+        <Text style={styles.restaurantName}>{r.name}</Text>
+        <Text style={styles.meta}>
+          {r.neighborhood} · {r.address}
+        </Text>
+        <View style={styles.reasonRow}>
+          <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+          <Text style={styles.reason}>{r.reason}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
 
 export default function MatchScreen() {
   const { id, novo } = useLocalSearchParams<{ id: string; novo?: string }>();
+  const reduced = useReducedMotion();
   const [match, setMatch] = useState<MatchSummary | null>(null);
   const [restaurants, setRestaurants] = useState<SuggestedRestaurant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanState | null>(null);
   const [planError, setPlanError] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [otherUri, setOtherUri] = useState<string | null>(null);
+  const [myUri, setMyUri] = useState<string | null>(null);
+  const celebrate = !!novo;
 
   // Situação do encontro (Marco 4); recarrega ao voltar da tela de planejamento
   const loadPlan = useCallback(() => {
@@ -46,13 +77,25 @@ export default function MatchScreen() {
     if (!id) return;
     Promise.all([loadMatches(), loadMatchRestaurants(id)])
       .then(([all, rs]) => {
-        setMatch(all.find((m) => m.match_id === id) ?? null);
+        const m = all.find((x) => x.match_id === id) ?? null;
+        setMatch(m);
         setRestaurants(rs);
+        if (m?.photo_path) photoUrl(m.photo_path).then(setOtherUri, () => undefined);
       })
       .catch(() => setError('Não foi possível carregar este match.'));
+    // a própria foto (RLS "select own"); falha só deixa as iniciais
+    listPhotos()
+      .then((ps) => (ps[0] ? photoUrl(ps[0].path) : null))
+      .then((u) => setMyUri(u ?? null))
+      .catch(() => undefined);
   }, [id]);
 
+  useEffect(() => {
+    if (celebrate) haptic('success');
+  }, [celebrate]);
+
   function confirm(title: string, message: string, action: () => Promise<void>) {
+    setMenu(false);
     Alert.alert(title, message, [
       { text: 'Cancelar', style: 'cancel' },
       {
@@ -67,114 +110,170 @@ export default function MatchScreen() {
   }
 
   const name = match?.display_name ?? 'essa pessoa';
+  const hasPlan = !!plan && plan.kind !== 'none';
+
+  const chatParams = match
+    ? { id: match.match_id, name: match.display_name ?? '', other: match.other_id }
+    : null;
 
   return (
-    <ScrollScreen>
-      <Title>{novo ? `Deu match com ${name}!` : name}</Title>
-      <Body>Que tal um destes lugares? Escolhemos pelo gosto e pelo bolso de vocês dois.</Body>
-      {restaurants === null && !error ? <Body>Carregando sugestões…</Body> : null}
-      {restaurants?.length === 0 ? (
-        <Body>Ainda não temos parceiros que combinem com vocês dois nessa região.</Body>
-      ) : null}
-      {restaurants?.map((r) => (
-        <View key={r.restaurant_id} style={styles.restaurant}>
-          <Text style={styles.name}>{r.name}</Text>
-          <Text style={styles.meta}>
-            {r.neighborhood} · {r.address}
-          </Text>
-          <Text style={styles.reason}>{r.reason}</Text>
-        </View>
-      ))}
-      {match ? (
-        <>
-          <View style={styles.plan}>
-            <Text accessibilityRole="header" style={styles.name}>
-              Planejar encontro
-            </Text>
-            {plan ? <Text style={styles.meta}>{planStatusLabel(plan)}</Text> : null}
-            {planError ? (
-              <>
-                <ErrorText>Não foi possível carregar a situação do encontro.</ErrorText>
-                <SecondaryButton title="Tentar de novo" onPress={loadPlan} />
-              </>
-            ) : null}
-            <PrimaryButton
-              title={plan && plan.kind !== 'none' ? 'Ver encontro' : 'Planejar encontro'}
-              onPress={() =>
-                router.push({
-                  pathname: '/plan/[matchId]',
-                  params: {
-                    matchId: match.match_id,
-                    name: match.display_name ?? '',
-                    other: match.other_id,
-                  },
-                })
-              }
+    <ScrollScreen
+      header={
+        <View style={styles.topBar}>
+          <IconButton
+            icon="chevron-back"
+            accessibilityLabel="Voltar"
+            onPress={() => router.back()}
+          />
+          {match ? (
+            <IconButton
+              icon="ellipsis-horizontal"
+              accessibilityLabel="Mais opções"
+              onPress={() => setMenu(true)}
             />
-          </View>
-          <PrimaryButton
-            title="Conversar"
+          ) : null}
+        </View>
+      }
+    >
+      <MatchCelebration
+        me={{ name: 'Você', uri: myUri }}
+        other={{ name: match?.display_name ?? null, uri: otherUri }}
+        reducedMotion={reduced}
+        celebrate={celebrate}
+      />
+      <View style={styles.titles}>
+        <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
+          {celebrate ? `Deu match com ${name}!` : name}
+        </Text>
+        <Text style={styles.subtitle}>
+          Que tal um destes lugares? Escolhemos pelo gosto e pelo bolso de vocês dois.
+        </Text>
+      </View>
+
+      {restaurants === null && !error ? (
+        <View accessible accessibilityLabel="Carregando sugestões" style={styles.skeleton}>
+          <Skeleton height={84} radius={radii.lg} />
+        </View>
+      ) : null}
+      {restaurants?.length === 0 ? (
+        <Text style={styles.subtitle}>
+          Ainda não temos parceiros que combinem com vocês dois nessa região.
+        </Text>
+      ) : null}
+      {restaurants?.map((r, i) => (
+        <RestaurantCard key={r.restaurant_id} r={r} featured={i === 0} />
+      ))}
+
+      {match && chatParams ? (
+        <View style={styles.ctas}>
+          <Button
+            title="Mandar mensagem"
+            icon="chatbubble-ellipses"
+            haptics="light"
+            onPress={() => router.push({ pathname: '/chat/[id]', params: chatParams })}
+          />
+          <Button
+            title={hasPlan ? 'Ver encontro' : 'Planejar encontro'}
+            variant="secondary"
+            icon="calendar-outline"
             onPress={() =>
               router.push({
-                pathname: '/chat/[id]',
+                pathname: '/plan/[matchId]',
                 params: {
-                  id: match.match_id,
+                  matchId: match.match_id,
                   name: match.display_name ?? '',
                   other: match.other_id,
                 },
               })
             }
           />
-          <SecondaryButton
+          {plan ? <Text style={styles.planStatus}>{planStatusLabel(plan)}</Text> : null}
+          {planError ? (
+            <>
+              <ErrorText>Não foi possível carregar a situação do encontro.</ErrorText>
+              <Button title="Tentar de novo" variant="ghost" onPress={loadPlan} />
+            </>
+          ) : null}
+          {celebrate ? (
+            <Button title="Continuar descobrindo" variant="ghost" onPress={() => router.back()} />
+          ) : null}
+        </View>
+      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+
+      {match ? (
+        <Sheet visible={menu} onClose={() => setMenu(false)} title="Opções">
+          <Button
             title="Denunciar"
-            onPress={() =>
+            variant="ghost"
+            icon="flag-outline"
+            onPress={() => {
+              setMenu(false);
               router.push({
                 pathname: '/report',
                 params: { target: match.other_id, context: 'card' },
-              })
-            }
+              });
+            }}
           />
-          <SecondaryButton
+          <Button
             title="Desfazer match"
+            variant="ghost"
+            icon="heart-dislike-outline"
             onPress={() =>
               confirm('Desfazer match?', 'Vocês deixam de se ver nos matches.', () =>
                 unmatch(match.match_id),
               )
             }
           />
-          <SecondaryButton
+          <Button
             title="Bloquear"
+            variant="danger"
+            icon="ban-outline"
             onPress={() =>
               confirm('Bloquear?', `${name} não verá mais você e não será avisado(a).`, () =>
                 blockUser(match.other_id),
               )
             }
           />
-        </>
+        </Sheet>
       ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  plan: {
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
-    gap: spacing.sm,
-    ...shadows.card,
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
   },
+  titles: { gap: spacing.sm, alignItems: 'center' },
+  title: { ...type.display, color: colors.text, textAlign: 'center' },
+  subtitle: { ...type.body, color: colors.muted, textAlign: 'center', maxWidth: 320 },
+  skeleton: { gap: spacing.sm },
   restaurant: {
+    flexDirection: 'row',
+    gap: spacing.md,
     padding: spacing.md,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    gap: spacing.xs,
     ...shadows.card,
   },
-  name: { ...type.subheading, color: colors.text },
+  restaurantFeatured: { borderWidth: 1.5, borderColor: colors.success },
+  plate: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  restaurantText: { flex: 1, gap: spacing.xxs },
+  restaurantName: { ...type.subheading, color: colors.text },
   meta: { ...type.small, color: colors.muted },
-  reason: { ...type.smallStrong, color: colors.success },
+  reasonRow: { flexDirection: 'row', gap: spacing.xs, alignItems: 'flex-start' },
+  reason: { ...type.smallStrong, color: colors.success, flex: 1 },
+  ctas: { gap: spacing.sm + 4, marginTop: spacing.sm },
+  planStatus: { ...type.small, color: colors.muted, textAlign: 'center' },
 });
