@@ -1,3 +1,4 @@
+import { readPhotoBytes } from './photo-bytes';
 import { supabase } from './supabase';
 import {
   CONSENT_VERSION,
@@ -136,7 +137,8 @@ export async function listPhotos(): Promise<PhotoRow[]> {
 export async function uploadPhoto(localUri: string, position: number): Promise<PhotoRow> {
   const profileId = await uid();
   const path = `${profileId}/${Date.now()}-${position}.jpg`;
-  const body = await (await fetch(localUri)).arrayBuffer();
+  // bytes reais do arquivo local; recusa arquivos vazios/minúsculos antes do envio
+  const body = await readPhotoBytes(localUri);
   const { error } = await supabase.storage
     .from('profile-photos')
     .upload(path, body, { contentType: 'image/jpeg', upsert: false });
