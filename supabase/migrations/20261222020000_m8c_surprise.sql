@@ -59,6 +59,8 @@ create table public.surprises (
   invitee_limits public.surprise_limit[] not null default '{}',
   invitee_note text check (invitee_note is null or char_length(invitee_note) between 1 and 140),
   invitee_note_hidden boolean not null default false,
+  -- o convidado retirou o consentimento (pode ser depois de um fim interno que ele ainda não via — QA PR #34 P1)
+  invitee_revoked_at timestamptz,
   status public.surprise_status not null default 'aguardando_convidado',
   invitee_deadline timestamptz not null,
   invitee_accepted_at timestamptz,
@@ -253,8 +255,11 @@ $$;
 
 revoke all on function private.surprise_is_open(public.surprise_status) from public, anon, authenticated;
 
--- Observação curta moderada (C-7): aparada, vazia vira null; tamanho; sem links, e-mails, @perfis nem telefones.
--- Erros: note_too_long, note_not_allowed.
+-- Observação curta moderada (C-7): aparada, vazia vira null; tamanho; sem contato. Erros: note_too_long,
+-- note_not_allowed. Recusa: @ e "arroba"; links, "www", "://" e domínios comuns, inclusive escritos ("ponto com");
+-- 8 ou mais dígitos, mesmo separados por espaço/ponto/traço/parênteses (barra não, para datas como 25/12/1998); nomes de redes e e-mails comuns
+-- (insta, whats, zap, telegram, gmail…). LIMITE conhecido (sem serviço pago): números por extenso, letras trocadas
+-- por dígitos e outras ofuscações passam; o admin oculta depois (admin_moderate_surprise_note, denúncia).
 create function private.surprise_clean_note(p_note text, p_max int)
 returns text
 language plpgsql
@@ -267,11 +272,11 @@ begin
   if v is null then return null; end if;
   if char_length(v) > p_max then perform private.biz_error('note_too_long'); end if;
   if v ~ '[[:cntrl:]]'
-     or v ~ '@'
+     or v ~ '[@＠]'
      or v ~* '(https?:|www\.|://)'
      or v ~* '[[:alnum:]-]+\.(com|net|org|br|io|me|app|ly|gl|link|site|info|biz|xyz|tv|co)([^[:alnum:]]|$)'
-     or v ~ '\d{8,}'
-     or v ~ '\+?\(?\d{2,3}\)?[ .-]?\d{4,5}[ .-]?\d{4}' then
+     or v ~* '\m(arroba|ponto ?(com|br|net|org)|dot ?com|insta|instagram|ig|whats|whatsapp|wpp|zap|zapzap|telegram|tiktok|twitter|facebook|fb|snap|snapchat|discord|gmail|hotmail|outlook|yahoo|icloud|pix)\M'
+     or v ~ '([0-9][ .()-]*){8,}' then
     perform private.biz_error('note_not_allowed');
   end if;
   return v;
@@ -413,6 +418,56 @@ as $$
 $$;
 
 revoke all on function private.surprise_item_ok(uuid, uuid) from public, anon, authenticated;
+
+-- Decide/cancela pelo restaurante: só dono ou gerente com o restaurante ativo (D19-03). O admin NÃO decide em nome
+-- do restaurante (QA PR #34 P3); ele só modera e cancela (admin_cancel_surprise), auditado.
+create function private.can_decide_surprise(p_restaurant uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((select private.restaurant_actor_role(p_restaurant)) in ('dono', 'gerente'), false)
+    and exists (select 1 from public.restaurants r where r.id = p_restaurant and r.status = 'active');
+$$;
+
+revoke all on function private.can_decide_surprise(uuid) from public, anon, authenticated;
+
+-- Status que o CONVIDADO vê (QA PR #34 P1): função só de fatos que ele já conhece — a própria resposta, a própria
+-- revogação, o pedido de reserva (cancelado ou não), os prazos fixados na criação (independentes do tipo) e o
+-- relógio. Depois do aceite, qualquer estado interno (ajuste, espera do restaurante, recusa do restaurante,
+-- cancelamento do criador, expiração interna) aparece igual — `aguardando_confirmacao` — até o instante comum
+-- T = horário − restaurant_min_hours_before; só em T o resultado aparece (`confirmada` ou `nao_vai_acontecer`).
+create function private.surprise_invitee_status(s public.surprises, p_reservation_cancelled boolean)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when s.invitee_revoked_at is not null then 'revogada'
+    when s.status = 'recusada_convidado' then 'recusada'
+    when p_reservation_cancelled then 'nao_vai_acontecer'
+    when s.invitee_accepted_at is null then
+      case private.surprise_effective_status(s.status, s.invitee_deadline, s.starts_at)
+        when 'aguardando_convidado' then 'aguardando_resposta'
+        when 'expirada' then 'expirada'
+        else 'nao_vai_acontecer'
+      end
+    when now() < s.starts_at - make_interval(hours => private.surprise_rule('restaurant_min_hours_before'))
+      then 'aguardando_confirmacao'
+    else
+      case private.surprise_effective_status(s.status, s.invitee_deadline, s.starts_at)
+        when 'confirmada' then 'confirmada'
+        when 'realizada' then 'realizada'
+        else 'nao_vai_acontecer'
+      end
+  end;
+$$;
+
+revoke all on function private.surprise_invitee_status(public.surprises, boolean) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 5. Cascatas (US-48): reserva cancelada (inclui desfazer match, bloqueio, exclusão de conta e restaurante
@@ -635,7 +690,10 @@ $$;
 revoke all on function public.update_surprise(uuid, text, text, uuid) from public, anon;
 grant execute on function public.update_surprise(uuid, text, text, uuid) to authenticated;
 
--- US-47: o convidado revoga o consentimento (aceita antes) até 2 h antes do horário
+-- US-47: o convidado revoga o consentimento (aceita antes) até 2 h antes do horário. Aceito e recusado conforme o
+-- que o convidado vê (surprise_invitee_status), nunca conforme o estado interno: se a surpresa já tinha acabado por
+-- dentro (ajuste vencido, recusa do restaurante, cancelamento do criador) sem ele saber, a revogação só fica
+-- registrada (invitee_revoked_at) e auditada, sem transição (QA PR #34 P1).
 create function public.revoke_surprise(p_surprise_id uuid)
 returns void
 language plpgsql
@@ -645,20 +703,27 @@ as $$
 declare
   v_uid uuid := (select auth.uid());
   v_s public.surprises;
-  v_eff public.surprise_status;
+  v_cancelled boolean;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   if not (select private.is_regular_user()) then perform private.biz_error('surprise_unavailable'); end if;
   select * into v_s from public.surprises where id = p_surprise_id and invitee_id = v_uid for update;
   if v_s.id is null then perform private.biz_error('surprise_unavailable'); end if;
-  v_eff := private.surprise_effective_status(v_s.status, v_s.invitee_deadline, v_s.starts_at);
-  if v_eff not in ('ajuste_necessario', 'aguardando_restaurante', 'confirmada') then
+  select rr.status = 'cancelled' into v_cancelled from public.reservation_requests rr where rr.id = v_s.reservation_id;
+  if private.surprise_invitee_status(v_s, coalesce(v_cancelled, true)) not in ('aguardando_confirmacao', 'confirmada') then
     perform private.biz_error('surprise_unavailable');
   end if;
   if now() >= v_s.starts_at - make_interval(hours => private.surprise_rule('revoke_min_hours_before')) then
     perform private.biz_error('too_late');
   end if;
-  perform private.set_surprise_status(v_s.id, 'revogada', 'convidado', v_uid);
+  update public.surprises set invitee_revoked_at = now() where id = v_s.id;
+  if private.surprise_is_open(private.surprise_effective_status(v_s.status, v_s.invitee_deadline, v_s.starts_at)) then
+    perform private.set_surprise_status(v_s.id, 'revogada', 'convidado', v_uid);
+  else
+    insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+      values (v_uid, 'surprise_revoked_after_end', 'surprises', v_s.id::text,
+        jsonb_build_object('status', v_s.status, 'restaurant_id', v_s.restaurant_id));
+  end if;
 end;
 $$;
 
@@ -691,10 +756,12 @@ $$;
 revoke all on function public.cancel_surprise(uuid) from public, anon;
 grant execute on function public.cancel_surprise(uuid) to authenticated;
 
--- Lista do app: surpresas em que participo. O convidado recebe só existência, status neutro, prazos e os
--- próprios limites; tipo, observação do criador, item e motivo do restaurante vêm nulos (US-43, R-07).
--- Status do convidado: aguardando_resposta | aguardando_confirmacao (ajuste/restaurante, sem distinguir) |
--- confirmada | recusada | revogada | expirada | nao_vai_acontecer | realizada.
+-- Lista do app: surpresas em que participo. Para o CONVIDADO a linha é função só de fatos que ele conhece
+-- (private.surprise_invitee_status): status neutro, horário, prazo de resposta e criação (fixos desde a criação), os
+-- próprios limites/observação e as ações possíveis. Tipo, observação do criador, item, motivo do restaurante e
+-- updated_at (muda com ações do criador, do restaurante e do admin) vêm nulos (US-43, R-07, QA PR #34 P1).
+-- Status do convidado: aguardando_resposta | recusada | expirada | aguardando_confirmacao | confirmada |
+-- nao_vai_acontecer | revogada | realizada.
 create function public.get_my_surprises(p_reservation_id uuid default null)
 returns table (
   surprise_id uuid,
@@ -726,7 +793,9 @@ set search_path = ''
 as $$
   with mine as (
     select s.*, (s.creator_id = (select auth.uid())) as is_creator,
-      private.surprise_effective_status(s.status, s.invitee_deadline, s.starts_at) as eff
+      private.surprise_effective_status(s.status, s.invitee_deadline, s.starts_at) as eff,
+      private.surprise_invitee_status(s, coalesce((select rr.status = 'cancelled' from public.reservation_requests rr
+        where rr.id = s.reservation_id), true)) as inv
     from public.surprises s
     where (select auth.uid()) in (s.creator_id, s.invitee_id)
       and (p_reservation_id is null or s.reservation_id = p_reservation_id)
@@ -734,15 +803,7 @@ as $$
   )
   select m.id, m.reservation_id,
     case when m.is_creator then 'criador' else 'convidado' end,
-    case
-      when m.is_creator then m.eff::text
-      when m.eff = 'aguardando_convidado' then 'aguardando_resposta'
-      when m.eff in ('ajuste_necessario', 'aguardando_restaurante') then 'aguardando_confirmacao'
-      when m.eff = 'recusada_convidado' then 'recusada'
-      when m.eff = 'expirada' and m.invitee_accepted_at is null then 'expirada'
-      when m.eff in ('recusada_restaurante', 'cancelada', 'expirada') then 'nao_vai_acontecer'
-      else m.eff::text
-    end,
+    case when m.is_creator then m.eff::text else m.inv end,
     case when m.is_creator then m.surprise_type::text end,
     case when m.is_creator and not m.creator_note_hidden then m.creator_note end,
     case when m.is_creator then m.creator_note_hidden end,
@@ -753,13 +814,14 @@ as $$
     case when m.is_creator then m.decline_reason::text end,
     case when m.is_creator and not m.decline_text_hidden then m.decline_text end,
     m.starts_at, m.invitee_deadline,
-    (not m.is_creator and m.eff = 'aguardando_convidado'),
+    (not m.is_creator and m.inv = 'aguardando_resposta'),
     (m.is_creator and m.eff = 'ajuste_necessario'
       and now() < m.starts_at - make_interval(hours => private.surprise_rule('restaurant_min_hours_before'))),
-    (not m.is_creator and m.eff in ('ajuste_necessario', 'aguardando_restaurante', 'confirmada')
+    (not m.is_creator and m.inv in ('aguardando_confirmacao', 'confirmada')
       and now() < m.starts_at - make_interval(hours => private.surprise_rule('revoke_min_hours_before'))),
     (m.is_creator and private.surprise_is_open(m.eff) and now() < m.starts_at),
-    m.created_at, m.updated_at
+    m.created_at,
+    case when m.is_creator then m.updated_at end
   from mine m
   order by m.starts_at desc
   limit 50;
@@ -885,7 +947,7 @@ begin
   if p_restaurant_id is null or not (select private.can_operate_restaurant(p_restaurant_id)) then
     perform private.biz_error('not_allowed');
   end if;
-  v_decide := (select private.can_decide_restaurant(p_restaurant_id));
+  v_decide := (select private.can_decide_surprise(p_restaurant_id));
   return query
   with v as (
     select s.*, private.surprise_effective_status(s.status, s.invitee_deadline, s.starts_at) as eff
@@ -920,7 +982,7 @@ $$;
 revoke all on function public.restaurant_list_surprises(uuid) from public, anon;
 grant execute on function public.restaurant_list_surprises(uuid) to authenticated;
 
--- US-45: dono ou gerente (ou admin) aceita ou recusa (motivo obrigatório na recusa) até 3 h antes
+-- US-45: dono ou gerente (restaurante ativo; o admin não) aceita ou recusa (motivo obrigatório na recusa) até 3 h antes
 create function public.restaurant_decide_surprise(p_surprise_id uuid, p_accept boolean, p_reason text default null,
   p_text text default null)
 returns void
@@ -942,7 +1004,7 @@ begin
      or not (select private.can_operate_restaurant(v_s.restaurant_id)) then
     perform private.biz_error('surprise_unavailable');
   end if;
-  if not (select private.can_decide_restaurant(v_s.restaurant_id)) then perform private.biz_error('not_allowed'); end if;
+  if not (select private.can_decide_surprise(v_s.restaurant_id)) then perform private.biz_error('not_allowed'); end if;
   if not p_accept then
     if p_reason is null or not (p_reason = any (enum_range(null::public.surprise_decline_reason)::text[])) then
       perform private.biz_error('invalid_reason');
@@ -977,7 +1039,7 @@ $$;
 revoke all on function public.restaurant_decide_surprise(uuid, boolean, text, text) from public, anon;
 grant execute on function public.restaurant_decide_surprise(uuid, boolean, text, text) to authenticated;
 
--- D-18 §5.2: o restaurante (dono/gerente/admin) cancela uma surpresa confirmada, com motivo, antes do horário
+-- D-18 §5.2: o restaurante (dono/gerente; o admin usa admin_cancel_surprise) cancela uma surpresa confirmada, com motivo, antes do horário
 create function public.restaurant_cancel_surprise(p_surprise_id uuid, p_reason text, p_text text default null)
 returns void
 language plpgsql
@@ -995,7 +1057,7 @@ begin
      or not (select private.can_operate_restaurant(v_s.restaurant_id)) then
     perform private.biz_error('surprise_unavailable');
   end if;
-  if not (select private.can_decide_restaurant(v_s.restaurant_id)) then perform private.biz_error('not_allowed'); end if;
+  if not (select private.can_decide_surprise(v_s.restaurant_id)) then perform private.biz_error('not_allowed'); end if;
   if p_reason is null or not (p_reason = any (enum_range(null::public.surprise_decline_reason)::text[])) then
     perform private.biz_error('invalid_reason');
   end if;
@@ -1137,6 +1199,32 @@ $$;
 
 revoke all on function public.admin_set_surprise_block(uuid, boolean, text) from public, anon;
 grant execute on function public.admin_set_surprise_block(uuid, boolean, text) to authenticated;
+
+-- O admin cancela (moderação) uma surpresa aberta, com nota obrigatória; não decide pelo restaurante (QA PR #34 P3)
+create function public.admin_cancel_surprise(p_surprise_id uuid, p_note text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_admin();
+  v_note text := private.admin_note(p_note);
+  v_s public.surprises;
+begin
+  if v_note is null then perform private.biz_error('invalid_note'); end if;
+  select * into v_s from public.surprises where id = p_surprise_id for update;
+  if v_s.id is null
+     or not private.surprise_is_open(private.surprise_effective_status(v_s.status, v_s.invitee_deadline, v_s.starts_at)) then
+    perform private.biz_error('surprise_unavailable');
+  end if;
+  perform private.set_surprise_status(v_s.id, 'cancelada', 'admin', v_uid, 'moderacao');
+  perform private.admin_audit('surprise_cancelled_by_admin', 'surprises', v_s.id::text, jsonb_build_object('note', v_note));
+end;
+$$;
+
+revoke all on function public.admin_cancel_surprise(uuid, text) from public, anon;
+grant execute on function public.admin_cancel_surprise(uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 9. Job de prazos (US-49) — idempotente; a leitura já aplica o mesmo cálculo

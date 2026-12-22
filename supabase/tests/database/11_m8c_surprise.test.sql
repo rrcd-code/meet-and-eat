@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(203);
+select plan(237);
 
 create function pg_temp.login(p_uid text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
@@ -167,6 +167,7 @@ select ok(bool_and(p.prosecdef and p.proconfig @> array['search_path=""']), 'RPC
     'public.admin_get_report_surprise(uuid)'::regprocedure,
     'public.admin_moderate_surprise_note(uuid, text, boolean, text)'::regprocedure,
     'public.admin_set_surprise_block(uuid, boolean, text)'::regprocedure,
+    'public.admin_cancel_surprise(uuid, text)'::regprocedure,
     'private.surprise_tick()'::regprocedure,
     'private.set_surprise_status(uuid, public.surprise_status, text, uuid, text)'::regprocedure);
 select ok(bool_and(p.proconfig @> array['search_path=""']), 'todas as funções novas do private com search_path vazio')
@@ -216,6 +217,19 @@ select throws_ok($$ select public.create_surprise('c3000000-0000-4000-8000-00000
   'P0001', 'note_not_allowed', 'telefone recusado');
 select throws_ok($$ select public.create_surprise('c3000000-0000-4000-8000-000000000001', 'aniversario', 'zap 81999990000') $$,
   'P0001', 'note_not_allowed', 'telefone sem separador recusado');
+reset role;
+select throws_ok($$ select private.surprise_clean_note('me chama no 81 9 9999 9999', 200) $$, 'P0001', 'note_not_allowed',
+  'telefone com espaços recusado (QA P3)');
+select throws_ok($$ select private.surprise_clean_note('8 1 9 8 7 6 5 4 3 2 1', 200) $$, 'P0001', 'note_not_allowed',
+  'dígitos espaçados recusados');
+select throws_ok($$ select private.surprise_clean_note('insta fulano_99', 200) $$, 'P0001', 'note_not_allowed', 'rede social recusada');
+select throws_ok($$ select private.surprise_clean_note('fulano arroba gmail', 200) $$, 'P0001', 'note_not_allowed', '"arroba" recusado');
+select throws_ok($$ select private.surprise_clean_note('fulano ponto com', 200) $$, 'P0001', 'note_not_allowed', '"ponto com" recusado');
+select throws_ok($$ select private.surprise_clean_note('me acha no WhatsApp', 200) $$, 'P0001', 'note_not_allowed', 'WhatsApp recusado');
+select is(private.surprise_clean_note('Aniversário 25/12/1998, mesa 12 com bolo de 3 andares', 200),
+  'Aniversário 25/12/1998, mesa 12 com bolo de 3 andares', 'data e números curtos passam (limite documentado)');
+set local role authenticated;
+select pg_temp.login('c1000000-0000-4000-8000-000000000001');
 select throws_ok($$ select public.create_surprise('c3000000-0000-4000-8000-000000000001', 'aniversario', null, 'c6000000-0000-4000-8000-000000000001') $$,
   'P0001', 'invalid_item', 'item só com o tipo comida_especifica');
 select throws_ok($$ select public.create_surprise('c3000000-0000-4000-8000-000000000001', 'comida_especifica', null, 'c6000000-0000-4000-8000-000000000004') $$,
@@ -425,6 +439,10 @@ select throws_ok($$ select public.restaurant_decide_surprise((select id from ids
 select pg_temp.login('c1000000-0000-4000-8000-000000000031');
 select is((select count(*)::int from public.restaurant_list_surprises('c2000000-0000-4000-8000-000000000001')
   where request_id in ('c3000000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-000000000003')), 2, 'admin lista as surpresas de R1');
+select ok((select not bool_or(can_decide) from public.restaurant_list_surprises('c2000000-0000-4000-8000-000000000001')),
+  'admin não aparece como quem decide');
+select throws_ok($$ select public.restaurant_decide_surprise((select id from ids where reservation_id = 'c3000000-0000-4000-8000-000000000001'), true) $$,
+  'P0001', 'not_allowed', 'admin não decide em nome do restaurante');
 select pg_temp.login('c1000000-0000-4000-8000-000000000022');
 select throws_ok($$ select public.restaurant_decide_surprise((select id from ids where reservation_id = 'c3000000-0000-4000-8000-000000000001'), null) $$,
   '22023', null, 'decisão obrigatória');
@@ -463,10 +481,13 @@ select pg_temp.login('c1000000-0000-4000-8000-000000000001');
 select results_eq($$ select status, decline_reason, decline_text from public.get_my_surprises('c3000000-0000-4000-8000-000000000003') $$,
   $$ values ('recusada_restaurante'::text, 'nao_oferecemos'::text, 'Sem flores hoje'::text) $$, 'criador vê o motivo do restaurante');
 select pg_temp.login('c1000000-0000-4000-8000-000000000002');
-select results_eq($$ select status, decline_reason, decline_text from public.get_my_surprises('c3000000-0000-4000-8000-000000000003') $$,
-  $$ values ('nao_vai_acontecer'::text, null::text, null::text) $$, 'convidado vê só "não vai acontecer" (R-07)');
-select results_eq($$ select status from public.get_my_surprises('c3000000-0000-4000-8000-000000000001') $$,
-  $$ values ('confirmada'::text) $$, 'convidado vê a confirmação');
+select results_eq($$ select status, decline_reason, decline_text, updated_at from public.get_my_surprises('c3000000-0000-4000-8000-000000000003') $$,
+  $$ values ('aguardando_confirmacao'::text, null::text, null::text, null::timestamptz) $$,
+  'recusa do restaurante antes do instante comum: convidado segue vendo aguardando_confirmacao (R-07, QA P1)');
+select results_eq($$ select status, can_revoke from public.get_my_surprises('c3000000-0000-4000-8000-000000000001') $$,
+  $$ values ('aguardando_confirmacao'::text, true) $$, 'confirmação também só aparece no instante comum');
+select ok((select bool_and(updated_at is null) from public.get_my_surprises() where my_role = 'convidado'),
+  'convidado não recebe updated_at');
 -- titular: S2 foi recusada pelo convidado; nova reserva em que B cria e A (titular) aceita
 select pg_temp.login('c1000000-0000-4000-8000-000000000002');
 select lives_ok($$ select public.create_surprise('c3000000-0000-4000-8000-000000000004', 'pedido_de_namoro') $$, 'B cria S4 para A (titular)');
@@ -519,7 +540,7 @@ select throws_ok($$ select public.cancel_surprise((select id from ids where rese
   'P0001', 'surprise_unavailable', 'não cancela surpresa já cancelada');
 select pg_temp.login('c1000000-0000-4000-8000-000000000001');
 select results_eq($$ select status from public.get_my_surprises('c3000000-0000-4000-8000-000000000004') $$,
-  $$ values ('nao_vai_acontecer'::text) $$, 'convidado vê cancelamento neutro');
+  $$ values ('aguardando_confirmacao'::text) $$, 'cancelamento do criador depois do aceite só aparece no instante comum');
 select pg_temp.login('c1000000-0000-4000-8000-00000000000c');
 select throws_ok($$ select public.cancel_surprise('c7000000-0000-4000-8000-000000000036') $$,
   'P0001', 'surprise_unavailable', 'não cancela depois do horário (já realizada)');
@@ -569,6 +590,79 @@ select results_eq($$ select id::text, status::text from public.surprises where i
   'estados persistidos pelo job');
 select is((select count(*)::int from public.surprise_status_history where actor_kind = 'sistema' and reason = 'prazo'), 3,
   'expirações do job no histórico');
+
+-- ---------------------------------------------------------------- 7b. visão do convidado é função só do que ele sabe (QA PR #34 P1)
+-- Relógio simulado por três instantes relativos ao horário (t1 = 10 h antes, antes do instante comum T = horário − 3 h;
+-- t2 = exatamente T; t3 = 2 h 30 antes). Em cada instante, 7 estados internos com o mesmo aceite e os mesmos prazos:
+-- 1 aguardando_restaurante · 2 ajuste_necessario vencido (música) · 3 ajustada depois (updated_at diferente) ·
+-- 4 confirmada · 5 cancelada pelo criador durante o ajuste · 6 recusada pelo restaurante · 7 observação ocultada.
+insert into public.reservation_requests (id, match_id, proposer_id, restaurant_id, starts_at, contact_first_name, status)
+select ('c3100000-0000-4000-8000-0000000000' || t || k)::uuid, 'c4000000-0000-4000-8000-000000000006',
+  'c1000000-0000-4000-8000-00000000000c', 'c2000000-0000-4000-8000-000000000001',
+  now() + case t when 1 then interval '10 hours' when 2 then interval '3 hours' else interval '2 hours 30 minutes' end,
+  'Pessoa', 'confirmed'
+from generate_series(1, 3) t, generate_series(1, 7) k;
+insert into public.surprises (id, reservation_id, restaurant_id, starts_at, creator_id, invitee_id, invitee_is_holder,
+  surprise_type, creator_note, creator_note_hidden, status, invitee_deadline, invitee_accepted_at, sent_to_restaurant_at,
+  invitee_limits, invitee_note, decided_at, decline_reason, decline_text, created_at, updated_at)
+select ('c7100000-0000-4000-8000-0000000000' || t || k)::uuid, rr.id, rr.restaurant_id, rr.starts_at,
+  'c1000000-0000-4000-8000-00000000000c', 'c1000000-0000-4000-8000-00000000000d', false,
+  (case k when 2 then 'musica' when 3 then 'decoracao' when 5 then 'musica' when 7 then 'outro' else 'aniversario' end)::public.surprise_type,
+  'Nota interna', k = 7,
+  (case k when 1 then 'aguardando_restaurante' when 2 then 'ajuste_necessario' when 3 then 'aguardando_restaurante'
+     when 4 then 'confirmada' when 5 then 'cancelada' when 6 then 'recusada_restaurante' else 'aguardando_restaurante' end)::public.surprise_status,
+  now() - interval '1 minute', now() - interval '30 minutes',
+  case when k in (2, 5) then null else now() - interval '20 minutes' end,
+  '{sem_musica_ao_vivo}', 'Discreto',
+  case when k in (4, 6) then now() - interval '10 minutes' end,
+  case when k = 6 then 'nao_oferecemos'::public.surprise_decline_reason end, case when k = 6 then 'Sem estrutura' end,
+  now() - interval '1 hour', now() - case k when 3 then interval '1 second' else interval '50 minutes' end
+from generate_series(1, 3) t cross join generate_series(1, 7) k
+join public.reservation_requests rr on rr.id = ('c3100000-0000-4000-8000-0000000000' || t || k)::uuid;
+create temp view inv_proj as
+  select substr(x.reservation_id::text, 35, 1)::int as t, substr(x.reservation_id::text, 36, 1)::int as k,
+    row_to_json(x)::jsonb - 'surprise_id' - 'reservation_id' as proj
+  from public.get_my_surprises() x where x.reservation_id::text like 'c3100000%';
+grant select on inv_proj to authenticated;
+set local role authenticated;
+select pg_temp.login('c1000000-0000-4000-8000-00000000000d');
+select is((select count(*)::int from inv_proj), 21, 'convidado vê as 21 linhas (3 instantes × 7 estados)');
+select is((select count(distinct proj)::int from inv_proj where t = 1), 1,
+  't1: as 7 linhas do convidado são idênticas em todos os campos');
+select results_eq($$ select distinct proj ->> 'status', (proj ->> 'can_revoke')::boolean, proj ->> 'updated_at',
+    proj ->> 'surprise_type', proj ->> 'creator_note', proj ->> 'decline_reason' from inv_proj where t = 1 $$,
+  $$ values ('aguardando_confirmacao'::text, true, null::text, null::text, null::text, null::text) $$,
+  't1: aguardando_confirmacao, pode revogar, sem updated_at, tipo, observação nem motivo');
+select is((select count(distinct proj)::int from inv_proj where t = 2 and k <> 4), 1, 't2 (= T): não confirmadas idênticas');
+select results_eq($$ select distinct proj ->> 'status', (proj ->> 'can_revoke')::boolean from inv_proj where t = 2 and k <> 4 $$,
+  $$ values ('nao_vai_acontecer'::text, false) $$, 't2: o resultado aparece para todos no mesmo instante');
+select results_eq($$ select proj ->> 'status', (proj ->> 'can_revoke')::boolean from inv_proj where t = 2 and k = 4 $$,
+  $$ values ('confirmada'::text, true) $$, 't2: confirmada aparece em T e ainda pode revogar (> 2 h)');
+select is((select count(distinct proj)::int from inv_proj where t = 3 and k <> 4), 1, 't3: não confirmadas idênticas');
+select is((select count(distinct (proj - 'starts_at'))::int from inv_proj where t in (2, 3) and k <> 4), 1,
+  't2 e t3 iguais a menos do horário');
+select throws_ok($$ select public.respond_surprise('c7100000-0000-4000-8000-000000000011', true) $$,
+  'P0001', 'surprise_unavailable', 'responder de novo: mesmo erro com espera do restaurante');
+select throws_ok($$ select public.respond_surprise('c7100000-0000-4000-8000-000000000012', true) $$,
+  'P0001', 'surprise_unavailable', 'responder de novo: mesmo erro com ajuste vencido');
+select throws_ok($$ select public.revoke_surprise('c7100000-0000-4000-8000-000000000021') $$,
+  'P0001', 'surprise_unavailable', 't2: revogar não confirmada recusado (espera vencida)');
+select throws_ok($$ select public.revoke_surprise('c7100000-0000-4000-8000-000000000022') $$,
+  'P0001', 'surprise_unavailable', 't2: revogar não confirmada recusado (ajuste vencido) — mesmo erro');
+select lives_ok($$ select public.revoke_surprise('c7100000-0000-4000-8000-000000000024') $$, 't2: revogar confirmada aceito');
+select lives_ok($$ select count(public.revoke_surprise(id)) from (select ('c7100000-0000-4000-8000-00000000001' || k)::uuid as id
+  from generate_series(1, 7) k) z $$, 't1: revogar é aceito nos 7 estados internos');
+select results_eq($$ select count(distinct proj)::int, min(proj ->> 'status') from inv_proj where t = 1 $$,
+  $$ values (1, 'revogada'::text) $$, 't1: depois de revogar, as 7 linhas seguem idênticas (revogada)');
+reset role;
+select results_eq($$ select string_agg(substr(id::text, 36, 1) || ':' || status::text, ',' order by id) from public.surprises
+  where id::text like 'c7100000-0000-4000-8000-00000000001%' $$,
+  $$ values ('1:revogada,2:ajuste_necessario,3:revogada,4:revogada,5:cancelada,6:recusada_restaurante,7:revogada'::text) $$,
+  'por dentro: abertas viram revogada; já encerradas só guardam a revogação');
+select is((select count(*)::int from public.surprises where id::text like 'c7100000-0000-4000-8000-00000000001%'
+  and invitee_revoked_at is not null), 7, 'revogação registrada nas 7');
+select is((select count(*)::int from public.audit_log where action = 'surprise_revoked_after_end'), 3,
+  'revogação depois do fim interno auditada (ajuste vencido, cancelada, recusada)');
 
 -- ---------------------------------------------------------------- 8. cascatas (US-48)
 set local role authenticated;
@@ -688,6 +782,35 @@ select throws_ok($$ select public.admin_set_surprise_block('c1000000-0000-4000-8
 select pg_temp.login('c1000000-0000-4000-8000-00000000000c');
 select results_eq($$ select creator_note, creator_note_hidden from public.get_my_surprises('c3000000-0000-4000-8000-000000000033') $$,
   $$ values (null::text, true) $$, 'criador vê que a observação foi ocultada');
+reset role;
+insert into public.reservation_requests (id, match_id, proposer_id, restaurant_id, starts_at, contact_first_name, status)
+  values ('c3000000-0000-4000-8000-000000000040', 'c4000000-0000-4000-8000-000000000006', 'c1000000-0000-4000-8000-00000000000c',
+    'c2000000-0000-4000-8000-000000000001', now() + interval '20 hours', 'Pessoa', 'confirmed');
+insert into public.surprises (id, reservation_id, restaurant_id, starts_at, creator_id, invitee_id, invitee_is_holder,
+  surprise_type, status, invitee_deadline, invitee_accepted_at, sent_to_restaurant_at, decided_at)
+  values ('c7000000-0000-4000-8000-000000000040', 'c3000000-0000-4000-8000-000000000040', 'c2000000-0000-4000-8000-000000000001',
+    now() + interval '20 hours', 'c1000000-0000-4000-8000-00000000000c', 'c1000000-0000-4000-8000-00000000000d', false,
+    'aniversario', 'confirmada', now(), now(), now(), now());
+set local role authenticated;
+select pg_temp.login('c1000000-0000-4000-8000-000000000031');
+select throws_ok($$ select public.restaurant_cancel_surprise('c7000000-0000-4000-8000-000000000040', 'outro') $$,
+  'P0001', 'not_allowed', 'admin não cancela pelo restaurante');
+select throws_ok($$ select public.admin_cancel_surprise('c7000000-0000-4000-8000-000000000040', null) $$,
+  'P0001', 'invalid_note', 'cancelamento do admin exige nota');
+select lives_ok($$ select public.admin_cancel_surprise('c7000000-0000-4000-8000-000000000040', 'Moderação sintética') $$,
+  'admin cancela (moderação)');
+select throws_ok($$ select public.admin_cancel_surprise('c7000000-0000-4000-8000-000000000040', 'De novo') $$,
+  'P0001', 'surprise_unavailable', 'não cancela duas vezes');
+select pg_temp.login('c1000000-0000-4000-8000-000000000021');
+select throws_ok($$ select public.admin_cancel_surprise('c7000000-0000-4000-8000-000000000033', 'x') $$,
+  'P0001', 'not_allowed', 'dono não usa o cancelamento do admin');
+reset role;
+select results_eq($$ select status::text, (select actor_kind || '/' || reason from public.surprise_status_history h
+    where h.surprise_id = s.id order by h.id desc limit 1),
+    (select count(*)::int from public.audit_log a where a.action = 'surprise_cancelled_by_admin' and a.entity_id = s.id::text)
+  from public.surprises s where s.id = 'c7000000-0000-4000-8000-000000000040' $$,
+  $$ values ('cancelada'::text, 'admin/moderacao'::text, 1) $$, 'cancelamento do admin no histórico e no audit_log');
+set local role authenticated;
 select pg_temp.login('c1000000-0000-4000-8000-000000000031');
 select lives_ok($$ select public.admin_set_surprise_block('c1000000-0000-4000-8000-00000000000c', true, 'Denúncia procedente') $$,
   'admin bloqueia o recurso para P');
