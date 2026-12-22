@@ -11,7 +11,22 @@ vi.mock('./lib/reservations', async () => ({
   getRequestHistory: vi.fn(),
 }));
 
+vi.mock('./lib/team', async () => ({
+  ...(await vi.importActual<typeof import('./lib/team-view')>('./lib/team-view')),
+  getMyInvitations: vi.fn().mockResolvedValue([]),
+  acceptInvitation: vi.fn(),
+  listMembers: vi.fn().mockResolvedValue([]),
+  listInvitations: vi.fn().mockResolvedValue([]),
+  removeMember: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./lib/menu', async () => ({
+  ...(await vi.importActual<typeof import('./lib/menu-view')>('./lib/menu-view')),
+  getMenu: vi.fn().mockResolvedValue([]),
+  getMenuTags: vi.fn().mockResolvedValue([]),
+}));
+
 import * as api from './lib/reservations';
+import { removeMember } from './lib/team';
 import { ReservationError } from './lib/reservation-view';
 import { RestaurantPanel } from './RestaurantPanel';
 
@@ -41,7 +56,9 @@ const past = request({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocked.getOperatorRestaurants.mockResolvedValue([{ restaurant_id: 'r1', name: 'Cozinha Mar' }]);
+  mocked.getOperatorRestaurants.mockResolvedValue([
+    { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'dono' },
+  ]);
   mocked.getRestaurantRequests.mockResolvedValue([future, past]);
   mocked.decideReservation.mockResolvedValue(undefined);
   mocked.getRequestHistory.mockResolvedValue([]);
@@ -348,6 +365,91 @@ describe('Painel do restaurante', () => {
     expect(mocked.getRestaurantRequests).toHaveBeenCalledTimes(4);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled());
     visibility.mockRestore();
+  });
+});
+
+describe('Papéis no painel (M8A-10)', () => {
+  it('funcionário vê os pedidos, sem Confirmar/Recusar, e sem a aba Equipe', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'funcionario' },
+    ]);
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    expect(screen.getByText('Funcionário')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirmar pedido/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Recusar pedido/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Confirmar ou recusar fica com o dono e o gerente/),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Seções do restaurante' });
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Pedidos', 'Cardápio']);
+  });
+
+  it('sem papel na resposta: menor privilégio (só leitura)', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([{ restaurant_id: 'r1', name: 'Cozinha Mar' }]);
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: /Confirmar pedido/ })).not.toBeInTheDocument();
+  });
+
+  it.each(['dono', 'gerente'] as const)(
+    '%s decide pedidos e vê Cardápio e Equipe',
+    async (role) => {
+      mocked.getOperatorRestaurants.mockResolvedValue([
+        { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: role },
+      ]);
+      render(<RestaurantPanel onSignOut={vi.fn()} />);
+      await screen.findByRole('table');
+      expect(screen.getByRole('button', { name: 'Confirmar pedido de Ana' })).toBeInTheDocument();
+      const nav = screen.getByRole('navigation', { name: 'Seções do restaurante' });
+      expect(
+        within(nav)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['Pedidos', 'Cardápio', 'Equipe']);
+      await userEvent.setup().click(within(nav).getByRole('button', { name: 'Cardápio' }));
+      expect(await screen.findByText(/cardápio está vazio/)).toBeInTheDocument();
+      expect(within(nav).getByRole('button', { name: 'Cardápio' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    },
+  );
+
+  it.each(['funcionario', 'gerente'] as const)(
+    '%s sai do restaurante pela tela (M8A-04)',
+    async (role) => {
+      mocked.getOperatorRestaurants.mockResolvedValue([
+        { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: role },
+      ]);
+      render(<RestaurantPanel onSignOut={vi.fn()} currentUserId="me" />);
+      await screen.findByRole('table');
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Sair deste restaurante' }));
+      const dialog = screen.getByRole('dialog', { name: 'Sair de Cozinha Mar' });
+      mocked.getOperatorRestaurants.mockResolvedValue([]);
+      await user.click(within(dialog).getByRole('button', { name: 'Sair do restaurante' }));
+      expect(vi.mocked(removeMember)).toHaveBeenCalledWith('r1', 'me');
+      expect(await screen.findByText(/Nenhum restaurante vinculado/)).toBeInTheDocument();
+    },
+  );
+
+  it('dono não vê "Sair deste restaurante" no cabeçalho (sai pela Equipe, com a trava do último dono)', async () => {
+    render(<RestaurantPanel onSignOut={vi.fn()} currentUserId="me" />);
+    await screen.findByRole('table');
+    expect(
+      screen.queryByRole('button', { name: 'Sair deste restaurante' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('não usa mais o rótulo "operador"', async () => {
+    const { container } = render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    expect(container.textContent).not.toMatch(/operador/i);
   });
 });
 
