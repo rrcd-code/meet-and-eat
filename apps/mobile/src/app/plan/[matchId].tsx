@@ -48,6 +48,7 @@ import {
   SecondaryButton,
   Section,
 } from '@/ui/components';
+import { Button } from '@/ui/Button';
 import { haptic } from '@/ui/haptics';
 import { Header } from '@/ui/Header';
 import { RestaurantCard } from '@/ui/RestaurantCard';
@@ -225,6 +226,14 @@ export default function PlanScreen() {
   const selected = restaurants?.find((r) => r.restaurant_id === restaurantId);
 
   const timeline = planTimeline(state);
+
+  // US-35: cardápio na proposta, na resposta e no detalhe da reserva (Marco 8-C)
+  function openMenu(id: string, restaurantName: string) {
+    router.push({
+      pathname: '/menu/[restaurantId]',
+      params: { restaurantId: id, name: restaurantName },
+    });
+  }
   const showForm = plans !== null && actions.propose;
 
   return (
@@ -273,6 +282,13 @@ export default function PlanScreen() {
             {formatSlot(state.plan.starts_at)} · {PARTY_SIZE} pessoas
           </Text>
           <StatusTimeline steps={timeline} />
+          <Button
+            title="Ver cardápio"
+            variant="secondary"
+            icon="book-outline"
+            accessibilityLabel={`Ver cardápio de ${state.plan.restaurant_name}`}
+            onPress={() => openMenu(state.plan!.restaurant_id, state.plan!.restaurant_name)}
+          />
           {state.kind === 'restaurant_declined' && state.plan.decline_reason ? (
             <Text style={styles.meta}>Motivo: {state.plan.decline_reason}</Text>
           ) : null}
@@ -362,15 +378,24 @@ export default function PlanScreen() {
               accessibilityRole="radiogroup"
             >
               {restaurants?.map((r) => (
-                <RestaurantCard
-                  key={r.restaurant_id}
-                  id={r.restaurant_id}
-                  name={r.name}
-                  neighborhood={r.neighborhood}
-                  reason={r.reason}
-                  selected={r.restaurant_id === restaurantId}
-                  onPress={() => chooseRestaurant(r.restaurant_id)}
-                />
+                // card (radio) e "Ver cardápio" (botão) lado a lado na ordem do TalkBack, sem aninhar
+                <View key={r.restaurant_id} style={styles.railItem}>
+                  <RestaurantCard
+                    id={r.restaurant_id}
+                    name={r.name}
+                    neighborhood={r.neighborhood}
+                    reason={r.reason}
+                    selected={r.restaurant_id === restaurantId}
+                    onPress={() => chooseRestaurant(r.restaurant_id)}
+                  />
+                  <Button
+                    title="Ver cardápio"
+                    variant="ghost"
+                    icon="book-outline"
+                    accessibilityLabel={`Ver cardápio de ${r.name}`}
+                    onPress={() => openMenu(r.restaurant_id, r.name)}
+                  />
+                </View>
               ))}
             </ScrollView>
           </Section>
@@ -462,6 +487,7 @@ const styles = StyleSheet.create({
   name: { ...type.subheading, color: colors.text },
   meta: { ...type.small, color: colors.muted },
   hint: { ...type.caption, color: colors.muted },
+  railItem: { width: 220, gap: spacing.xs },
   rail: { gap: spacing.sm + 4, paddingVertical: spacing.xs, paddingRight: spacing.md },
   days: { gap: spacing.sm, paddingRight: spacing.md },
   day: {

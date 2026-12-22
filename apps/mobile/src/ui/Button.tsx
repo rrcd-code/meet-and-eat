@@ -29,6 +29,8 @@ export interface ButtonProps {
    */
   haptics?: HapticKind;
   accessibilityHint?: string;
+  /** Nome acessível quando o título sozinho é ambíguo (ex.: vários "Ver cardápio"). Padrão: `title`. */
+  accessibilityLabel?: string;
   testID?: string;
 }
 
@@ -48,6 +50,7 @@ export function Button({
   icon,
   haptics,
   accessibilityHint,
+  accessibilityLabel,
   testID,
 }: ButtonProps) {
   const reduced = useReducedMotion();
@@ -58,7 +61,7 @@ export function Button({
       testID={testID}
       accessibilityRole="button"
       // nome explícito (também durante o carregamento, com busy): o glifo do ícone não entra no nome
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       accessibilityHint={accessibilityHint}
       disabled={inactive}
