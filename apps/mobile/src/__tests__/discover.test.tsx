@@ -195,7 +195,7 @@ describe('Descoberta (US-11, US-12, US-14)', () => {
     await renderScreen();
     expect(await screen.findByText('Ninguém por perto agora')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Ampliar raio' }));
-    expect(mockPush).toHaveBeenCalledWith('/profile');
+    expect(mockPush).toHaveBeenCalledWith('/edit/availability');
     await fireEvent.press(screen.getByRole('button', { name: 'Atualizar' }));
     await waitFor(() => expect(mocked.loadFeed).toHaveBeenCalledTimes(2));
   });

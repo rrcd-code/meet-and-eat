@@ -72,6 +72,26 @@ Conferido em `apps/mobile/src/app/(onboarding)/consent.tsx`, `dietary.tsx`, `bas
 | I-12 | Inventário LGPD | "E-mail / telefone / login social" | O app só usa e-mail com código; política lista só e-mail. Atualizar o inventário | — |
 | I-13 | Inventário LGPD | "bloqueios mantidos para segurança" | O banco apaga os bloqueios junto com a conta (a confirmar) | L-15 |
 
+### B.1 Status após o UX-3 (`feat/ux-3-perfil-privacidade`, app Android)
+
+Só mudanças de UI/fluxo que não dependem de decisão jurídica. Os textos legais não foram alterados.
+
+| # | Status | O que mudou / por que continua |
+| --- | --- | --- |
+| I-01 | Resolvido (app) | Aba Perfil edita fotos, nome, gênero/quero conhecer, bairro, gostos, restrições, favoritos, disponibilidade e raio; "Privacidade e dados" mostra autorizações e exclui a conta. Exceção: data de nascimento (I-09) |
+| I-02 | Resolvido (app) | "Privacidade e dados" revoga `genero_preferencia` (o gatilho do servidor apaga gênero e "quero conhecer"); dá para autorizar de novo em "Sobre você" |
+| I-03 | Continua | Depende do jurídico (L-04): tornar o consentimento de gênero opcional muda o fluxo de descoberta |
+| I-04 | Continua | Não há documento publicado nem URL (rascunhos "não publicar"); a tela mostra data e versão do aceite, sem link (OPEN QUESTION UX3-OQ-04) |
+| I-05 | Continua | A versão do aceite depende do documento publicado (L-23) |
+| I-06 | Resolvido (app) | Desmarcar tudo e salvar apaga as restrições **e** revoga `restricoes_alimentares` (onboarding e perfil); também dá para revogar em "Privacidade e dados". Fecha o GK16-2 |
+| I-07 | Continua | Depende do link para a política completa (I-04) |
+| I-08 | Parcial | Onboarding e "Sobre você" informam que o bairro "fica só no sistema e nunca aparece no seu perfil". A finalidade de uso não foi escrita porque nenhuma função do servidor usa o bairro hoje (L-07: decidir finalidade ou deixar de coletar) |
+| I-09 | Continua | Correção da data de nascimento precisa de caminho pelo suporte (L-28, L-02); o app não edita a data |
+| I-10 | Continua | Painel web, fora do escopo mobile; depende do canal de suporte (L-02) |
+| I-11 | Continua | Painel web; o app segue sem coletar bio (UX3-OQ-05) |
+| I-12 | Continua | Inventário LGPD (documento), não é código do app |
+| I-13 | Continua (fato conferido) | `blocks.blocker_id`/`blocked_id` têm `on delete cascade` em `profiles` (migration `discovery_match`): os bloqueios são apagados com a conta. Atualizar o inventário/política é decisão jurídica (L-15) |
+
 Coerentes (sem ação): localização "cerca de 1 km" (servidor arredonda para 2 casas decimais e guarda só a última posição; permissão precisa bloqueada no `app.json`); fotos sem localização (EXIF removido, ADR-008); restrições "só para filtrar restaurantes"; gênero "nunca aparece no seu perfil nem é enviado a restaurantes"; dicas de encontro seguro nos termos = `SAFETY_TIPS`.
 
 ## C. Perguntas diretas para o jurídico

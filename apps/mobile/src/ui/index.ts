@@ -43,3 +43,4 @@ export {
 } from './SwipeDeck';
 export { ProfileDetail, type ProfileDetailProps } from './ProfileDetail';
 export { MatchCelebration } from './MatchCelebration';
+export { EditScreen } from './EditScreen';

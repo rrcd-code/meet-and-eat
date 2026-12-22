@@ -9,7 +9,7 @@
 | M2 Fundação                  | Código mergeado (PR #2); **gate aberto** — falta evidência em emulador e celular                                                                                                                                                 |
 | M3 MVP do usuário            | Código mergeado (PRs #3, #4, #5, #7, #8); **gate aberto** — teste em aparelho iniciado pelo usuário em 2026-12-11 (achou e corrigimos o e-mail sem código, PR #7, e o erro ao salvar o passo 2, PR #8); falta concluir a jornada |
 | M4 Painel de restaurantes    | Código mergeado (PRs #9 banco, #10 app, #11 painel web; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência em aparelho e no navegador                                                           |
-| M7 Marco UX                  | Aprovado (D-17). **UX-1 design system** em PR (`feat/ux-1-design-system`): tokens, fontes, kit de componentes, abas com ícones, telas reestilizadas sem mudar fluxos. Próximos: UX-2 Descobrir + Match, UX-3 Perfil próprio + Privacidade, UX-4 Onboarding, Matches/Chat, Planejar |
+| M7 Marco UX | Aprovado (D-17). UX-1 (PR #25) e UX-2 (PR #26) mergeados; **UX-3 perfil próprio + privacidade** em PR (`feat/ux-3-perfil-privacidade`). Próximo: UX-4 Onboarding, Matches/Chat, Planejar. Gate: checklist no aparelho pendente (GK26-3) |
 | M5 Administração e confiança | Código mergeado (PRs #17 banco + `invite-operator`, #18 painel admin web, #19 estabilidade do CI, #20 página pública de exclusão de conta; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência no navegador e a revisão jurídica dos prazos de retenção |
 
 ## Decisões confirmadas
@@ -72,5 +72,5 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 
 ## Próximo passo
 
-Marco UX: PR UX-2 (`feat/ux-2-discover-match` — pilha de cartões com gestos, perfil detalhado, comemoração do match, P3s do GK #25) aguardando QA + Gatekeeper. Depois: UX-3 (perfil próprio + privacidade, inclui edição do raio).
+Marco UX: UX-2 mergeado (PR #26). **UX-3** (`feat/ux-3-perfil-privacidade` — perfil próprio com pré-visualização e edição, "Privacidade e dados" com revogação, "Ampliar raio" → edição do raio, I-01/I-02/I-06 resolvidas) aguardando QA + Gatekeeper. OPEN QUESTIONS UX3-OQ-01..05 no backlog (reordenar fotos, bloqueados, baixar dados, links dos documentos, bio). Depois: UX-4.
 Fechar os gates M2–M5 com evidência em aparelho e no navegador. M6 segue só na preparação sem custo (D-16). Para executar o runbook o usuário precisa aprovar: gastos (Google Play US$ 25, Supabase Pro US$ 25/mês, domínio), criação das contas, canal de suporte (OPEN QUESTION) e quem faz a revisão jurídica.

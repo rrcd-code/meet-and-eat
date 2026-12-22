@@ -80,16 +80,19 @@ export async function grantConsents(types: ConsentType[]): Promise<void> {
   if (rows.length > 0) check(await supabase.from('consents').insert(rows));
 }
 
-export async function revokeConsent(type: ConsentType): Promise<void> {
+/** Revoga o consentimento ativo do tipo; devolve quantos registros foram revogados (0 = nada ativo). */
+export async function revokeConsent(type: ConsentType): Promise<number> {
   const profileId = await uid();
-  check(
+  const rows = check(
     await supabase
       .from('consents')
       .update({ revoked_at: new Date().toISOString() }) // o servidor troca por now()
       .eq('profile_id', profileId)
       .eq('type', type)
-      .is('revoked_at', null),
-  );
+      .is('revoked_at', null)
+      .select('id'),
+  ) as unknown[] | null;
+  return rows?.length ?? 0;
 }
 
 export async function saveBasics(input: {
@@ -180,7 +183,10 @@ export async function saveFood(input: {
 export async function saveDietary(restrictions: string[]): Promise<void> {
   const profileId = await uid();
   if (restrictions.length === 0) {
+    // I-06: desmarcar tudo apaga as restrições E revoga o consentimento (o gatilho do servidor
+    // também apaga a linha ao revogar). Sem consentimento ativo a revogação não muda nada.
     check(await supabase.from('dietary_private').delete().eq('profile_id', profileId));
+    await revokeConsent('restricoes_alimentares');
     return;
   }
   await grantConsents(['restricoes_alimentares']);

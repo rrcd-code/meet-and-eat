@@ -191,7 +191,10 @@ export default function DiscoverScreen() {
             title="Ninguém por perto agora"
             text="Você já viu todo mundo compatível na sua região. Amplie o raio ou volte mais tarde: gente nova chega toda semana."
             action={{ label: 'Atualizar', onPress: refresh }}
-            secondaryAction={{ label: 'Ampliar raio', onPress: () => router.push('/profile') }}
+            secondaryAction={{
+              label: 'Ampliar raio',
+              onPress: () => router.push('/edit/availability'),
+            }}
           />
         )}
         {canUndo ? (
