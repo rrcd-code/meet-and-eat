@@ -356,6 +356,7 @@ export default function PlanScreen() {
           otherId={otherId}
           refreshKey={loadCount}
           past={state.kind === 'past'}
+          restaurantId={state.plan.restaurant_id}
         />
       ) : null}
 

@@ -245,7 +245,13 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     expect(mockLoadSurprise).toHaveBeenCalledWith('rq1');
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/surprise/plan',
-      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: SLOT },
+      params: {
+        reservationId: 'rq1',
+        name: 'Bia',
+        other: 'u2',
+        startsAt: SLOT,
+        restaurantId: 'r1',
+      },
     });
   });
 

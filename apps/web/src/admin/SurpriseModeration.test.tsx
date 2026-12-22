@@ -120,4 +120,27 @@ describe('moderação da surpresa pelo admin (M8C-10)', () => {
     await screen.findByText('Texto suspeito sintético');
     expect(screen.queryByRole('button', { name: /Cancelar surpresa/ })).not.toBeInTheDocument();
   });
+
+  it('D-20: tentativa 2 e prato indisponível/excluído aparecem na moderação', async () => {
+    mocked.adminGetSurprise.mockResolvedValue(
+      detail({
+        type: 'comida_especifica',
+        attempt: 2,
+        menu_item_id: 'i1',
+        menu_item_unavailable: true,
+      }),
+    );
+    render(<SurpriseModeration surpriseId="sid-adm" />);
+    expect(await screen.findByText(/2ª ideia/)).toBeInTheDocument();
+    expect(screen.getByText('item indisponível')).toBeInTheDocument();
+  });
+
+  it('D-20: item excluído (sem id) marcado como excluído', async () => {
+    mocked.adminGetSurprise.mockResolvedValue(
+      detail({ type: 'comida_especifica', menu_item_id: null, menu_item_unavailable: true }),
+    );
+    render(<SurpriseModeration surpriseId="sid-adm" />);
+    expect(await screen.findByText('item excluído')).toBeInTheDocument();
+    expect(screen.queryByText(/2ª ideia/)).toBeNull();
+  });
 });

@@ -112,6 +112,11 @@ export interface SurpriseRow {
   can_cancel: boolean;
   created_at: string;
   updated_at: string | null;
+  /**
+   * D-20 (d/e): só o criador, na tentativa recusada pelo restaurante, enquanto ainda dá para criar outra ideia.
+   * Opcional para tolerar respostas antigas; o convidado nunca usa este campo.
+   */
+  can_create_again?: boolean | null;
 }
 
 /**
@@ -259,14 +264,47 @@ export function limitLabels(raw: string[] | null): string[] {
 }
 
 /**
- * Espelho de `private.surprise_conflicts` (PROPOSTA M8C-04) para desabilitar, no ajuste, os tipos que o
- * servidor recusaria com `conflicts_with_limits`. `pedido_de_namoro` × `nada_em_publico` segue como
- * OPEN QUESTION (M8C-08 item 3) e não conta como conflito, igual ao servidor.
+ * Espelho de `private.surprise_conflicts` (PROPOSTA M8C-04; D20-01 CONFIRMADO para `pedido_de_namoro` ×
+ * `nada_em_publico`) para desabilitar, no ajuste e na nova ideia, os tipos que o servidor recusaria com
+ * `conflicts_with_limits`. O servidor decide; isto só orienta.
  */
+const CONFLICTS: Partial<Record<SurpriseType, SurpriseLimit>> = {
+  musica: 'sem_musica_ao_vivo',
+  decoracao: 'sem_decoracao_chamativa',
+  pedido_de_namoro: 'nada_em_publico',
+};
+
 export function conflictsWithLimits(t: SurpriseType, limits: readonly string[]): boolean {
+  const limit = CONFLICTS[t];
+  return !!limit && limits.includes(limit);
+}
+
+/** O limite do convidado que impede o tipo (para explicar por que a opção está desativada). */
+export function conflictingLimitLabel(t: SurpriseType, limits: readonly string[]): string | null {
+  const limit = CONFLICTS[t];
+  return limit && limits.includes(limit) ? SURPRISE_LIMIT_LABEL[limit] : null;
+}
+
+/**
+ * Linha que a tela usa para a reserva. O criador pode ter 2 linhas (tentativa recusada + nova ideia, D20-04):
+ * vale a mais nova (`created_at`). O convidado tem uma só, com id estável (D20-05) — a ordem não muda nada.
+ */
+export function currentSurpriseRow(
+  rows: readonly SurpriseRow[] | null | undefined,
+): SurpriseRow | null {
+  if (!rows || rows.length === 0) return null;
+  const creator = rows.filter((r) => r.my_role === 'criador');
+  if (creator.length === 0) return rows[0] ?? null;
+  return creator.reduce((a, b) => (Date.parse(b.created_at) > Date.parse(a.created_at) ? b : a));
+}
+
+/** "Planejar outra ideia": só depois de recusa do restaurante e quando o servidor diz que dá (D20-04). */
+export function canPlanAnotherIdea(row: SurpriseRow | null | undefined): boolean {
   return (
-    (t === 'musica' && limits.includes('sem_musica_ao_vivo')) ||
-    (t === 'decoracao' && limits.includes('sem_decoracao_chamativa'))
+    !!row &&
+    row.my_role === 'criador' &&
+    row.status === 'recusada_restaurante' &&
+    row.can_create_again === true
   );
 }
 
@@ -279,7 +317,7 @@ export function canStillCreate(startsAt: string, now: Date): boolean {
 // Erros: biz_error (P0001, mensagem = código). Mensagens neutras em pt-BR; nenhuma depende do tipo.
 // ---------------------------------------------------------------------------
 export type SurpriseAction =
-  'create' | 'update' | 'respond' | 'revoke' | 'cancel' | 'load' | 'report';
+  'create' | 'retry' | 'update' | 'respond' | 'revoke' | 'cancel' | 'load' | 'report';
 
 const ERRORS: Record<string, string> = {
   reservation_unavailable: 'Esta reserva não aceita surpresa agora. Atualize a tela.',
@@ -289,7 +327,8 @@ const ERRORS: Record<string, string> = {
   rate_limited: 'Você chegou ao limite de surpresas por agora. Tente de novo mais tarde.',
   invalid_type: 'Escolha uma das opções da lista.',
   invalid_limit: 'Escolha limites da lista.',
-  invalid_item: 'Escolha uma das opções da lista.',
+  invalid_item:
+    'Esse prato não está mais disponível no cardápio. Escolha outro ou continue sem prato.',
   conflicts_with_limits: 'Esse tipo não combina com os limites escolhidos. Escolha outro.',
   note_too_long: 'A observação está longa demais.',
   note_not_allowed:
@@ -308,6 +347,12 @@ export function surpriseErrorMessage(error: unknown, action: SurpriseAction): st
     return action === 'revoke'
       ? 'Faltam 2 horas ou menos para o encontro. Avise a equipe no restaurante ou use "Denunciar".'
       : `Surpresas só podem ser preparadas até ${CREATE_MIN_HOURS} horas antes do encontro.`;
+  }
+  if (action === 'retry' && code === 'surprise_exists') {
+    return 'Não dá para planejar outra ideia para este encontro. Atualize a tela.';
+  }
+  if (action === 'retry' && code === 'conflicts_with_limits') {
+    return 'Esse tipo não combina com os limites que já foram marcados. Escolha outro.';
   }
   if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(ERRORS, code)) {
     return ERRORS[code]!;

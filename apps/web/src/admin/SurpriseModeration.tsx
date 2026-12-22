@@ -183,6 +183,28 @@ function Body({
         <dd>{statusLabel(s.status)}</dd>
         <dt>Tipo</dt>
         <dd>{typeLabel(s.type)}</dd>
+        {(s.attempt ?? 1) > 1 ? (
+          <>
+            <dt>Tentativa</dt>
+            <dd>2ª ideia (a anterior foi recusada pelo restaurante)</dd>
+          </>
+        ) : null}
+        {s.menu_item_id || s.menu_item_unavailable ? (
+          <>
+            <dt>Item do cardápio</dt>
+            <dd>
+              {s.menu_item_id ? 'Escolhido' : 'Escolhido e excluído'}
+              {s.menu_item_unavailable ? (
+                <>
+                  {' '}
+                  <span className="badge badge-item-unavailable">
+                    {s.menu_item_id ? 'item indisponível' : 'item excluído'}
+                  </span>
+                </>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
         <dt>Encontro</dt>
         <dd>
           <time dateTime={s.starts_at}>{formatDateTime(s.starts_at)}</time>

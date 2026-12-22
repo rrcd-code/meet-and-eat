@@ -617,6 +617,10 @@ table.metrics caption {
   background: #efe3f7;
   color: #5a2378;
 }
+.badge-item-unavailable {
+  background: #fde2df;
+  color: #8c1d14;
+}
 .badge-surprise-aguardando_restaurante {
   background: #fff1c7;
   color: #6b4a00;
