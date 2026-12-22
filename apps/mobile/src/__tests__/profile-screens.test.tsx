@@ -11,6 +11,7 @@ import PrivacyScreen from '@/app/privacy';
 import { deleteAccount } from '@/lib/chat';
 import * as onboarding from '@/lib/onboarding';
 import * as profile from '@/lib/profile';
+import { PhotoUnreadableError } from '@/lib/photo-bytes';
 import { pickProfilePhoto } from '@/lib/photos';
 
 // Fixtures sintéticas: nomes, caminhos e datas fictícios.
@@ -394,6 +395,17 @@ describe('Edição: fotos', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Adicionar foto' }));
     expect(
       await screen.findByText('Não foi possível enviar a foto. Tente novamente.'),
+    ).toBeTruthy();
+  });
+
+  it('foto ilegível/minúscula mostra a mensagem específica em pt-BR', async () => {
+    ob.listPhotos.mockResolvedValue([{ id: 'p1', path: 'u-sintetico/1.jpg', position: 0 }]);
+    ob.uploadPhoto.mockRejectedValue(new PhotoUnreadableError());
+    jest.mocked(pickProfilePhoto).mockResolvedValue('file:///nova.jpg');
+    await render(<EditPhotosScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Adicionar foto' }));
+    expect(
+      await screen.findByText('Não foi possível ler a foto escolhida. Tente outra imagem.'),
     ).toBeTruthy();
   });
 });

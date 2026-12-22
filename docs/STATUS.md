@@ -9,7 +9,7 @@
 | M2 Fundação                  | Código mergeado (PR #2); **gate aberto** — falta evidência em emulador e celular                                                                                                                                                 |
 | M3 MVP do usuário            | Código mergeado (PRs #3, #4, #5, #7, #8); **gate aberto** — teste em aparelho iniciado pelo usuário em 2026-12-11 (achou e corrigimos o e-mail sem código, PR #7, e o erro ao salvar o passo 2, PR #8); falta concluir a jornada |
 | M4 Painel de restaurantes    | Código mergeado (PRs #9 banco, #10 app, #11 painel web; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência em aparelho e no navegador                                                           |
-| M7 Marco UX | Aprovado (D-17). UX-1 (PR #25) e UX-2 (PR #26) mergeados; **UX-3 perfil próprio + privacidade** em PR (`feat/ux-3-perfil-privacidade`). Próximo: UX-4 Onboarding, Matches/Chat, Planejar. Gate: checklist no aparelho pendente (GK26-3) |
+| M7 Marco UX | Aprovado (D-17). UX-1 (PR #25) e UX-2 (PR #26) mergeados; UX-3 mergeado (PR #27). **Bug do aparelho: fotos de 14 bytes** — correção em PR (`fix/upload-fotos-aparelho`, leitura via `File` do expo-file-system + recusa de arquivos < 1 KB). Próximo: UX-4 Onboarding, Matches/Chat, Planejar. Gate: checklist no aparelho pendente (GK26-3) |
 | M5 Administração e confiança | Código mergeado (PRs #17 banco + `invite-operator`, #18 painel admin web, #19 estabilidade do CI, #20 página pública de exclusão de conta; todos com QA e Gatekeeper `APPROVED` e CI verde); **gate aberto** — falta evidência no navegador e a revisão jurídica dos prazos de retenção |
 
 ## Decisões confirmadas

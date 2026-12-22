@@ -18,6 +18,7 @@ import {
   uploadPhoto,
   type PhotoRow,
 } from '@/lib/onboarding';
+import { PhotoUnreadableError } from '@/lib/photo-bytes';
 import { PhotoTooLargeError, pickProfilePhoto } from '@/lib/photos';
 import { useSavedDraft } from '@/lib/use-saved-draft';
 import {
@@ -74,7 +75,9 @@ export default function BasicsScreen() {
       setError(
         e instanceof PhotoTooLargeError
           ? 'A foto passou de 5 MB. Escolha outra.'
-          : 'Não foi possível enviar a foto. Tente novamente.',
+          : e instanceof PhotoUnreadableError
+            ? e.message
+            : 'Não foi possível enviar a foto. Tente novamente.',
       );
     }
   }
