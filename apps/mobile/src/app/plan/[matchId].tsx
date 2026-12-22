@@ -239,6 +239,11 @@ export default function PlanScreen() {
     });
   }
   const showForm = plans !== null && actions.propose;
+  // QA #35 P2-1 (US-50): a surpresa continua acessível no pós-encontro (reserva confirmada cujo
+  // horário passou), para o criador ver o status final e ambos poderem denunciar.
+  const surpriseReachable =
+    state.kind === 'confirmed' ||
+    (state.kind === 'past' && state.plan?.reservation_status === 'confirmed');
 
   return (
     <ScrollScreen
@@ -343,13 +348,14 @@ export default function PlanScreen() {
         </View>
       ) : null}
 
-      {state.kind === 'confirmed' && state.plan?.reservation_id ? (
+      {surpriseReachable && state.plan?.reservation_id ? (
         <SurpriseEntry
           reservationId={state.plan.reservation_id}
           startsAt={state.plan.starts_at}
           person={person}
           otherId={otherId}
           refreshKey={loadCount}
+          past={state.kind === 'past'}
         />
       ) : null}
 

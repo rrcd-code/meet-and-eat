@@ -259,6 +259,79 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     expect(mockLoadSurprise).not.toHaveBeenCalled();
   });
 
+  it('pós-encontro: reserva confirmada que já passou mantém a surpresa acessível (QA #35 P2-1)', async () => {
+    const past = new Date(Date.now() - 2 * 3600_000).toISOString();
+    m.plans.mockResolvedValue([
+      plan({
+        proposal_status: 'accepted',
+        reservation_id: 'rq1',
+        reservation_status: 'confirmed',
+        starts_at: past,
+      }),
+    ]);
+    mockLoadSurprise.mockResolvedValue({
+      surprise_id: 's1',
+      reservation_id: 'rq1',
+      my_role: 'criador',
+      status: 'realizada',
+      surprise_type: 'aniversario',
+      creator_note: null,
+      creator_note_hidden: false,
+      menu_item_id: null,
+      menu_item_name: null,
+      invitee_limits: [],
+      invitee_note: null,
+      decline_reason: null,
+      decline_text: null,
+      starts_at: past,
+      invitee_deadline: past,
+      can_respond: false,
+      can_edit: false,
+      can_revoke: false,
+      can_cancel: false,
+      created_at: past,
+      updated_at: past,
+    });
+    await render(<PlanScreen />);
+    expect(await screen.findByText('Realizada')).toBeTruthy();
+    expect(mockLoadSurprise).toHaveBeenCalledWith('rq1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Denunciar a surpresa' }));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'surpresa', surprise: 's1' },
+    });
+  });
+
+  it('pós-encontro sem surpresa não oferece planejar', async () => {
+    const past = new Date(Date.now() - 2 * 3600_000).toISOString();
+    m.plans.mockResolvedValue([
+      plan({
+        proposal_status: 'accepted',
+        reservation_id: 'rq1',
+        reservation_status: 'confirmed',
+        starts_at: past,
+      }),
+    ]);
+    await render(<PlanScreen />);
+    await waitFor(() => expect(mockLoadSurprise).toHaveBeenCalledWith('rq1'));
+    expect(screen.queryByText('Quer fazer uma surpresa?')).toBeNull();
+  });
+
+  it('pós-encontro de pedido nunca confirmado não mostra a surpresa', async () => {
+    const past = new Date(Date.now() - 2 * 3600_000).toISOString();
+    m.plans.mockResolvedValue([
+      plan({
+        proposal_status: 'accepted',
+        reservation_id: 'rq1',
+        reservation_status: 'pending',
+        starts_at: past,
+      }),
+    ]);
+    await render(<PlanScreen />);
+    expect(await screen.findByLabelText('Plano atual')).toBeTruthy();
+    expect(mockLoadSurprise).not.toHaveBeenCalled();
+  });
+
   it('pedido pendente no restaurante não mostra as dicas ainda', async () => {
     m.plans.mockResolvedValue([
       plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'pending' }),

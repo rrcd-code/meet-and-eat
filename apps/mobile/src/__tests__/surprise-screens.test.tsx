@@ -270,7 +270,11 @@ describe('Criador (US-42, US-44, US-48)', () => {
     await render(<PlanSurpriseScreen />);
     expect(await screen.findByText('Limites de Bia')).toBeTruthy();
     expect(screen.getByText('• Sem música ao vivo')).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Música' })).toBeDisabled();
+    const music = screen.getByRole('radio', { name: 'Música' });
+    expect(music).toBeDisabled();
+    // QA #35 P3-3: o tipo anterior em conflito não fica selecionado e desativado ao mesmo tempo
+    expect(music).not.toBeSelected();
+    expect(screen.getByText(/"Música" não combina com os limites de Bia/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Revisar' })).toBeDisabled();
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Aniversário' }));
@@ -285,6 +289,37 @@ describe('Criador (US-42, US-44, US-48)', () => {
       menuItemId: null,
     });
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
+  });
+
+  it('ajuste sem conflito mantém o tipo anterior selecionado e sem aviso', async () => {
+    mockParams = { ...mockParams, edit: '1' };
+    m.load.mockResolvedValue(
+      creatorRow({
+        status: 'ajuste_necessario',
+        surprise_type: 'aniversario',
+        invitee_limits: ['sem_musica_ao_vivo'],
+        can_edit: true,
+      }),
+    );
+    await render(<PlanSurpriseScreen />);
+    expect(await screen.findByRole('radio', { name: 'Aniversário' })).toBeSelected();
+    expect(screen.queryByText(/não combina com os limites de Bia/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Revisar' })).toBeEnabled();
+  });
+
+  it.each([
+    ['sem surpresa', null],
+    ['aberto pelo convidado', inviteeRow({ status: 'aguardando_confirmacao' })],
+  ])('`edit=1` %s mostra mensagem neutra e volta (QA #35 P3-2)', async (_label, row) => {
+    mockParams = { ...mockParams, edit: '1' };
+    m.load.mockResolvedValue(row);
+    await render(<PlanSurpriseScreen />);
+    expect(await screen.findByText('Não há surpresa para ajustar neste encontro.')).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Revisar' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Voltar ao encontro' }));
+    expect(mockBack).toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
   });
 
   it('ajuste recusado pelo servidor mostra a mensagem do conflito', async () => {
@@ -607,6 +642,29 @@ describe('Denúncia da surpresa (US-50)', () => {
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
   });
 
+  it('toque duplo em Enviar denúncia cria uma denúncia só (QA #35 P3-1)', async () => {
+    mockParams = { target: 'u2', context: 'surpresa', surprise: 's1' };
+    let resolve: () => void = () => {};
+    m.report.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    await render(<ReportScreen />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Assédio ou ofensa' }));
+    await doubleTap(screen.getByRole('button', { name: 'Enviar denúncia' }));
+    expect(m.report).toHaveBeenCalledTimes(1);
+    await act(async () => resolve());
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+  });
+
+  it('toque duplo também protege a denúncia comum (report_user)', async () => {
+    mockParams = { target: 'u2', context: 'encontro' };
+    let resolve: () => void = () => {};
+    m.reportUser.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    await render(<ReportScreen />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Assédio ou ofensa' }));
+    await doubleTap(screen.getByRole('button', { name: 'Enviar denúncia' }));
+    expect(m.reportUser).toHaveBeenCalledTimes(1);
+    await act(async () => resolve());
+  });
+
   it('o card da surpresa abre a denúncia com o contexto', async () => {
     mockParams = { reservationId: 'rq1', name: 'Rafa', other: 'u1' };
     m.load.mockResolvedValue(inviteeRow({ status: 'confirmada', can_respond: false }));
@@ -616,5 +674,83 @@ describe('Denúncia da surpresa (US-50)', () => {
       pathname: '/report',
       params: { target: 'u1', context: 'surpresa', surprise: 's1' },
     });
+  });
+});
+
+describe('Pós-encontro (QA #35 P2-1, US-50)', () => {
+  const PAST = '2026-01-10T22:00:00.000Z';
+  const entry = () => (
+    <SurpriseEntry
+      reservationId="rq1"
+      startsAt={PAST}
+      person="Bia"
+      otherId="u2"
+      refreshKey={0}
+      past
+    />
+  );
+
+  it('sem surpresa: nada para planejar', async () => {
+    m.load.mockResolvedValue(null);
+    await render(entry());
+    await waitFor(() => expect(m.load).toHaveBeenCalledWith('rq1'));
+    expect(screen.queryByText('Quer fazer uma surpresa?')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Planejar uma surpresa' })).toBeNull();
+  });
+
+  it('criador vê o status final e denuncia a partir da surpresa', async () => {
+    m.load.mockResolvedValue(
+      creatorRow({ status: 'realizada', starts_at: PAST, can_cancel: false }),
+    );
+    await render(entry());
+    expect(await screen.findByText('Realizada')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver surpresa' }));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/surprise/[reservationId]',
+      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: PAST },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Denunciar a surpresa' }));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'surpresa', surprise: 's1' },
+    });
+  });
+
+  it('convidado denuncia sem ver tipo nem observação, mesmo se vierem por engano', async () => {
+    m.load.mockResolvedValue(
+      inviteeRow({
+        status: 'realizada',
+        starts_at: PAST,
+        can_respond: false,
+        surprise_type: 'musica',
+        creator_note: 'SEGREDO',
+      }),
+    );
+    await render(entry());
+    expect(await screen.findByText('O encontro com a surpresa já aconteceu.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aceitar' })).toBeNull();
+    const text = allText().join('\n');
+    expect(text).not.toMatch(/SEGREDO/);
+    for (const t of SURPRISE_TYPES) expect(text).not.toContain(SURPRISE_TYPE_LABEL[t]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Denunciar a surpresa' }));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'surpresa', surprise: 's1' },
+    });
+  });
+
+  it('antes do horário o card do encontro não traz o atalho de denúncia', async () => {
+    m.load.mockResolvedValue(creatorRow({ status: 'confirmada' }));
+    await render(
+      <SurpriseEntry
+        reservationId="rq1"
+        startsAt={STARTS}
+        person="Bia"
+        otherId="u2"
+        refreshKey={0}
+      />,
+    );
+    expect(await screen.findByText('Confirmada')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Denunciar a surpresa' })).toBeNull();
   });
 });

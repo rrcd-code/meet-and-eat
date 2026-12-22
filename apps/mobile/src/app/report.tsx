@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { blockUser, REPORT_LABEL, reportUser, type ReportCategory } from '@/lib/discovery';
 import { reportSurprise } from '@/lib/surprise';
 import {
@@ -31,9 +31,13 @@ export default function ReportScreen() {
   // evita denúncia duplicada se só o bloqueio falhar e a pessoa tentar de novo
   const [reported, setReported] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // QA #35 P3-1: trava síncrona contra toque duplo (`busy` só vale no próximo render e
+  // report_surprise/report_user não são idempotentes)
+  const inFlight = useRef(false);
 
   async function submit() {
-    if ((!target && !fromSurprise) || !category || busy) return;
+    if ((!target && !fromSurprise) || !category || inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     setBusy(true);
     try {
@@ -49,6 +53,7 @@ export default function ReportScreen() {
     } catch {
       setError('Não foi possível enviar a denúncia. Tente novamente.');
       setBusy(false);
+      inFlight.current = false;
       return;
     }
     try {
@@ -60,6 +65,7 @@ export default function ReportScreen() {
       );
     } finally {
       setBusy(false);
+      inFlight.current = false;
     }
   }
 

@@ -27,6 +27,11 @@ export interface SurpriseEntryProps {
   otherId: string | null;
   /** muda a cada recarga da tela do encontro (puxar/voltar) */
   refreshKey: number;
+  /**
+   * Pós-encontro (QA #35 P2-1, US-50): o horário da reserva confirmada passou. Sem surpresa não mostra
+   * nada; com surpresa, o criador vê o status final e ambos têm "Denunciar". Só usa o que a RPC devolve.
+   */
+  past?: boolean;
 }
 
 export function SurpriseEntry({
@@ -35,6 +40,7 @@ export function SurpriseEntry({
   person,
   otherId,
   refreshKey,
+  past = false,
 }: SurpriseEntryProps) {
   const [row, setRow] = useState<SurpriseRow | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,6 +72,13 @@ export function SurpriseEntry({
 
   function openStatus() {
     router.push({ pathname: '/surprise/[reservationId]', params });
+  }
+
+  function report(surpriseId: string) {
+    router.push({
+      pathname: '/report',
+      params: { target: otherId ?? '', context: 'surpresa', surprise: surpriseId },
+    });
   }
 
   function decline(surpriseId: string) {
@@ -100,6 +113,8 @@ export function SurpriseEntry({
   }
 
   if (row === null) {
+    // depois do horário não há o que planejar
+    if (past) return loadError ? <ErrorText>{loadError}</ErrorText> : null;
     return (
       <View style={styles.card} accessibilityLabel="Surpresa">
         <Text accessibilityRole="header" style={styles.title}>
@@ -144,6 +159,7 @@ export function SurpriseEntry({
             })
           }
           onDecline={() => decline(view.surpriseId)}
+          onReport={past ? () => report(view.surpriseId) : undefined}
         />
         {!view.canRespond ? (
           <Button title="Ver surpresa" variant="ghost" onPress={openStatus} />
@@ -165,6 +181,15 @@ export function SurpriseEntry({
         icon="gift-outline"
         onPress={openStatus}
       />
+      {past ? (
+        <Button
+          title="Denunciar"
+          variant="ghost"
+          icon="flag-outline"
+          accessibilityLabel="Denunciar a surpresa"
+          onPress={() => report(row.surprise_id)}
+        />
+      ) : null}
       {loadError ? <ErrorText>{loadError}</ErrorText> : null}
     </View>
   );

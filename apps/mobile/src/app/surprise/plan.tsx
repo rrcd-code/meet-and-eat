@@ -29,6 +29,8 @@ import { Header } from '@/ui/Header';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { colors, radii, spacing, type } from '@/ui/theme';
 
+const NOTHING_TO_EDIT = 'Não há surpresa para ajustar neste encontro.';
+
 export default function PlanSurpriseScreen() {
   const { reservationId, name, edit } = useLocalSearchParams<{
     reservationId: string;
@@ -46,6 +48,8 @@ export default function PlanSurpriseScreen() {
   const [step, setStep] = useState<'choose' | 'review'>('choose');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // QA #35 P3-3: tipo anterior que conflita com os limites (desmarcado e explicado)
+  const [clearedType, setClearedType] = useState<SurpriseType | null>(null);
   const inFlight = useRef(false);
 
   // ajuste: carrega a surpresa para preencher e mostrar os limites do convidado
@@ -55,11 +59,22 @@ export default function PlanSurpriseScreen() {
     loadReservationSurprise(reservationId)
       .then((r) => {
         if (!active) return;
-        setExisting(r);
-        if (r?.surprise_type && (SURPRISE_TYPES as readonly string[]).includes(r.surprise_type)) {
-          setKind(r.surprise_type as SurpriseType);
+        // só quem criou ajusta; para o convidado (ou sem surpresa) a tela mostra a mensagem neutra
+        const mine = r && r.my_role === 'criador' ? r : null;
+        setExisting(mine);
+        if (!mine) return;
+        if (
+          mine.surprise_type &&
+          (SURPRISE_TYPES as readonly string[]).includes(mine.surprise_type)
+        ) {
+          const previous = mine.surprise_type as SurpriseType;
+          if (conflictsWithLimits(previous, mine.invitee_limits ?? [])) {
+            setClearedType(previous);
+          } else {
+            setKind(previous);
+          }
         }
-        setNote(r?.creator_note ?? '');
+        setNote(mine.creator_note ?? '');
       })
       .catch((e) => {
         if (active) setLoadError(surpriseErrorMessage(e, 'load'));
@@ -81,7 +96,10 @@ export default function PlanSurpriseScreen() {
     setError(null);
     try {
       if (editing) {
-        if (!existing) return;
+        if (!existing) {
+          setError(NOTHING_TO_EDIT);
+          return;
+        }
         await updateSurprise({
           surpriseId: existing.surprise_id,
           type: kind,
@@ -119,6 +137,18 @@ export default function PlanSurpriseScreen() {
         ) : (
           <SkeletonGroup variant="list" accessibilityLabel="Carregando a surpresa" />
         )}
+      </ScrollScreen>
+    );
+  }
+
+  // QA #35 P3-2: `edit=1` sem surpresa do criador → mensagem neutra (não revela nada ao convidado)
+  if (editing && existing === null) {
+    return (
+      <ScrollScreen
+        header={header}
+        footer={<SecondaryButton title="Voltar ao encontro" onPress={() => router.back()} />}
+      >
+        <Body>{NOTHING_TO_EDIT}</Body>
       </ScrollScreen>
     );
   }
@@ -199,12 +229,20 @@ export default function PlanSurpriseScreen() {
               key={t}
               single
               label={SURPRISE_TYPE_LABEL[t]}
-              selected={kind === t}
+              selected={kind === t && !blocked(t)}
               disabled={blocked(t)}
-              onPress={() => setKind(t)}
+              onPress={() => {
+                setKind(t);
+                setClearedType(null);
+              }}
             />
           ))}
         </ChipGroup>
+        {clearedType ? (
+          <Text style={styles.warning} accessibilityLiveRegion="polite">
+            {`"${SURPRISE_TYPE_LABEL[clearedType]}" não combina com os limites de ${person}. Escolha outro tipo para continuar.`}
+          </Text>
+        ) : null}
         {kind ? <Text style={styles.hint}>{SURPRISE_TYPE_HINT[kind]}</Text> : null}
       </Section>
       <Field
@@ -249,5 +287,6 @@ const styles = StyleSheet.create({
   label: { ...type.smallStrong, color: colors.text },
   value: { ...type.small, color: colors.text },
   hint: { ...type.caption, color: colors.muted },
+  warning: { ...type.smallStrong, color: colors.text },
   counter: { ...type.caption, color: colors.muted, textAlign: 'right' },
 });
