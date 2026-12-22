@@ -368,4 +368,30 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     expect(screen.queryByRole('radio', { name: formatTime(SLOT) })).toBeNull();
     expect(m.slots).toHaveBeenCalledTimes(2);
   });
+  it('"Ver cardápio" em cada restaurante abre o cardápio sem selecionar o card (US-35)', async () => {
+    await render(<PlanScreen />);
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Ver cardápio de Cozinha Teste' }),
+    );
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/menu/[restaurantId]',
+      params: { restaurantId: 'r1', name: 'Cozinha Teste' },
+    });
+    expect(screen.getByRole('radio', { name: 'Cozinha Teste · Boa Viagem' })).not.toBeSelected();
+    expect(m.slots).not.toHaveBeenCalled();
+  });
+
+  it('"Ver cardápio" também no plano atual (resposta e reserva — US-35)', async () => {
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'confirmed' }),
+    ]);
+    await render(<PlanScreen />);
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Ver cardápio de Cozinha Teste' }),
+    );
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/menu/[restaurantId]',
+      params: { restaurantId: 'r1', name: 'Cozinha Teste' },
+    });
+  });
 });
