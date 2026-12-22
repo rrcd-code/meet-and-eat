@@ -1,4 +1,7 @@
 import {
+  canPlanAnotherIdea,
+  conflictingLimitLabel,
+  currentSurpriseRow,
   canStillCreate,
   conflictsWithLimits,
   creatorStatusText,
@@ -105,7 +108,7 @@ describe('surprise-rules (M8-C)', () => {
   it('espelho dos conflitos do servidor (pedido_de_namoro × nada_em_publico é OPEN QUESTION)', () => {
     expect(conflictsWithLimits('musica', ['sem_musica_ao_vivo'])).toBe(true);
     expect(conflictsWithLimits('decoracao', ['sem_decoracao_chamativa'])).toBe(true);
-    expect(conflictsWithLimits('pedido_de_namoro', ['nada_em_publico'])).toBe(false);
+    expect(conflictsWithLimits('pedido_de_namoro', ['nada_em_publico'])).toBe(true); // D20-01
     expect(conflictsWithLimits('aniversario', ['sem_musica_ao_vivo'])).toBe(false);
   });
 
@@ -125,5 +128,55 @@ describe('surprise-rules (M8-C)', () => {
     expect(surpriseErrorMessage({ message: 'boom' }, 'cancel')).toBe(SURPRISE_GENERIC_ERROR);
     expect(surpriseErrorMessage(null, 'load')).toMatch(/carregar a surpresa/);
     expect(surpriseErrorMessage({ message: 'toString' }, 'create')).toBe(SURPRISE_GENERIC_ERROR);
+  });
+});
+
+describe('surprise-rules (D-20)', () => {
+  const creator = (over: Partial<SurpriseRow>): SurpriseRow => ({
+    ...base,
+    my_role: 'criador',
+    status: 'recusada_restaurante',
+    can_create_again: true,
+    ...over,
+  });
+
+  it('currentSurpriseRow: criador com 2 tentativas → a mais nova, sem depender da ordem', () => {
+    const t1 = creator({ surprise_id: 't1', created_at: '2027-01-13T10:00:00.000Z' });
+    const t2 = creator({
+      surprise_id: 't2',
+      status: 'aguardando_restaurante',
+      created_at: '2027-01-13T12:00:00.000Z',
+    });
+    expect(currentSurpriseRow([t1, t2])?.surprise_id).toBe('t2');
+    expect(currentSurpriseRow([t2, t1])?.surprise_id).toBe('t2');
+    expect(currentSurpriseRow([])).toBeNull();
+    expect(currentSurpriseRow(null)).toBeNull();
+    // convidado: a única linha, com o id estável
+    expect(currentSurpriseRow([base])).toBe(base);
+  });
+
+  it('canPlanAnotherIdea: só criador, recusa do restaurante e can_create_again verdadeiro', () => {
+    expect(canPlanAnotherIdea(creator({}))).toBe(true);
+    expect(canPlanAnotherIdea(creator({ can_create_again: false }))).toBe(false);
+    expect(canPlanAnotherIdea(creator({ can_create_again: undefined }))).toBe(false);
+    expect(canPlanAnotherIdea(creator({ status: 'cancelada' }))).toBe(false);
+    expect(canPlanAnotherIdea({ ...creator({}), my_role: 'convidado' })).toBe(false);
+    expect(canPlanAnotherIdea(null)).toBe(false);
+  });
+
+  it('conflictingLimitLabel explica o limite que impede o tipo', () => {
+    expect(conflictingLimitLabel('pedido_de_namoro', ['nada_em_publico'])).toMatch(
+      /Nada em público/,
+    );
+    expect(conflictingLimitLabel('pedido_de_namoro', ['sem_alcool'])).toBeNull();
+    expect(conflictingLimitLabel('aniversario', ['nada_em_publico'])).toBeNull();
+  });
+
+  it('erros da nova ideia e do prato são neutros', () => {
+    expect(surpriseErrorMessage({ message: 'surprise_exists' }, 'retry')).toMatch(/outra ideia/);
+    expect(surpriseErrorMessage({ message: 'surprise_exists' }, 'create')).toMatch(/Já existe/);
+    expect(surpriseErrorMessage({ message: 'invalid_item' }, 'create')).toMatch(
+      /prato não está mais disponível/,
+    );
   });
 });

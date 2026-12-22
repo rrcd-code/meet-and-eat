@@ -28,7 +28,12 @@ import { SurpriseBoard } from './panel/SurpriseBoard';
 import { TeamBoard } from './panel/TeamBoard';
 import { useSurprises } from './panel/useSurprises';
 import { SurpriseModeration } from './admin/SurpriseModeration';
-import { pendingCount, statusLabel, type RestaurantSurprise } from './lib/surprise-view';
+import {
+  latestSurpriseFor,
+  pendingCount,
+  statusLabel,
+  type RestaurantSurprise,
+} from './lib/surprise-view';
 
 interface Props {
   /** Operador: cabeçalho próprio com "Sair". Admin (M4-11): embutido na área admin, sem cabeçalho. */
@@ -452,7 +457,7 @@ function RequestBoard({
                 <RequestRow
                   key={r.request_id}
                   request={r}
-                  surprise={surprises.find((s) => s.request_id === r.request_id) ?? null}
+                  surprise={latestSurpriseFor(surprises, r.request_id)}
                   onOpenSurprises={onOpenSurprises}
                   past={past}
                   decidable={decidable}

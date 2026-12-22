@@ -263,3 +263,92 @@ describe('estados de carga', () => {
     expect(screen.getByText('Nenhuma surpresa para este restaurante.')).toBeInTheDocument();
   });
 });
+
+describe('D-20 no painel do restaurante', () => {
+  it('prato escolhido com marca de indisponível (esgotado/oculto depois da escolha)', () => {
+    renderBoard('dono', [
+      surprise({
+        surprise_type: 'comida_especifica',
+        menu_item_name: 'Cartola fictícia',
+        menu_item_unavailable: true,
+      }),
+    ]);
+    const card = screen.getByRole('listitem', { name: 'Surpresa para o acompanhante' });
+    expect(within(card).getByText('Cartola fictícia')).toBeInTheDocument();
+    expect(within(card).getByText('item indisponível')).toBeInTheDocument();
+    // continua decidível: a surpresa não muda de estado (D20-03)
+    expect(
+      within(card).getByRole('button', { name: 'Aceitar: Surpresa para o acompanhante' }),
+    ).toBeEnabled();
+  });
+
+  it('item excluído: marca sem nome', () => {
+    renderBoard('gerente', [
+      surprise({
+        surprise_type: 'comida_especifica',
+        menu_item_name: null,
+        menu_item_unavailable: true,
+      }),
+    ]);
+    expect(screen.getByText('item excluído')).toBeInTheDocument();
+    expect(screen.getByText('Item escolhido')).toBeInTheDocument();
+  });
+
+  it('prato disponível: só o nome, sem marca', () => {
+    renderBoard('dono', [
+      surprise({ menu_item_name: 'Cartola fictícia', menu_item_unavailable: false }),
+    ]);
+    expect(screen.getByText('Cartola fictícia')).toBeInTheDocument();
+    expect(screen.queryByText(/item indisponível|item excluído/)).toBeNull();
+  });
+
+  it('tentativa 2 aparece como qualquer surpresa, sem nome nem id de usuário', () => {
+    const leaky = {
+      ...surprise({ surprise_id: 'sid-2', attempt: 2 }),
+      creator_name: 'NOME-SECRETO',
+      invitee_id: 'uid-secreto',
+    } as RestaurantSurprise;
+    const { container } = renderBoard('dono', [
+      leaky,
+      surprise({
+        surprise_id: 'sid-1',
+        attempt: 1,
+        status: 'recusada_restaurante',
+        can_decide: false,
+        decline_reason: 'sem_estrutura_no_horario',
+      }),
+    ]);
+    expect(screen.getByText(/Nova ideia de quem preparou/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Aceitar:/ })).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/NOME-SECRETO|uid-secreto/);
+  });
+
+  it('"Decidir até" usa decide_until do servidor (QA #36 P3-2)', () => {
+    const starts = new Date('2027-01-15T22:00:00.000Z');
+    const until = new Date('2027-01-15T17:00:00.000Z'); // 5 h antes (config diferente de 3 h)
+    renderBoard(
+      'dono',
+      [surprise({ starts_at: starts.toISOString(), decide_until: until.toISOString() })],
+      { now: until.getTime() - HOUR },
+    );
+    const time = screen.getByText(
+      (_, el) => el?.tagName === 'TIME' && el.getAttribute('datetime') === until.toISOString(),
+    );
+    expect(time).toBeInTheDocument();
+  });
+
+  it('decide_until vencido esconde Aceitar/Recusar mesmo faltando mais de 3 h', () => {
+    const starts = NOW + 10 * HOUR;
+    renderBoard(
+      'dono',
+      [
+        surprise({
+          starts_at: new Date(starts).toISOString(),
+          decide_until: new Date(NOW - 1000).toISOString(),
+        }),
+      ],
+      { now: NOW },
+    );
+    expect(screen.queryByRole('button', { name: /^Aceitar:/ })).toBeNull();
+  });
+});

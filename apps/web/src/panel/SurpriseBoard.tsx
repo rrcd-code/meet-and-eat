@@ -13,6 +13,7 @@ import {
   decideDeadline,
   formatDateTime,
   limitLabel,
+  menuItemText,
   reasonLabel,
   recipientText,
   showDecision,
@@ -209,6 +210,8 @@ function SurpriseCard({ surprise: s, role, now, busy, onAction, onModerate }: Ca
   const cancel = showRestaurantCancel(s, role, now);
   const limits = s.invitee_limits ?? [];
   const label = recipientText(s);
+  const item = menuItemText(s);
+  const deadline = decideDeadline(s);
   return (
     <li className="card surprise" aria-labelledby={headingId}>
       <h3 id={headingId}>{label}</h3>
@@ -224,9 +227,7 @@ function SurpriseCard({ surprise: s, role, now, busy, onAction, onModerate }: Ca
           <>
             <dt>Decidir até</dt>
             <dd>
-              <time dateTime={decideDeadline(s.starts_at).toISOString()}>
-                {formatDateTime(decideDeadline(s.starts_at))}
-              </time>{' '}
+              <time dateTime={deadline.toISOString()}>{formatDateTime(deadline)}</time>{' '}
               <span className="muted">(depois disso a surpresa expira)</span>
             </dd>
           </>
@@ -243,10 +244,31 @@ function SurpriseCard({ surprise: s, role, now, busy, onAction, onModerate }: Ca
             <dd>{typeLabel(s.surprise_type)}</dd>
           </>
         ) : null}
-        {s.menu_item_name ? (
+        {(s.attempt ?? 1) > 1 ? (
+          <>
+            <dt>Tentativa</dt>
+            <dd>Nova ideia de quem preparou (a anterior foi recusada pelo restaurante)</dd>
+          </>
+        ) : null}
+        {item ? (
           <>
             <dt>Item do cardápio</dt>
-            <dd>{s.menu_item_name}</dd>
+            <dd>
+              {item.name ?? <span className="muted">Item escolhido</span>}
+              {item.unavailable ? (
+                <>
+                  {' '}
+                  <span className="badge badge-item-unavailable">
+                    {item.name ? 'item indisponível' : 'item excluído'}
+                  </span>{' '}
+                  <span className="muted">
+                    {item.name
+                      ? '(esgotado ou oculto no cardápio depois da escolha; decida se ainda dá para fazer)'
+                      : '(o item foi excluído do cardápio depois da escolha; decida se ainda dá para fazer)'}
+                  </span>
+                </>
+              ) : null}
+            </dd>
           </>
         ) : null}
         {s.creator_note ? (

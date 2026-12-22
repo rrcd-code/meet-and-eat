@@ -39,6 +39,12 @@ export interface RestaurantSurprise {
   decided_at: string | null;
   can_decide: boolean;
   updated_at: string;
+  /** D20-04: 1 ou 2 (nova ideia depois da recusa do restaurante). Opcional para respostas antigas. */
+  attempt?: number | null;
+  /** D20-06: prazo do restaurante calculado no servidor (horário − `restaurant_min_hours_before`). */
+  decide_until?: string | null;
+  /** D20-03/07: o prato escolhido ficou esgotado, oculto ou foi excluído (sem nome). Null sem prato. */
+  menu_item_unavailable?: boolean | null;
 }
 
 /** Visão do admin (`admin_get_surprise`, auditada). Os ids de usuário que a RPC devolve nunca são exibidos. */
@@ -57,6 +63,8 @@ export interface AdminSurprise {
   decline_text_hidden: boolean;
   starts_at: string;
   history: { from: string | null; to: string; actor: string; reason: string | null; at: string }[];
+  attempt?: number | null;
+  menu_item_unavailable?: boolean | null;
 }
 
 /** Cópia guardada na denúncia (`admin_get_report_surprise`, auditada). */
@@ -152,10 +160,10 @@ export function recipientText(s: Pick<RestaurantSurprise, 'recipient'>): string 
 export const DECLINE_TEXT_MAX = 200;
 export const ADMIN_NOTE_MAX = 500;
 /**
- * Espelho do padrão `app_config.surprise_rules.restaurant_min_hours_before` (PROPOSTA OQ-D18-05: 3 h).
- * Só para exibir o prazo; a RPC aplica o valor configurado e devolve `can_decide`.
+ * Reserva só para respostas antigas sem `decide_until` (QA PR #36 P3-2): o prazo exibido vem do servidor
+ * (D20-06). Espelho do padrão `restaurant_min_hours_before` (PROPOSTA OQ-D18-05: 3 h).
  */
-export const RESTAURANT_DECIDE_HOURS = 3;
+export const RESTAURANT_DECIDE_HOURS_FALLBACK = 3;
 const HOUR_MS = 3_600_000;
 
 /** Dono e gerente decidem e cancelam; funcionário e admin só leem pelo painel (D19-03, M8C-10). */
@@ -163,8 +171,41 @@ export function canActOnSurprise(role: PanelRole | null): boolean {
   return role === 'dono' || role === 'gerente';
 }
 
-export function decideDeadline(startsAt: string): Date {
-  return new Date(new Date(startsAt).getTime() - RESTAURANT_DECIDE_HOURS * HOUR_MS);
+/** "Decidir até": `decide_until` do servidor; sem ele (resposta antiga), horário − 3 h. */
+export function decideDeadline(s: Pick<RestaurantSurprise, 'starts_at' | 'decide_until'>): Date {
+  if (s.decide_until) return new Date(s.decide_until);
+  return new Date(new Date(s.starts_at).getTime() - RESTAURANT_DECIDE_HOURS_FALLBACK * HOUR_MS);
+}
+
+/** Texto do prato no card: nome e aviso, ou só o aviso quando o item foi excluído (sem nome). */
+export function menuItemText(
+  s: Pick<RestaurantSurprise, 'menu_item_name' | 'menu_item_unavailable'>,
+): { name: string | null; unavailable: boolean } | null {
+  const unavailable = s.menu_item_unavailable === true;
+  if (!s.menu_item_name && !unavailable) return null;
+  return { name: s.menu_item_name, unavailable };
+}
+
+/**
+ * Surpresa que vale para o pedido (QA PR #36 P3-1): a tentativa mais nova (`attempt`), depois a atualização
+ * mais recente. A tentativa recusada continua na lista de surpresas, mas não manda na marca do pedido.
+ */
+export function latestSurpriseFor(
+  list: readonly RestaurantSurprise[],
+  requestId: string,
+): RestaurantSurprise | null {
+  let best: RestaurantSurprise | null = null;
+  for (const s of list) {
+    if (s.request_id !== requestId) continue;
+    if (!best) {
+      best = s;
+      continue;
+    }
+    const a = s.attempt ?? 1;
+    const b = best.attempt ?? 1;
+    if (a > b || (a === b && Date.parse(s.updated_at) > Date.parse(best.updated_at))) best = s;
+  }
+  return best;
 }
 
 /** Aceitar/recusar: a RPC já diz se pode (`can_decide`); só esconde os botões quando o prazo exibido passou. */
@@ -173,7 +214,7 @@ export function showDecision(s: RestaurantSurprise, role: PanelRole | null, now 
     canActOnSurprise(role) &&
     s.can_decide &&
     s.status === 'aguardando_restaurante' &&
-    decideDeadline(s.starts_at).getTime() > now
+    decideDeadline(s).getTime() > now
   );
 }
 
