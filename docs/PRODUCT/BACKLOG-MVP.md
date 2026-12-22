@@ -97,7 +97,7 @@ Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUEST
 | ID    | História | Status |
 | ----- | -------- | ------ |
 | US-52 | Responder 3 perguntas do perfil (≥ 1 em texto obrigatória; 2–200 caracteres; lista original moderada) | aprovado no M9 (D-22); detalhes PROPOSTA |
-| US-53 | Gravar 1 resposta em áudio (2–30 s, só no app, ouvir/regravar/excluir; microfone só ao gravar) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-53 | Gravar resposta em áudio (máx. 1 — PROPOSTA; 2–30 s garantidos no servidor; só no app, ouvir/regravar/excluir; microfone só ao gravar) | aprovado no M9 (D-22); detalhes PROPOSTA |
 | US-54 | Ouvir resposta em áudio no card e no perfil (sem autoplay, TalkBack; link assinado) | aprovado no M9 (D-22); detalhes PROPOSTA |
 | US-55 | Intenção com 4 valores, obrigatória e visível; amizade só vê amizade (D-22) | aprovado no M9 (D-22); detalhes PROPOSTA |
 | US-56 | Estilo de vida: bebida, cigarro, atividade física (opcionais, lista fechada) | aprovado no M9 (D-22); detalhes PROPOSTA |

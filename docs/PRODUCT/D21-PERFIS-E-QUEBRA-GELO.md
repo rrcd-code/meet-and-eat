@@ -47,9 +47,9 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 **US-53 — Gravar uma resposta em áudio.** Como pessoa, quero responder uma pergunta com minha voz, para parecer mais real.
 - Máximo **1 resposta em áudio** por perfil, e ela conta dentro das 3 (`audio_limit`).
-- Duração 2–30 s; gravação **só pelo app** (sem enviar arquivo do aparelho). O app para a gravação em 30 s.
-- Antes de publicar: ouvir, regravar ou descartar. Publicado: substituir ou excluir.
-- Arquivo: AAC/M4A mono, ≤ 1 MB (PROPOSTA); o servidor recusa tipo ou tamanho fora do limite (`audio_invalid`). Duração informada pelo app e conferida por coerência com o tamanho (HIPÓTESE: sem processar o áudio no servidor).
+- Duração 2–30 s; gravação **só pelo app** (sem escolher arquivo do aparelho). O app para a gravação em 30 s. Gravação PROPOSTA: AAC-LC mono, 44,1 kHz, 64 kbps em contêiner MP4/M4A (≈ 240 KB em 30 s).
+- **Limite de 30 s garantido no servidor** (PROPOSTA de implementação, sem custo): o app envia para um caminho de *staging* do bucket privado (link de upload assinado, 1 uso); uma Edge Function `finalize-profile-audio` baixa o arquivo e, **sem transcodificar**, lê o contêiner MP4: marca `ftyp` (M4A/isom/mp42), uma única faixa de áudio `mp4a` (AAC), 1 canal, 44,1 ou 48 kHz, duração de `mvhd`/`mdhd` (duração ÷ timescale) e duração real pela tabela de amostras (`stts`: nº de quadros × 1024 ÷ taxa). As duas durações precisam coincidir (± 0,5 s) e ficar entre 2 s e 30,5 s; taxa média (bytes × 8 ÷ duração) entre 32 e 160 kbps; tamanho ≤ 600 KB. Só então a função move o arquivo para o caminho final e grava a resposta (o cliente não tem permissão de escrita no caminho final). Recusado ou não finalizado → arquivo de staging apagado (na hora ou na limpeza de 1 h).
+- Dado um arquivo de 31 s ou de 3 min enviado pela API (mesmo com `mvhd` adulterado para 20 s), quando finalizo, então recebo `audio_too_long` e nada é publicado. < 2 s → `audio_too_short`; > 600 KB → `audio_too_large`; contêiner, codec, canais, taxa de amostragem ou taxa de bits fora do padrão, ou durações divergentes → `audio_invalid`.
 - Dado que eu nego o microfone, quando toco em gravar, então vejo a explicação em pt-BR e o caminho para as configurações; o resto do app funciona.
 - O microfone **só é pedido ao tocar em gravar**, com justificativa: "O Meet & Eat usa o microfone só para gravar sua resposta em áudio no perfil."
 
@@ -67,13 +67,17 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 - Migração (PROPOSTA): `relacionamento_serio` → `namoro_serio`; `ainda_decidindo` → `ainda_descobrindo`; `conhecer_pessoas` → `ainda_descobrindo` (fica no grupo de encontros; ninguém vai para `amizade` sem escolher). Quem foi migrado de `conhecer_pessoas` vê uma vez "Confirme sua intenção" na próxima abertura. Sem usuários reais ainda (beta não começou): só contas de teste.
 - Score (PROPOSTA): igual = 1; `ainda_descobrindo` com `namoro_serio`/`casual` = 0,5; `namoro_serio` × `casual` = 0 (pares com `amizade` só existem entre `amizade`). O motivo "Buscam o mesmo tipo de relação" continua.
 
-**US-56 — Estilo de vida.** Bebida, cigarro e atividade física, cada um opcional numa lista fechada de frequência: `nunca`, `as_vezes`, `frequente` (+ `prefiro_nao_dizer` = vazio). Nada de condição de saúde.
+**US-56 — Estilo de vida.** Bebida, cigarro e atividade física, cada um opcional numa lista fechada de frequência: `nunca`, `as_vezes`, `frequente`. Nada de condição de saúde.
+- Dado o perfil, quando salvo um valor da lista, então ele aparece nos chips (se visível); quando deixo vazio, então nada aparece (equivale a "prefiro não dizer").
+- Dado um valor fora da lista (app ou API), quando salvo, então recebo `invalid_option` e nada muda.
 
-**US-57 — Altura e signo.** Altura opcional em cm, 120–230 (`height_invalid` fora disso). Signo opcional, lista fechada dos 12.
+**US-57 — Altura e signo.** Altura opcional em cm, 120–230; fora disso → `height_invalid`. Signo opcional, lista fechada dos 12; fora dela → `invalid_option`.
 
-**US-58 — Filhos.** "Tenho filhos": `sim`/`nao`; "Planos": `quero`, `nao_quero`, `aberto`, `ainda_nao_sei`. Ambos opcionais.
+**US-58 — Filhos.** "Tenho filhos": `sim`/`nao`; "Planos": `quero`, `nao_quero`, `aberto`, `ainda_nao_sei`. Ambos opcionais e independentes.
+- Dado o perfil, quando preencho um ou os dois, então cada um aparece como chip próprio (se visível).
+- Dado um valor fora da lista, quando salvo, então `invalid_option`.
 
-**US-59 — Profissão e escolaridade.** Profissão: texto opcional 2–40 caracteres, mesmo filtro de contatos e moderação do admin. Escolaridade: lista fechada opcional (`medio`, `tecnico`, `superior_cursando`, `superior`, `pos_graduacao`). Nome da instituição: **não coletar** (PROPOSTA, minimização; OQ-D21-07).
+**US-59 — Profissão e escolaridade.** Profissão: texto opcional 2–40 caracteres (fora → `profession_invalid`), mesmo filtro de contatos (contato → `answer_not_allowed`) e moderação do admin. Escolaridade: lista fechada opcional (`medio`, `tecnico`, `superior_cursando`, `superior`, `pos_graduacao`; fora → `invalid_option`). Nome da instituição: **não coletar** (PROPOSTA, minimização; OQ-D21-07).
 
 **US-60 — Visibilidade por campo.** Como pessoa, quero escolher quais campos opcionais aparecem.
 - Cada campo opcional preenchido tem "Mostrar no perfil" (padrão: ligado ao preencher). Campo oculto não sai em nenhuma RPC para outros usuários (teste de API).
@@ -83,7 +87,10 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 ### 2.4 Descobrir
 
-**US-61 — Perfil detalhado no card.** Ordem PROPOSTA: foto 1 → áudio (se houver) → respostas intercaladas com as fotos → chips dos campos visíveis → 3 motivos do score (US-11). Passar continua com um toque.
+**US-61 — Perfil detalhado no card.** Ordem PROPOSTA: foto 1 → áudio (se houver) → respostas intercaladas com as fotos → chips da intenção e dos campos visíveis → 3 motivos do score (US-11).
+- Dado um perfil no feed, quando abro o card, então vejo os blocos nessa ordem, só com conteúdo visível e não oculto pela moderação; bloco vazio não aparece.
+- Dado o card aberto, quando toco em passar, então passa com um toque (sem confirmação), como hoje.
+- Dado um campo oculto ou conteúdo moderado, quando o feed é lido pela API, então ele não vem na resposta (teste de API).
 
 **US-62 — Filtro por intenção.** Filtro opcional, múltipla escolha entre `namoro_serio`, `casual` e `ainda_descobrindo`, **desligado por padrão**, salvo no servidor; para quem é `amizade` o filtro não aparece (já só vê amizade). Com o filtro, só aparecem perfis cuja intenção está entre as escolhidas. Feed vazio mostra "Amplie seus filtros". Demais campos: **só exibição** por enquanto (OQ-D21-11).
 
@@ -100,23 +107,28 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 - Alvo removido depois: o comentário fica com "conteúdo removido".
 
 **US-65 — Receber curtida com comentário.**
+- **Ordem do feed** (PROPOSTA): primeiro as regras de elegibilidade (bloqueio, conta ativa, 18+, "quero conhecer" recíproco, raio, regra da amizade) e o filtro de intenção de quem recebe; **só entre os elegíveis**, curtidas com comentário vêm primeiro. Curtida com comentário de alguém fora do filtro não aparece na frente nem no feed filtrado (aparece se o filtro for desligado).
 - CONFIRMADO (C-8): quem recebeu vê o card de quem curtiu **na frente do feed**, com o alvo destacado e o comentário. Sem lista "quem curtiu você" nesta versão. PROPOSTA: ordem entre várias curtidas com comentário = mais antiga primeiro; ainda respeita bloqueio, "quero conhecer", raio e a regra da amizade.
 - Ao dar match, o comentário aparece no topo do chat como "Comentário da curtida" (não é mensagem; não conta no limite do US-28).
 - Posso denunciar o comentário (contexto `card`, com cópia do comentário) e bloquear. Bloqueado → comentário some.
 
 ### 2.5 Jogo de perguntas com revelação (C-4; regras PROPOSTA)
 
-**US-66 — Enviar uma pergunta.** Num match ativo, escolho uma pergunta da lista fechada (§4) ou "surpreenda-me".
-- Quem envia também responde (antes ou depois). Uma pergunta não se repete no mesmo match.
-- Limites: 1 pergunta aberta por pessoa por match; até 3 enviadas por pessoa por match por dia (America/Recife) → `game_limit`.
-- Pergunta sem as duas respostas vence em 7 dias (`expirada`).
+**US-66 — Enviar uma pergunta.** Num match ativo, escolho uma pergunta da lista fechada (§4) ou "surpreenda-me" (sorteia uma ainda não usada no match).
+- Dado um match ativo sem pergunta minha aberta, quando envio, então o card aparece no chat dos dois e eu posso responder antes ou depois.
+- Dado que já tenho 1 pergunta aberta nesse match, ou já enviei 3 hoje (America/Recife) nesse match, quando envio outra, então `game_limit`.
+- Dado uma pergunta já usada no match ou fora do catálogo ativo, quando envio, então `question_unavailable`.
+- Dado match desfeito, bloqueio ou conta inativa, quando envio, então `no active match` (mesma regra do chat, BR-08).
+- Dado 7 dias sem as duas respostas, quando o jogo é lido, então aparece `expirada` e não aceita resposta (`game_expired`).
 
 **US-67 — Responder e revelar.**
 - Resposta 1–200 caracteres, filtro de contatos; sem edição depois de enviada.
 - Dado que só eu respondi, quando eu ou o outro lemos o jogo (app ou API), então ninguém recebe a resposta do outro — só "aguardando" (teste de API).
 - Quando a segunda resposta chega, as duas aparecem para os dois ao mesmo tempo.
 
-**US-68 — Sem spam de não lidas.** O jogo aparece como card no chat; **não incrementa o contador de mensagens não lidas** e não gera aviso. Indicador discreto "1 pergunta para você" na conversa. Não conta no limite de mensagens do US-28 (tem o próprio limite).
+**US-68 — Sem spam de não lidas.**
+- Dado que recebi uma pergunta, quando abro a lista de matches, então o contador de não lidas **não muda** e não há aviso; na conversa aparece o indicador discreto "1 pergunta para você".
+- Dado que enviei 20 mensagens no último minuto (limite do US-28), quando envio uma pergunta, então ela é aceita se o `game_limit` permitir (limites separados); e perguntas não contam para o limite de mensagens.
 
 **US-69 — Abuso, denúncia e bloqueio no jogo.** Posso denunciar pelo card do jogo (contexto `chat`); a cópia em `report_evidence` inclui perguntas e respostas **reveladas** e a minha (a resposta não revelada do outro não é copiada — PROPOSTA). Bloquear, desfazer match ou excluir conta (D-08) apagam o jogo para os dois.
 
@@ -192,14 +204,15 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 - `daily_like_counters`: perfil, dia local (America/Recife), contagem — incrementado na mesma transação da curtida, com trava por linha.
 - `like_comments`: autor, alvo (pessoa), tipo do alvo `foto|resposta|audio`, referência, comentário ≤ 140, oculto, data. Some com bloqueio/exclusão.
 - `icebreaker_games`: match, pergunta, quem enviou, respostas de cada lado, datas de resposta, `revealed_at`, status (`aberta`, `revelada`, `expirada`). RLS sem leitura direta; leitura só por RPC que esconde a resposta do outro até a revelação.
-- Bucket privado `profile-audio`: caminho por perfil; link assinado curto (PROPOSTA 10 min) emitido por RPC que confere as mesmas regras de quem pode ver o perfil.
-- Novos códigos de erro: `prompt_required`, `prompt_limit`, `prompt_duplicate`, `answer_not_allowed`, `audio_limit`, `audio_invalid`, `height_invalid`, `daily_like_limit`, `game_limit`.
+- Bucket privado `profile-audio`: `staging/<perfil>/…` (escrita só por link de upload assinado) e `final/<perfil>/…` (escrita só pela Edge Function `finalize-profile-audio`); link de leitura assinado curto (PROPOSTA 10 min) emitido por RPC que confere as mesmas regras de quem pode ver o perfil.
+- Cópia de áudio denunciado (C-9): ao criar a denúncia, o servidor copia o arquivo para o bucket privado `report-evidence` (`audio/<denúncia>/…`, só admin lê, leitura auditada) e grava em `report_evidence` o caminho, a pergunta e `purge_after` = criação + 90 dias. A limpeza agendada (`private.purge_expired`) apaga a cópia quando a denúncia é resolvida (arquivada, advertência, suspensão ou banimento) ou em 90 dias, o que vier primeiro. A exclusão da conta do autor **não** apaga a cópia antes disso (segue a OQ-16, prazo máximo de 90 dias).
+- Novos códigos de erro: `prompt_required`, `prompt_limit`, `prompt_duplicate`, `answer_not_allowed`, `audio_limit`, `audio_invalid`, `audio_too_long`, `audio_too_short`, `audio_too_large`, `invalid_option`, `height_invalid`, `profession_invalid`, `daily_like_limit`, `game_limit`, `game_expired`, `question_unavailable`.
 
 ## 6. Privacidade e LGPD (PROPOSTA; jurídico depois)
 
 | Dado | Quem vê | Observação |
 | ---- | ------- | ---------- |
-| Respostas em texto, áudio | Quem pode ver o perfil (Descobrir/match) e admin (moderação, auditado) | Nunca restaurante. Áudio com link assinado curto. |
+| Respostas em texto, áudio | Quem pode ver o perfil (Descobrir/match) e admin (moderação, auditado) | Nunca restaurante. Áudio com link assinado curto — quem recebe o link pode baixar e repassar o arquivo nesses 10 min (limite inerente, igual a fotos; mitigação: denúncia). |
 | Campos novos | Quem pode ver o perfil, só os marcados como visíveis | Intenção sempre visível (C-7). |
 | Filtro de intenção | Só o dono | Não exibido a ninguém. |
 | Comentário da curtida | Só quem recebeu (e admin se denunciado) | — |
@@ -244,7 +257,7 @@ Gate: critérios acima com evidência; testes de privacidade (campo oculto, rest
 
 ## 10. Notas para o QA
 
-Virada do dia (23:59:59 × 00:00:00 America/Recife); 26 curtidas paralelas; limite pela API sem o app; curtida com comentário conta 1; jogo: ler pela API antes da revelação não traz a resposta do outro; bloqueio/desfazer match no meio do jogo; não lidas inalteradas; áudio: tipo/tamanho falsos, 31 s, negar microfone, link assinado para bloqueado/inativo/fora do feed, link vencido, arquivo apagado ao substituir e ao excluir conta; TalkBack e sem autoplay; campo oculto ausente nas RPCs; nenhuma RPC do painel do restaurante traz os dados novos; conteúdo oculto pela moderação ausente para outros; dados só sintéticos (regra 9).
+Virada do dia (23:59:59 × 00:00:00 America/Recife); 26 curtidas paralelas; limite pela API sem o app; curtida com comentário conta 1; jogo: ler pela API antes da revelação não traz a resposta do outro; bloqueio/desfazer match no meio do jogo; não lidas inalteradas; áudio: tipo/tamanho falsos, 31 s e 3 min pela API (inclusive com `mvhd` adulterado), taxa de bits baixa, negar microfone, link assinado para bloqueado/inativo/fora do feed, link vencido, arquivo apagado ao substituir e ao excluir conta; TalkBack e sem autoplay; campo oculto ausente nas RPCs; nenhuma RPC do painel do restaurante traz os dados novos; conteúdo oculto pela moderação ausente para outros; dados só sintéticos (regra 9).
 
 ## 11. Fora de escopo
 
@@ -254,7 +267,7 @@ Mensagens de voz no chat (não pedido), vídeo, transcrição automática, moder
 
 | ID | Pergunta |
 | -- | -------- |
-| ~~OQ-D21-01~~ | **FECHADA (D-22):** `conhecer_pessoas` → `ainda_descobrindo` (PROPOSTA coerente com C-7) + confirmação única. |
+| OQ-D21-01 | **Padrão PROPOSTA adotado, aguarda confirmação do dono:** `conhecer_pessoas` → `ainda_descobrindo` (coerente com C-7) + confirmação única. |
 | ~~OQ-D21-02~~ | **FECHADA (C-7):** obrigatória e visível. |
 | ~~OQ-D21-03~~ | **FECHADA (C-7):** amizade só vê e é vista por amizade. |
 | ~~OQ-D21-04~~ | **FECHADA (C-8):** aparece primeiro no feed, com o comentário; sem lista. |
