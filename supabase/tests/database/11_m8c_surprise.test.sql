@@ -495,7 +495,7 @@ reset role;
 insert into ids select reservation_id, id from public.surprises where reservation_id = 'c3000000-0000-4000-8000-000000000004';
 set local role authenticated;
 select pg_temp.login('c1000000-0000-4000-8000-000000000001');
-select lives_ok($$ select public.respond_surprise((select id from ids where reservation_id = 'c3000000-0000-4000-8000-000000000004'), true, '{nada_em_publico}') $$,
+select lives_ok($$ select public.respond_surprise((select id from ids where reservation_id = 'c3000000-0000-4000-8000-000000000004'), true, '{sem_fotos_ou_video}') $$,
   'A aceita S4');
 select pg_temp.login('c1000000-0000-4000-8000-000000000021');
 select results_eq($$ select recipient, recipient_label from public.restaurant_list_surprises('c2000000-0000-4000-8000-000000000001')
