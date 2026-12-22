@@ -170,13 +170,15 @@ Migration `20261222040000_m8_d20_surprise_adjustments.sql`, testes `13_m8_d20_su
 
 ## D-21 — Perfis completos e quebra-gelo (usuário, 2026-12-22 17:40/17:44)
 
-Só requisitos (`docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`); sem código. Marco 9 PENDENTE DE APROVAÇÃO.
+Requisitos em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`; sem código ainda. Marco 9 aprovado em D-22.
 
 | ID | Status | Decisão |
 | -- | ------ | ------- |
 | D21-01 | CONFIRMADO (usuário) | Limite diário de curtidas; 3 respostas no perfil (≥ 1 obrigatória, lista original moderada); campos novos (intenção 4 valores, estilo de vida, altura, signo, filhos, profissão, escolaridade); jogo de perguntas com revelação; 1 resposta em áudio. |
 | D21-02 | PROPOSTA | 25 curtidas/dia no servidor (`daily_like_counters`, dia de America/Recife, trava por linha); passar ilimitado; curtida com comentário (foto/resposta/áudio, ≤ 140) conta 1. |
-| D21-03 | PROPOSTA | `relationship_intent` passa a `namoro_serio`/`casual`/`amizade`/`ainda_descobrindo` (migração de `conhecer_pessoas` em OQ-D21-01); score 1 / 0,5 / 0; filtro só de intenção, desligado por padrão. |
+| D21-03 | PROPOSTA | `relationship_intent` passa a `namoro_serio`/`casual`/`amizade`/`ainda_descobrindo` (ver D22-02); score 1 / 0,5 / 0; filtro só de intenção, desligado por padrão. |
 | D21-04 | PROPOSTA | Jogo: tabela sem leitura direta, RPC esconde a resposta do outro até as duas existirem; 1 aberta por pessoa/match, 3/dia, 7 dias; fora do contador de não lidas e do limite do US-28. |
 | D21-05 | PROPOSTA | Áudio: bucket privado `profile-audio`, AAC/M4A ≤ 1 MB, 2–30 s, só gravado no app, link assinado (10 min) pela regra de quem pode ver o perfil; liberar `RECORD_AUDIO` (bloqueado no M6) exige atualizar segurança de dados e política no mesmo PR; sem moderação automática nem transcrição. |
 | D21-06 | PROPOSTA | Restaurantes não recebem nenhum dado novo; campos opcionais com visibilidade por campo; não coletar religião, política, saúde nem nome da instituição. |
+| D22-01 | CONFIRMADO (usuário, D-22) | Marco 9 aprovado, sem custo; 25 curtidas/dia; curtidas com comentário primeiro no feed de quem recebe, com o comentário, sem lista separada; cópia de áudio denunciado até resolver a denúncia, máx. 90 dias. |
+| D22-02 | CONFIRMADO (regra) + PROPOSTA (migração) | Intenção obrigatória e visível; `amizade` recíproca e isolada no feed e nas curtidas (`not_eligible`). Enum: `relacionamento_serio` → `namoro_serio`, `ainda_decidindo` → `ainda_descobrindo`, `conhecer_pessoas` → `ainda_descobrindo` (ninguém vai para `amizade` sem escolher) + "Confirme sua intenção" uma vez. Só contas de teste existem. |

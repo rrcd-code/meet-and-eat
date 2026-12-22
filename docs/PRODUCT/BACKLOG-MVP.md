@@ -90,31 +90,31 @@ Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D1
 | US-50 | Denunciar surpresa (contexto `surpresa`) | aprovado no escopo do M8-C; detalhes PROPOSTA |
 | US-51 | Avisos só no app (sem push) | aprovado no escopo do M8-C; detalhes PROPOSTA |
 
-## Épico E11 — Perfis completos e quebra-gelo (D-21; Marco 9 PENDENTE DE APROVAÇÃO)
+## Épico E11 — Perfis completos e quebra-gelo (D-21; Marco 9 aprovado em D-22)
 
 Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUESTIONS (OQ-D21-01..13) em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`.
 
 | ID    | História | Status |
 | ----- | -------- | ------ |
-| US-52 | Responder 3 perguntas do perfil (≥ 1 em texto obrigatória; 2–200 caracteres; lista original moderada) | proposto (D-21); detalhes PROPOSTA |
-| US-53 | Gravar 1 resposta em áudio (2–30 s, só no app, ouvir/regravar/excluir; microfone só ao gravar) | proposto (D-21); detalhes PROPOSTA |
-| US-54 | Ouvir resposta em áudio no card e no perfil (sem autoplay, TalkBack; link assinado) | proposto (D-21); detalhes PROPOSTA |
-| US-55 | Intenção com 4 valores (namoro sério, casual, amizade, ainda descobrindo) | proposto (D-21); detalhes PROPOSTA |
-| US-56 | Estilo de vida: bebida, cigarro, atividade física (opcionais, lista fechada) | proposto (D-21); detalhes PROPOSTA |
-| US-57 | Altura e signo (opcionais) | proposto (D-21); detalhes PROPOSTA |
-| US-58 | Filhos e planos de ter filhos (opcionais) | proposto (D-21); detalhes PROPOSTA |
-| US-59 | Profissão (texto moderado ≤ 40) e escolaridade (lista fechada) | proposto (D-21); detalhes PROPOSTA |
-| US-60 | Visibilidade por campo; restaurante nunca recebe os dados novos | proposto (D-21); detalhes PROPOSTA |
-| US-61 | Card do Descobrir com perfil detalhado | proposto (D-21); detalhes PROPOSTA |
-| US-62 | Filtro por intenção (desligado por padrão) | proposto (D-21); detalhes PROPOSTA |
-| US-63 | Limite de 25 curtidas/dia (meia-noite America/Recife; passar ilimitado) | proposto (D-21); detalhes PROPOSTA |
-| US-64 | Curtir uma foto, resposta ou áudio com comentário opcional ≤ 140 (conta 1 curtida) | proposto (D-21); detalhes PROPOSTA |
-| US-65 | Receber curtida com comentário (na frente do feed; no topo do chat após o match) | proposto (D-21); detalhes PROPOSTA |
-| US-66 | Enviar pergunta do jogo com revelação (lista fechada; limites por match/dia) | proposto (D-21); detalhes PROPOSTA |
-| US-67 | Responder; revelação só quando os dois responderam | proposto (D-21); detalhes PROPOSTA |
-| US-68 | Jogo não conta como não lida nem no limite de mensagens | proposto (D-21); detalhes PROPOSTA |
-| US-69 | Denúncia, bloqueio e exclusão no jogo | proposto (D-21); detalhes PROPOSTA |
-| US-70 | Admin modera respostas, áudio, profissão, comentários e jogo | proposto (D-21); detalhes PROPOSTA |
+| US-52 | Responder 3 perguntas do perfil (≥ 1 em texto obrigatória; 2–200 caracteres; lista original moderada) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-53 | Gravar 1 resposta em áudio (2–30 s, só no app, ouvir/regravar/excluir; microfone só ao gravar) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-54 | Ouvir resposta em áudio no card e no perfil (sem autoplay, TalkBack; link assinado) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-55 | Intenção com 4 valores, obrigatória e visível; amizade só vê amizade (D-22) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-56 | Estilo de vida: bebida, cigarro, atividade física (opcionais, lista fechada) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-57 | Altura e signo (opcionais) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-58 | Filhos e planos de ter filhos (opcionais) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-59 | Profissão (texto moderado ≤ 40) e escolaridade (lista fechada) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-60 | Visibilidade por campo; restaurante nunca recebe os dados novos | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-61 | Card do Descobrir com perfil detalhado | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-62 | Filtro por intenção (desligado por padrão) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-63 | Limite de 25 curtidas/dia (CONFIRMADO, D-22) (meia-noite America/Recife; passar ilimitado) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-64 | Curtir uma foto, resposta ou áudio com comentário opcional ≤ 140 (conta 1 curtida) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-65 | Receber curtida com comentário (na frente do feed — CONFIRMADO, D-22; no topo do chat após o match) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-66 | Enviar pergunta do jogo com revelação (lista fechada; limites por match/dia) | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-67 | Responder; revelação só quando os dois responderam | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-68 | Jogo não conta como não lida nem no limite de mensagens | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-69 | Denúncia, bloqueio e exclusão no jogo | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-70 | Admin modera respostas, áudio, profissão, comentários e jogo | aprovado no M9 (D-22); detalhes PROPOSTA |
 
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 

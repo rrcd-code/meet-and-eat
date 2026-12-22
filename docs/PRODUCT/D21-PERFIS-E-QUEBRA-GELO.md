@@ -1,6 +1,6 @@
 # D-21 — Perfis completos, curtida com comentário, limite diário e quebra-gelo
 
-Data: 2026-12-22. Autor: PO (agente). Status geral: **requisitos PROPOSTOS — Marco 9 PENDENTE DE APROVAÇÃO**. Nada aqui está implementado.
+Data: 2026-12-22. Autor: PO (agente). Status geral: **Marco 9 APROVADO (D-22, 2026-12-22)**, sem custo. Itens PROPOSTA seguem revisáveis.
 
 Rótulos: **CONFIRMADO** = dito pelo usuário · **PROPOSTA** = sugestão do PO, revisável · **HIPÓTESE** = suposição a validar no beta · **OPEN QUESTION** = precisa de resposta do usuário/jurídico (lista na §12).
 
@@ -17,6 +17,15 @@ Respostas do usuário (CONFIRMADO):
 | C-3 | **Novos campos de perfil:** intenção (namoro sério, casual, amizade, ainda descobrindo), estilo de vida (bebida, cigarro, atividade física), altura, signo, filhos/planos de ter filhos, profissão e escolaridade. |
 | C-4 | **Quebra-gelo no chat: "jogo de perguntas com revelação"** — uma pessoa envia uma pergunta de uma lista fechada; cada resposta só aparece quando as duas responderam. |
 | C-5 | (2026-12-22 17:44) **Responder algumas perguntas do perfil com áudio**, como as respostas em voz do Hinge (referência funcional). |
+
+Respostas do usuário, segunda rodada (D-22, 2026-12-22, CONFIRMADO):
+
+| # | Decisão |
+| - | ------- |
+| C-6 | **Marco 9 aprovado**, sem custo, com **25 curtidas por dia**. |
+| C-7 | Intenção **obrigatória e visível** no perfil. Quem escolhe **amizade só vê e só é visto por quem escolheu amizade**. |
+| C-8 | Curtidas com comentário **aparecem primeiro** no Descobrir de quem recebe, com o comentário. Sem lista "quem curtiu você" por enquanto. |
+| C-9 | Cópia do áudio denunciado guardada **até a denúncia ser resolvida, no máximo 90 dias**. |
 
 Referência funcional (regra 10): só padrões de interação de fontes públicas. **Nenhum texto, nome de recurso, marca, tela ou ativo do Hinge ou do Tinder é copiado.** As listas das §3 e §4 são originais.
 
@@ -53,8 +62,10 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 ### 2.3 Novos campos de perfil (C-3; regras PROPOSTA)
 
 **US-55 — Intenção.** Valores: `namoro_serio`, `casual`, `amizade`, `ainda_descobrindo`.
-- Hoje `relationship_intent` já existe e é obrigatória para concluir o onboarding (3 valores: `relacionamento_serio`, `conhecer_pessoas`, `ainda_decidindo`) e pesa 15 no score. PROPOSTA: manter obrigatória e sempre visível, porque entra no score e no filtro (OQ-D21-02). Migração: `relacionamento_serio` → `namoro_serio`, `ainda_decidindo` → `ainda_descobrindo`, `conhecer_pessoas` → OQ-D21-01.
-- Score (PROPOSTA): igual = 1; `ainda_descobrindo` com qualquer outro = 0,5; demais = 0. O motivo "Buscam o mesmo tipo de relação" continua.
+- **Obrigatória e sempre visível** (C-7). Hoje `relationship_intent` já existe, é obrigatória no onboarding (3 valores: `relacionamento_serio`, `conhecer_pessoas`, `ainda_decidindo`) e pesa 15 no score.
+- **Amizade isolada** (C-7): no servidor, quem tem `amizade` só recebe no feed perfis `amizade` e só aparece para perfis `amizade` (regra recíproca, como o "quero conhecer"); vale também para curtidas pela API (`not_eligible`). Mudar de/para `amizade` tira a pessoa do feed do outro grupo na próxima carga; matches existentes continuam (PROPOSTA).
+- Migração (PROPOSTA): `relacionamento_serio` → `namoro_serio`; `ainda_decidindo` → `ainda_descobrindo`; `conhecer_pessoas` → `ainda_descobrindo` (fica no grupo de encontros; ninguém vai para `amizade` sem escolher). Quem foi migrado de `conhecer_pessoas` vê uma vez "Confirme sua intenção" na próxima abertura. Sem usuários reais ainda (beta não começou): só contas de teste.
+- Score (PROPOSTA): igual = 1; `ainda_descobrindo` com `namoro_serio`/`casual` = 0,5; `namoro_serio` × `casual` = 0 (pares com `amizade` só existem entre `amizade`). O motivo "Buscam o mesmo tipo de relação" continua.
 
 **US-56 — Estilo de vida.** Bebida, cigarro e atividade física, cada um opcional numa lista fechada de frequência: `nunca`, `as_vezes`, `frequente` (+ `prefiro_nao_dizer` = vazio). Nada de condição de saúde.
 
@@ -74,9 +85,9 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 **US-61 — Perfil detalhado no card.** Ordem PROPOSTA: foto 1 → áudio (se houver) → respostas intercaladas com as fotos → chips dos campos visíveis → 3 motivos do score (US-11). Passar continua com um toque.
 
-**US-62 — Filtro por intenção.** Filtro opcional, múltipla escolha, **desligado por padrão**, salvo no servidor. Com o filtro, só aparecem perfis cuja intenção está entre as escolhidas. Feed vazio mostra "Amplie seus filtros". Demais campos: **só exibição** por enquanto (OQ-D21-11).
+**US-62 — Filtro por intenção.** Filtro opcional, múltipla escolha entre `namoro_serio`, `casual` e `ainda_descobrindo`, **desligado por padrão**, salvo no servidor; para quem é `amizade` o filtro não aparece (já só vê amizade). Com o filtro, só aparecem perfis cuja intenção está entre as escolhidas. Feed vazio mostra "Amplie seus filtros". Demais campos: **só exibição** por enquanto (OQ-D21-11).
 
-**US-63 — Limite diário de curtidas** (C-1; número PROPOSTA).
+**US-63 — Limite diário de curtidas** (C-1; 25/dia CONFIRMADO em C-6; resto PROPOSTA).
 - **25 curtidas por dia** (`daily_like_limit`), contadas no servidor, zerando à **meia-noite de America/Recife**. Passar é ilimitado. A curtida que gera match conta.
 - Dado que usei 25, quando curto de novo (pelo app ou API), então recebo `daily_like_limit` e nada é gravado; o app mostra "Você usou suas curtidas de hoje. Elas voltam à meia-noite." e desativa curtir (passar segue ativo).
 - 26 curtidas simultâneas → exatamente 25 aceitas (teste de concorrência).
@@ -89,7 +100,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 - Alvo removido depois: o comentário fica com "conteúdo removido".
 
 **US-65 — Receber curtida com comentário.**
-- PROPOSTA: quem recebeu vê o card de quem curtiu **na frente do feed**, com o alvo destacado e o comentário (OQ-D21-04). Sem lista "quem curtiu você" nesta versão.
+- CONFIRMADO (C-8): quem recebeu vê o card de quem curtiu **na frente do feed**, com o alvo destacado e o comentário. Sem lista "quem curtiu você" nesta versão. PROPOSTA: ordem entre várias curtidas com comentário = mais antiga primeiro; ainda respeita bloqueio, "quero conhecer", raio e a regra da amizade.
 - Ao dar match, o comentário aparece no topo do chat como "Comentário da curtida" (não é mensagem; não conta no limite do US-28).
 - Posso denunciar o comentário (contexto `card`, com cópia do comentário) e bloquear. Bloqueado → comentário some.
 
@@ -189,13 +200,13 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 | Dado | Quem vê | Observação |
 | ---- | ------- | ---------- |
 | Respostas em texto, áudio | Quem pode ver o perfil (Descobrir/match) e admin (moderação, auditado) | Nunca restaurante. Áudio com link assinado curto. |
-| Campos novos | Quem pode ver o perfil, só os marcados como visíveis | Intenção sempre visível (OQ-D21-02). |
+| Campos novos | Quem pode ver o perfil, só os marcados como visíveis | Intenção sempre visível (C-7). |
 | Filtro de intenção | Só o dono | Não exibido a ninguém. |
 | Comentário da curtida | Só quem recebeu (e admin se denunciado) | — |
 | Jogo | Só os dois do match, conforme a revelação | Some com bloqueio/desfazer/exclusão (D-08). |
 
 - Classificação: PROPOSTA — nenhum campo novo é dado sensível do art. 5º II (sem religião, política, saúde). Hábitos (cigarro, bebida, atividade) e voz: confirmação jurídica em OQ-D21-08. Voz não é usada para identificar ninguém (sem processamento biométrico).
-- Base legal: execução do serviço que a pessoa escolhe preencher; tudo opcional exceto 1 resposta em texto e a intenção. Exclusão: editar/apagar a qualquer momento; exclusão de conta apaga respostas, áudio (arquivo no bucket), campos, comentários e jogos; substituir o áudio apaga o arquivo anterior; órfãos na limpeza N-02. Cópias de denúncia seguem a OQ-16.
+- Base legal: execução do serviço que a pessoa escolhe preencher; tudo opcional exceto 1 resposta em texto e a intenção. Exclusão: editar/apagar a qualquer momento; exclusão de conta apaga respostas, áudio (arquivo no bucket), campos, comentários e jogos; substituir o áudio apaga o arquivo anterior; órfãos na limpeza N-02. Cópias de denúncia seguem a OQ-16; **a cópia do áudio denunciado fica até a denúncia ser resolvida, no máximo 90 dias** (C-9), e é apagada pela limpeza agendada.
 - **Microfone:** `android.permission.RECORD_AUDIO` está em `blockedPermissions` no `apps/mobile/app.json` desde o M6 (minimização). Liberar é mudança de privacidade e o PR que liberar deve, no mesmo PR: atualizar `docs/M6/loja-e-juridico/GOOGLE-PLAY-SEGURANCA-DE-DADOS.md` (áudio/gravações de voz: coletado, opcional, exibido a outros usuários, apagável), a `POLITICA-DE-PRIVACIDADE.md` (áudio, finalidade, retenção) e o `CHECKLIST-REVISAO-JURIDICA.md`. Deve funcionar no Expo Go SDK 58 com `expo-audio` (o dev confere a versão embutida; o `blockedPermissions` só vale nos builds, não no Expo Go).
 
 ## 7. Moderação
@@ -205,7 +216,7 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 - **Áudio sem moderação automática** (risco R-D21-03): só denúncia + escuta do admin.
 - Comentário antes do match é contato sem consentimento (risco R-D21-02): 140 caracteres, filtro, denúncia e bloqueio no card.
 
-## 8. Marco 9 — proposta (PENDENTE DE APROVAÇÃO)
+## 8. Marco 9 — APROVADO (D-22)
 
 Sem custo (Supabase local; bucket dentro do plano gratuito — 1 MB por perfil), sem serviço novo. PRs com QA + Gatekeeper:
 
@@ -243,16 +254,16 @@ Mensagens de voz no chat (não pedido), vídeo, transcrição automática, moder
 
 | ID | Pergunta |
 | -- | -------- |
-| OQ-D21-01 | Contas com `conhecer_pessoas`: virar `casual`, `amizade` ou pedir nova escolha (PROPOSTA: pedir nova escolha; até lá conta como `ainda_descobrindo`)? |
-| OQ-D21-02 | Intenção continua obrigatória e sempre visível (PROPOSTA) ou opcional/ocultável (exclui a pessoa do filtro)? |
-| OQ-D21-03 | Quem escolhe `amizade` aparece no Descobrir de quem busca namoro, ou só para quem também filtra amizade? |
-| OQ-D21-04 | Curtida com comentário: só priorizar no feed (PROPOSTA) ou criar lista de curtidas recebidas? |
-| OQ-D21-05 | A pessoa pode desligar comentários antes do match? |
-| OQ-D21-06 | Transcrição/legenda do áudio: sem (PROPOSTA), texto manual opcional do autor, ou serviço pago (não aprovado)? |
+| ~~OQ-D21-01~~ | **FECHADA (D-22):** `conhecer_pessoas` → `ainda_descobrindo` (PROPOSTA coerente com C-7) + confirmação única. |
+| ~~OQ-D21-02~~ | **FECHADA (C-7):** obrigatória e visível. |
+| ~~OQ-D21-03~~ | **FECHADA (C-7):** amizade só vê e é vista por amizade. |
+| ~~OQ-D21-04~~ | **FECHADA (C-8):** aparece primeiro no feed, com o comentário; sem lista. |
+| OQ-D21-05 | A pessoa pode desligar comentários antes do match? (PROPOSTA: não nesta versão; denúncia e bloqueio.) |
+| OQ-D21-06 | Transcrição/legenda do áudio: sem (PROPOSTA; a pergunta fica em texto), texto manual opcional do autor, ou serviço pago (não aprovado)? |
 | OQ-D21-07 | Coletar nome da instituição de ensino (PROPOSTA: não)? |
-| OQ-D21-08 | Jurídico: hábitos (cigarro/bebida/atividade) e voz como dados não sensíveis; texto da política e da segurança de dados. |
-| OQ-D21-09 | Anti-perfil falso: verificação por selfie exige serviço pago/ML (não aprovado). Alternativa sem custo (ex.: verificação manual pelo admin) ou adiar? |
-| OQ-D21-10 | Confirmar 25/dia e o 1 jogo aberto / 3 por dia / 7 dias de validade. |
-| OQ-D21-11 | Outros campos viram filtro depois (altura, filhos, hábitos)? |
-| OQ-D21-12 | Avisos de curtida com comentário e de pergunta do jogo dependem de push (FCM, PENDENTE DE APROVAÇÃO). |
-| OQ-D21-13 | Retenção do áudio copiado em denúncia (ligada à OQ-16). |
+| OQ-D21-08 | Jurídico: hábitos (cigarro/bebida/atividade) e voz como dados não sensíveis; texto da política e da segurança de dados. (PROPOSTA: tratar como não sensíveis; revisar antes do beta.) |
+| OQ-D21-09 | Anti-perfil falso: verificação por selfie exige serviço pago/ML (não aprovado). Alternativa sem custo (ex.: verificação manual pelo admin) ou adiar? (PROPOSTA: adiar.) |
+| OQ-D21-10 | 25/dia **FECHADO (C-6)**; jogo: 1 aberto / 3 por dia / 7 dias segue PROPOSTA. |
+| OQ-D21-11 | Outros campos viram filtro depois (altura, filhos, hábitos)? (PROPOSTA: não neste marco.) |
+| OQ-D21-12 | Avisos de curtida com comentário e de pergunta do jogo dependem de push (FCM, PENDENTE DE APROVAÇÃO). (PROPOSTA: sem push; só no app.) |
+| ~~OQ-D21-13~~ | **FECHADA (C-9):** até resolver a denúncia, máx. 90 dias. |
