@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(79);
+select plan(97);
 
 create function pg_temp.login(p_uid text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
@@ -203,7 +203,29 @@ select results_eq($$ select (public.admin_get_surprise(id) ->> 'menu_item_unavai
     (public.admin_get_surprise(id) ->> 'attempt')::int from sid where k = 's02' $$,
   $$ values (true, 1) $$, 'admin vê tentativa e marca do item');
 
--- ---------------------------------------------------------------- (d) nova tentativa só após recusa do restaurante
+-- ---------------------------------------------------------------- (c) item excluído: marca para o restaurante (QA PR #37 P3-2)
+reset role;
+delete from public.menu_items where id = 'e6000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000021');
+select results_eq($$ select menu_item_name, menu_item_unavailable from public.restaurant_list_surprises('e2000000-0000-4000-8000-000000000001')
+  where request_id = 'e3000000-0000-4000-8000-000000000002' $$,
+  $$ values (null::text, true) $$, 'item excluído: sem nome, mas com a marca');
+select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select is((select count(distinct proj)::int from inv_item), 1, 'convidado: segue idêntica com o item excluído');
+reset role;
+select pg_temp.login('e1000000-0000-4000-8000-000000000031');
+select is((public.admin_get_surprise((select id from sid where k = 's02')) ->> 'menu_item_unavailable')::boolean, true,
+  'admin vê a marca do item excluído');
+
+-- ---------------------------------------------------------------- (d)+(e) nova tentativa herda o aceite
+create temp table snap (label text primary key, proj jsonb);
+grant select, insert on snap to authenticated;
+create function pg_temp.snap(p_label text, p_reservation text) returns void language sql as $$
+  insert into snap select p_label, row_to_json(x)::jsonb
+  from public.get_my_surprises(('e3000000-0000-4000-8000-0000000000' || p_reservation)::uuid) x;
+$$;
+grant execute on function pg_temp.snap(text, text) to authenticated;
 set local role authenticated;
 select pg_temp.login('e1000000-0000-4000-8000-000000000001');
 select lives_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000004', 'aniversario') $$, 'A cria (04, tentativa 1)');
@@ -211,10 +233,14 @@ reset role;
 select pg_temp.keep('s04a', '04', 1);
 set local role authenticated;
 select pg_temp.login('e1000000-0000-4000-8000-000000000002');
-select lives_ok($$ select public.respond_surprise((select id from sid where k = 's04a'), true) $$, 'B aceita');
+select lives_ok($$ select public.respond_surprise((select id from sid where k = 's04a'), true, '{sem_decoracao_chamativa}', 'Discreto por favor') $$,
+  'B aceita com limite e observação');
+select pg_temp.snap('1_aceite', '04');
 select pg_temp.login('e1000000-0000-4000-8000-000000000021');
 select lives_ok($$ select public.restaurant_decide_surprise((select id from sid where k = 's04a'), false, 'sem_estrutura_no_horario') $$,
   'restaurante recusa');
+select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select pg_temp.snap('2_recusa', '04');
 select pg_temp.login('e1000000-0000-4000-8000-000000000001');
 select results_eq($$ select status, can_create_again from public.get_my_surprises('e3000000-0000-4000-8000-000000000004') $$,
   $$ values ('recusada_restaurante'::text, true) $$, 'criador vê a recusa e pode criar outra ideia');
@@ -224,47 +250,98 @@ select results_eq($$ select status, can_create_again from public.get_my_surprise
 select throws_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000004', 'musica') $$,
   'P0001', 'surprise_exists', 'o convidado não cria a nova tentativa');
 select pg_temp.login('e1000000-0000-4000-8000-000000000001');
-select lives_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000004', 'decoracao', 'Outra ideia') $$,
+select throws_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000004', 'decoracao') $$,
+  'P0001', 'conflicts_with_limits', 'nova ideia em conflito com os limites herdados é recusada ao criador');
+select lives_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000004', 'outro', 'Outra ideia') $$,
   'criador cria a tentativa 2');
-select lives_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000005', 'aniversario') $$,
-  'controle: surpresa nova (tentativa 1) em 05, mesmo horário');
 reset role;
 select pg_temp.keep('s04b', '04', 2);
-select pg_temp.keep('s05', '05');
-select results_eq($$ select reason from public.surprise_status_history where surprise_id = (select id from sid where k = 's04b') $$,
-  $$ values ('nova_tentativa'::text) $$, 'histórico marca a nova tentativa (sem conteúdo)');
-create temp view inv_retry as
-  select x.reservation_id, x.surprise_id, row_to_json(x)::jsonb - 'surprise_id' - 'reservation_id' as proj
-  from public.get_my_surprises() x
-  where x.reservation_id in ('e3000000-0000-4000-8000-000000000004', 'e3000000-0000-4000-8000-000000000005');
-grant select on inv_retry to authenticated;
+select results_eq($$ select status::text, invitee_limits::text, invitee_note, invitee_accepted_at is not null,
+    sent_to_restaurant_at is not null from public.surprises where id = (select id from sid where k = 's04b') $$,
+  $$ values ('aguardando_restaurante'::text, '{sem_decoracao_chamativa}'::text, 'Discreto por favor'::text, true, true) $$,
+  'tentativa 2 herda aceite, limites e observação e vai ao restaurante');
+select ok((select a.invitee_deadline = b.invitee_deadline and a.invitee_accepted_at = b.invitee_accepted_at
+  from public.surprises a, public.surprises b where a.id = (select id from sid where k = 's04a') and b.id = (select id from sid where k = 's04b')),
+  'mesmo prazo e mesmo aceite da tentativa 1');
+select results_eq($$ select to_status::text, actor_kind, reason from public.surprise_status_history where surprise_id = (select id from sid where k = 's04b') $$,
+  $$ values ('aguardando_restaurante'::text, 'criador'::text, 'nova_tentativa'::text) $$, 'histórico marca a nova tentativa (sem conteúdo)');
 set local role authenticated;
 select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select pg_temp.snap('3_tentativa2', '04');
+select is((select count(*)::int from public.get_my_surprises('e3000000-0000-4000-8000-000000000004')), 1, 'convidado: uma linha só');
 select results_eq($$ select surprise_id from public.get_my_surprises('e3000000-0000-4000-8000-000000000004') $$,
-  $$ select id from sid where k = 's04b' $$, 'convidado vê só a tentativa 2 na reserva');
-select is((select count(*)::int from inv_retry), 2, 'convidado: uma linha por reserva');
-select is((select count(distinct proj)::int from inv_retry), 1,
-  'convidado: a tentativa 2 é idêntica a uma surpresa nova (não revela a anterior)');
+  $$ select id from sid where k = 's04a' $$, 'convidado mantém o id da tentativa 1');
+select pg_temp.login('e1000000-0000-4000-8000-000000000021');
+select results_eq($$ select attempt, status, invitee_limits::text from public.restaurant_list_surprises('e2000000-0000-4000-8000-000000000001')
+  where request_id = 'e3000000-0000-4000-8000-000000000004' order by attempt $$,
+  $$ values (1::smallint, 'recusada_restaurante'::text, null::text), (2::smallint, 'aguardando_restaurante'::text, '{sem_decoracao_chamativa}'::text) $$,
+  'restaurante vê as duas tentativas; a 2 com os limites herdados');
+select lives_ok($$ select public.restaurant_decide_surprise((select id from sid where k = 's04b'), true) $$, 'restaurante confirma a tentativa 2');
+select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select pg_temp.snap('4_confirmada', '04');
+select is((select count(distinct proj)::int from snap), 1,
+  'convidado: linha idêntica (todos os campos, inclusive id) no aceite, na recusa, na tentativa 2 e na confirmação');
+select is((select count(*)::int from snap), 4, '4 fotos da visão do convidado');
 select pg_temp.login('e1000000-0000-4000-8000-000000000001');
 select is((select count(*)::int from public.get_my_surprises('e3000000-0000-4000-8000-000000000004')), 2,
   'criador vê as duas tentativas');
 select ok((select bool_and(not can_create_again) from public.get_my_surprises('e3000000-0000-4000-8000-000000000004')),
   'com a tentativa 2 criada, não há outra');
-select pg_temp.login('e1000000-0000-4000-8000-000000000002');
-select lives_ok($$ select public.respond_surprise((select id from sid where k = 's04b'), true) $$, 'B aceita a tentativa 2');
-select pg_temp.login('e1000000-0000-4000-8000-000000000021');
-select results_eq($$ select attempt, status from public.restaurant_list_surprises('e2000000-0000-4000-8000-000000000001')
-  where request_id = 'e3000000-0000-4000-8000-000000000004' order by attempt $$,
-  $$ values (1::smallint, 'recusada_restaurante'::text), (2::smallint, 'aguardando_restaurante'::text) $$,
-  'restaurante vê as duas tentativas com o número');
-select lives_ok($$ select public.restaurant_decide_surprise((select id from sid where k = 's04b'), false, 'nao_oferecemos') $$,
-  'restaurante recusa a tentativa 2');
-select pg_temp.login('e1000000-0000-4000-8000-000000000001');
 select throws_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000004', 'aniversario') $$,
   'P0001', 'surprise_exists', 'terceira tentativa recusada (máx. 1 extra)');
 
+reset role;
+-- visão do convidado ao longo do tempo: X = tentativa única; Y = tentativa 1 recusada + tentativa 2 no mesmo estado.
+-- Instantes t1 = 10 h antes, t2 = T (3 h antes), t3 = 2 h 30 antes; estados k1 aguardando_restaurante, k2 confirmada,
+-- k3 recusada_restaurante. Mesmo aceite, prazo e criação (da tentativa 1).
+insert into public.reservation_requests (id, match_id, proposer_id, restaurant_id, starts_at, contact_first_name, status)
+select ('e3100000-0000-4000-8000-000000000' || g || t || k)::uuid, 'e4000000-0000-4000-8000-000000000001',
+  'e1000000-0000-4000-8000-000000000001', 'e2000000-0000-4000-8000-000000000001',
+  now() + case t when 1 then interval '10 hours' when 2 then interval '3 hours' else interval '2 hours 30 minutes' end,
+  'Anabela', 'confirmed'
+from generate_series(1, 2) g, generate_series(1, 3) t, generate_series(1, 3) k;
+insert into public.surprises (id, reservation_id, attempt, restaurant_id, starts_at, creator_id, invitee_id, invitee_is_holder,
+  surprise_type, status, invitee_deadline, invitee_accepted_at, sent_to_restaurant_at, invitee_limits, invitee_note,
+  decided_at, created_at)
+select ('e7100000-0000-4000-8000-00000000' || g || t || k || '1')::uuid, rr.id, 1, rr.restaurant_id, rr.starts_at,
+  'e1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000002', false, 'aniversario',
+  (case when g = 2 then 'recusada_restaurante' when k = 1 then 'aguardando_restaurante' when k = 2 then 'confirmada'
+     else 'recusada_restaurante' end)::public.surprise_status,
+  now() - interval '1 minute', now() - interval '30 minutes', now() - interval '20 minutes', '{sem_alcool}', 'Discreto',
+  case when g = 2 or k <> 1 then now() - interval '10 minutes' end, now() - interval '1 hour'
+from generate_series(1, 2) g cross join generate_series(1, 3) t cross join generate_series(1, 3) k
+join public.reservation_requests rr on rr.id = ('e3100000-0000-4000-8000-000000000' || g || t || k)::uuid;
+insert into public.surprises (id, reservation_id, attempt, restaurant_id, starts_at, creator_id, invitee_id, invitee_is_holder,
+  surprise_type, status, invitee_deadline, invitee_accepted_at, sent_to_restaurant_at, invitee_limits, invitee_note,
+  decided_at, created_at)
+select ('e7100000-0000-4000-8000-00000000' || '2' || t || k || '2')::uuid, f.reservation_id, 2, f.restaurant_id, f.starts_at,
+  f.creator_id, f.invitee_id, false, 'musica',
+  (case k when 1 then 'aguardando_restaurante' when 2 then 'confirmada' else 'recusada_restaurante' end)::public.surprise_status,
+  f.invitee_deadline, f.invitee_accepted_at, now() - interval '5 minutes', f.invitee_limits, f.invitee_note,
+  case when k <> 1 then now() - interval '2 minutes' end, now() - interval '6 minutes'
+from generate_series(1, 3) t cross join generate_series(1, 3) k
+join public.surprises f on f.id = ('e7100000-0000-4000-8000-00000000' || '2' || t || k || '1')::uuid;
+create temp view inv_time as
+  select substr(x.reservation_id::text, 34, 1)::int as g, substr(x.reservation_id::text, 35, 1)::int as t,
+    substr(x.reservation_id::text, 36, 1)::int as k, x.surprise_id,
+    row_to_json(x)::jsonb - 'surprise_id' - 'reservation_id' as proj
+  from public.get_my_surprises() x where x.reservation_id::text like 'e3100000%';
+grant select on inv_time to authenticated;
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select is((select count(*)::int from inv_time), 18, 'convidado: uma linha por reserva (9 X + 9 Y)');
+select is((select count(*)::int from (select t, k from inv_time group by t, k having count(distinct proj) = 1) z), 9,
+  'em cada instante e estado, X e Y são idênticas em todos os campos');
+select ok((select bool_and(surprise_id::text like '%1') from inv_time where g = 2), 'Y mostra o id da tentativa 1');
+select results_eq($$ select string_agg(t::text || k::text || ':' || (proj ->> 'status'), ',' order by t, k) from inv_time where g = 2 $$,
+  $$ values ('11:aguardando_confirmacao,12:aguardando_confirmacao,13:aguardando_confirmacao,21:nao_vai_acontecer,22:confirmada,23:nao_vai_acontecer,31:nao_vai_acontecer,32:confirmada,33:nao_vai_acontecer'::text) $$,
+  'o resultado da tentativa 2 só aparece no instante comum T');
+reset role;
+
 -- outros finais não liberam nova tentativa: 06 recusa do convidado, 07 cancelamento do criador, 08 revogação,
 -- 09 cancelamento do admin, 10 cancelamento do restaurante, 11 revogação depois da recusa do restaurante
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000001');
 select lives_ok($$ select count(public.create_surprise(('e3000000-0000-4000-8000-0000000000' || n)::uuid, 'aniversario'))
   from unnest(array['06','07','08','09','10','11']) n $$, 'A cria em 06..11');
 reset role;
@@ -346,6 +423,36 @@ set local role authenticated;
 select pg_temp.login('e1000000-0000-4000-8000-000000000021');
 select ok((select bool_and(decide_until = starts_at - interval '3 hours') from public.restaurant_list_surprises('e2000000-0000-4000-8000-000000000001')),
   'decide_until = horário − restaurant_min_hours_before');
+reset role;
+
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000001');
+-- id estável: revogar e denunciar com o id da tentativa 1 agem na tentativa atual (QA PR #37 P3-1)
+select lives_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000005', 'aniversario') $$, 'A cria (05)');
+reset role;
+select pg_temp.keep('s05a', '05', 1);
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select lives_ok($$ select public.respond_surprise((select id from sid where k = 's05a'), true) $$, 'B aceita 05');
+select pg_temp.login('e1000000-0000-4000-8000-000000000021');
+select lives_ok($$ select public.restaurant_decide_surprise((select id from sid where k = 's05a'), false, 'outro') $$, 'restaurante recusa 05');
+select pg_temp.login('e1000000-0000-4000-8000-000000000001');
+select lives_ok($$ select public.create_surprise('e3000000-0000-4000-8000-000000000005', 'musica') $$, 'A cria a tentativa 2 em 05');
+reset role;
+select pg_temp.keep('s05b', '05', 2);
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000002');
+select lives_ok($$ select public.report_surprise((select id from sid where k = 's05a'), 'outro') $$, 'B denuncia com o id estável');
+select lives_ok($$ select public.revoke_surprise((select id from sid where k = 's05a')) $$, 'B revoga com o id estável');
+select results_eq($$ select surprise_id, status from public.get_my_surprises('e3000000-0000-4000-8000-000000000005') $$,
+  $$ select id, 'revogada'::text from sid where k = 's05a' $$, 'convidado vê revogada, mesmo id');
+reset role;
+select results_eq($$ select status::text, invitee_revoked_at is not null from public.surprises
+    where reservation_id = 'e3000000-0000-4000-8000-000000000005' order by attempt $$,
+  $$ values ('recusada_restaurante'::text, false), ('revogada'::text, true) $$, 'a revogação tirou o consentimento da tentativa atual');
+select is((select surprise_id from public.surprise_report_snapshots order by created_at desc limit 1),
+  (select id from sid where k = 's05b'), 'a denúncia copiou a tentativa atual');
+
 reset role;
 
 select * from finish();
