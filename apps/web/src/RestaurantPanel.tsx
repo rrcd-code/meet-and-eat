@@ -21,6 +21,7 @@ import {
 } from './lib/reservations';
 import { canDecideReservations, roleLabel, type PanelRole } from './lib/menu-view';
 import { canSeeTeam } from './lib/team-view';
+import { LeaveRestaurant } from './panel/LeaveRestaurant';
 import { MenuBoard } from './panel/MenuBoard';
 import { MyInvitations } from './panel/MyInvitations';
 import { TeamBoard } from './panel/TeamBoard';
@@ -90,6 +91,19 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
               <p className="muted">
                 Seu papel: <strong>{roleLabel(role)}</strong>
               </p>
+            ) : null}
+            {current && role && currentUserId ? (
+              <LeaveRestaurant
+                key={current.restaurant_id}
+                restaurantId={current.restaurant_id}
+                restaurantName={current.name}
+                role={role}
+                currentUserId={currentUserId}
+                onLeft={() => {
+                  setSection('pedidos');
+                  loadRestaurants();
+                }}
+              />
             ) : null}
           </div>
           <button type="button" className="secondary" onClick={onSignOut}>

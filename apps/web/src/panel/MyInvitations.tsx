@@ -32,6 +32,8 @@ export function MyInvitations({ onAccepted, emptyText }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const [focusStatus, setFocusStatus] = useState(0);
   const submitting = useRef(false);
 
   const reload = useCallback(() => {
@@ -41,6 +43,11 @@ export function MyInvitations({ onAccepted, emptyText }: Props) {
   }, []);
 
   useEffect(reload, [reload]);
+
+  // Depois de esconder o último convite, o título some: o foco vai para o aviso (QA PR #32, P3-3)
+  useEffect(() => {
+    if (focusStatus > 0) statusRef.current?.focus();
+  }, [focusStatus]);
 
   async function accept(inv: MyInvitation) {
     if (submitting.current) return;
@@ -65,14 +72,26 @@ export function MyInvitations({ onAccepted, emptyText }: Props) {
   }
 
   function later(inv: MyInvitation) {
+    const remaining =
+      load.state === 'ok'
+        ? load.data.filter(
+            (i) => !hidden.has(i.invitation_id) && i.invitation_id !== inv.invitation_id,
+          )
+        : [];
     setHidden((prev) => new Set(prev).add(inv.invitation_id));
-    // o botão some: o foco vai para o título da seção, não para o topo da página
-    headingRef.current?.focus();
+    setError(null);
+    if (remaining.length === 0) {
+      setNotice('Convite escondido nesta sessão. Ele continua válido até vencer.');
+      setFocusStatus((n) => n + 1);
+    } else {
+      // o botão some: o foco vai para o título da seção, não para o topo da página
+      headingRef.current?.focus();
+    }
   }
 
   const visible = load.state === 'ok' ? load.data.filter((i) => !hidden.has(i.invitation_id)) : [];
   const status = (
-    <div aria-live="polite">
+    <div aria-live="polite" ref={statusRef} tabIndex={-1}>
       {notice ? <p className="success">{notice}</p> : null}
       {error ? (
         <p role="alert" className="error">
@@ -100,7 +119,8 @@ export function MyInvitations({ onAccepted, emptyText }: Props) {
       </div>
     );
   if (visible.length === 0)
-    return emptyText || notice ? (
+    // P2-1 (QA PR #32): erro do aceite aparece mesmo quando a lista recarregada volta vazia
+    return emptyText || notice || error ? (
       <>
         {status}
         {emptyText ? <p className="muted">{emptyText}</p> : null}

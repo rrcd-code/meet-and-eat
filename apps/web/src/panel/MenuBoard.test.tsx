@@ -111,10 +111,11 @@ describe('Cardápio no painel (US-38..41)', () => {
     expect(
       screen.queryByRole('button', { name: /Editar|Excluir|foto|Novo item|Renomear/ }),
     ).not.toBeInTheDocument();
-    const toggles = screen.getAllByRole('checkbox', { name: 'Disponível' });
-    expect(toggles[0]).toBeEnabled();
-    expect(toggles[1]).toBeDisabled(); // item oculto pela moderação
-    await user.click(toggles[0]!);
+    const moqueca = screen.getByRole('checkbox', { name: 'Disponível: Moqueca fictícia' });
+    expect(moqueca).toBeEnabled();
+    // item oculto pela moderação
+    expect(screen.getByRole('checkbox', { name: 'Disponível: Item oculto' })).toBeDisabled();
+    await user.click(moqueca);
     expect(mocked.setAvailability).toHaveBeenCalledWith('i1', false);
     expect(await screen.findByText('Moqueca fictícia: esgotado.')).toBeInTheDocument();
   });
@@ -122,7 +123,7 @@ describe('Cardápio no painel (US-38..41)', () => {
   it('erro do servidor na disponibilidade aparece como alerta e recarrega a lista', async () => {
     mocked.setAvailability.mockRejectedValue(new MenuError('not_allowed'));
     const user = await renderBoard('funcionario');
-    await user.click(screen.getAllByRole('checkbox', { name: 'Disponível' })[0]!);
+    await user.click(screen.getByRole('checkbox', { name: 'Disponível: Moqueca fictícia' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/não permite esta ação/);
     await waitFor(() => expect(mocked.getMenu).toHaveBeenCalledTimes(2));
   });

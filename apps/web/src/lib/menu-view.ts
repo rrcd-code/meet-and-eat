@@ -243,6 +243,8 @@ export const MENU_ERROR_TEXT: Record<string, string> = {
   photo_upload_failed:
     'Não foi possível enviar a foto. Confira o tipo (JPEG, PNG ou WebP) e o tamanho (até 5 MB).',
   photo_decode_failed: 'Não foi possível ler esta imagem. Tente outra foto.',
+  photo_too_large: 'Mesmo reduzida, a foto passou de 5 MB. Use uma foto menor ou em JPEG.',
+  invalid_photo: 'Foto inválida. Use JPEG, PNG ou WebP de 1 KB a 5 MB.',
 };
 
 export const MENU_GENERIC_ERROR =

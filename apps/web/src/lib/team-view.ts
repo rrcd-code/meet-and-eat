@@ -88,6 +88,17 @@ export const TEAM_ERROR_TEXT: Record<string, string> = {
   account_in_use:
     'Este e-mail já é usado no app como usuário comum. Para o painel, peça um convite com um e-mail dedicado ao restaurante.',
   member_is_owner: 'Você já é dono deste restaurante; o convite não muda seu papel.',
+  accept_not_allowed:
+    'Esta conta não pode entrar no painel (é de admin, está suspensa, banida, é de menor ou foi excluída). Fale com o suporte da plataforma.',
+  restaurant_unavailable: 'Restaurante não encontrado ou inativo.',
+  invalid_restaurant: 'Restaurante inválido. Recarregue a página.',
+  invitation_failed: 'Não foi possível registrar o convite. Tente novamente em instantes.',
+  role_check_failed: 'Não foi possível confirmar seu papel neste restaurante. Tente novamente.',
+  internal_error: 'Erro no servidor. Tente novamente em instantes.',
+  server_not_configured: 'O envio de convites não está configurado neste ambiente.',
+  invalid_body: 'Pedido inválido. Recarregue a página.',
+  method_not_allowed: 'Pedido inválido. Recarregue a página.',
+  invalid_value: 'Valor inválido.',
 };
 
 export const TEAM_GENERIC_ERROR =

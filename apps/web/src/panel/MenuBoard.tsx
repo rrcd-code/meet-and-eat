@@ -448,9 +448,12 @@ function MenuItemRow(props: RowProps) {
             type="checkbox"
             checked={item.isAvailable}
             disabled={!toggleable || props.disabled}
+            aria-label={`Disponível: ${item.name}`}
+            aria-busy={props.busy || undefined}
             onChange={(e) => props.onToggle(e.currentTarget.checked)}
           />
-          {props.busy ? 'Salvando…' : 'Disponível'}
+          Disponível
+          {props.busy ? <span className="muted"> (salvando…)</span> : null}
         </label>
         {editor ? (
           <div className="actions">

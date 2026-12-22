@@ -17,6 +17,7 @@ vi.mock('./lib/team', async () => ({
   acceptInvitation: vi.fn(),
   listMembers: vi.fn().mockResolvedValue([]),
   listInvitations: vi.fn().mockResolvedValue([]),
+  removeMember: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./lib/menu', async () => ({
   ...(await vi.importActual<typeof import('./lib/menu-view')>('./lib/menu-view')),
@@ -25,6 +26,7 @@ vi.mock('./lib/menu', async () => ({
 }));
 
 import * as api from './lib/reservations';
+import { removeMember } from './lib/team';
 import { ReservationError } from './lib/reservation-view';
 import { RestaurantPanel } from './RestaurantPanel';
 
@@ -417,6 +419,32 @@ describe('Papéis no painel (M8A-10)', () => {
       );
     },
   );
+
+  it.each(['funcionario', 'gerente'] as const)(
+    '%s sai do restaurante pela tela (M8A-04)',
+    async (role) => {
+      mocked.getOperatorRestaurants.mockResolvedValue([
+        { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: role },
+      ]);
+      render(<RestaurantPanel onSignOut={vi.fn()} currentUserId="me" />);
+      await screen.findByRole('table');
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Sair deste restaurante' }));
+      const dialog = screen.getByRole('dialog', { name: 'Sair de Cozinha Mar' });
+      mocked.getOperatorRestaurants.mockResolvedValue([]);
+      await user.click(within(dialog).getByRole('button', { name: 'Sair do restaurante' }));
+      expect(vi.mocked(removeMember)).toHaveBeenCalledWith('r1', 'me');
+      expect(await screen.findByText(/Nenhum restaurante vinculado/)).toBeInTheDocument();
+    },
+  );
+
+  it('dono não vê "Sair deste restaurante" no cabeçalho (sai pela Equipe, com a trava do último dono)', async () => {
+    render(<RestaurantPanel onSignOut={vi.fn()} currentUserId="me" />);
+    await screen.findByRole('table');
+    expect(
+      screen.queryByRole('button', { name: 'Sair deste restaurante' }),
+    ).not.toBeInTheDocument();
+  });
 
   it('não usa mais o rótulo "operador"', async () => {
     const { container } = render(<RestaurantPanel onSignOut={vi.fn()} />);

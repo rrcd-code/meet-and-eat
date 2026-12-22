@@ -120,8 +120,8 @@ O painel do restaurante tem três seções: **Pedidos**, **Cardápio** e **Equip
 | Papel | Pedidos | Cardápio | Equipe |
 | ----- | ------- | -------- | ------ |
 | Dono | confirma/recusa | cria, edita, exclui, foto, disponibilidade | vê membros e convites, convida gerente/funcionário, revoga, remove gerente/funcionário, sai (menos o último dono) |
-| Gerente | confirma/recusa | igual ao dono | vê e revoga convites (PROPOSTA, P3-4 do PR #31) |
-| Funcionário | só vê (sem botões) | só liga/desliga "Disponível" (não em item oculto) | — |
+| Gerente | confirma/recusa | igual ao dono | vê e revoga convites (PROPOSTA, P3-4 do PR #31); sai sozinho (“Sair deste restaurante” no cabeçalho) |
+| Funcionário | só vê (sem botões) | só liga/desliga "Disponível" (não em item oculto) | — (sai sozinho pelo cabeçalho) |
 | Admin (aba "Painel do restaurante") | confirma/recusa | igual ao dono | vê membros e convites; o dono é convidado na aba "Acessos" |
 
 **Cardápio já semeado.** O `supabase/seed.sql` cria categorias e itens fictícios (sem foto) para os seis restaurantes; o "Cozinha Exemplo Mar" tem um item esgotado ("Bolo de rolo demo"). Para testar:
@@ -129,7 +129,7 @@ O painel do restaurante tem três seções: **Pedidos**, **Cardápio** e **Equip
 1. `pnpm db:start` (ou `pnpm db:reset` para recriar o seed) e `pnpm --filter @meet-and-eat/web dev`.
 2. Entre com `operador@exemplo.com` (dono do "Cozinha Exemplo Mar"; código no Mailpit, http://127.0.0.1:54324) → **Cardápio**.
 3. Crie/edite um item: nome 1–80, descrição até 300, preço `12,50` (R$ 0,01–9.999,99; guardado em centavos), categoria e etiquetas da lista fechada. Erros aparecem no campo (`aria-invalid`) antes de enviar.
-4. **Foto:** "Enviar foto" aceita JPEG/PNG/WebP de 1 KB a 5 MB. O painel redesenha a imagem num canvas (máx. 1600 px) antes do envio, o que **remove EXIF/GPS**; o arquivo vai para o bucket público `menu-photos` em `<restaurante>/<item>/<uuid>.<ext>`. Para conferir: baixe o arquivo pelo Studio local (Storage → menu-photos) e rode `exiftool arquivo.jpg` (só aparecem dados básicos da imagem, sem câmera/GPS). Use uma imagem sintética (ex.: gerada no próprio computador), nunca foto com pessoas.
+4. **Foto:** "Enviar foto" aceita JPEG/PNG/WebP de 1 KB a 5 MB. O painel redesenha a imagem num canvas (máx. 1600 px) antes do envio, o que **remove EXIF/GPS**. A orientação é aplicada antes (JPEG/PNG pelo navegador; WebP pelo próprio painel, que lê a tag Orientation, porque o Chrome não gira WebP). Se o resultado passar de 5 MB, o painel tenta de novo menor e mais comprimido (PNG vira WebP); se ainda não couber, recusa sem enviar; o arquivo vai para o bucket público `menu-photos` em `<restaurante>/<item>/<uuid>.<ext>`. Para conferir: baixe o arquivo pelo Studio local (Storage → menu-photos) e rode `exiftool arquivo.jpg` (só aparecem dados básicos da imagem, sem câmera/GPS). Use uma imagem sintética (ex.: gerada no próprio computador), nunca foto com pessoas.
 5. **Moderação (somente leitura no painel):** para ver o estado "Ocultado pela moderação", oculte um item como admin no SQL Editor do Studio (`select public.admin_moderate_menu_item('<item_id>', true, 'Teste');` com a sessão do admin, ou direto: `update public.menu_items set hidden_by_admin = true, hidden_reason = 'Teste', photo_path = null where name = 'Cartola modelo';`). O dono vê o aviso com o motivo e não tem como reexibir; o funcionário não muda a disponibilidade desse item.
 
 **Equipe e convites.**

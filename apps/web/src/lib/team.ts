@@ -84,5 +84,7 @@ export async function acceptInvitation(invitationId: string): Promise<void> {
   const { error } = await supabase.rpc('accept_restaurant_invitation', {
     p_invitation_id: invitationId,
   });
-  if (error) fail(error);
+  // not_allowed no aceite é sobre a CONTA de quem aceita (suspensa, banida, admin…), não sobre o papel
+  if (error)
+    throw new TeamError(error.message === 'not_allowed' ? 'accept_not_allowed' : error.message);
 }

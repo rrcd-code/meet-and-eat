@@ -71,4 +71,39 @@ describe('Aceite do convite de equipe (M8A-03)', () => {
     await vi.waitFor(() => expect(mocked.getMyInvitations).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('P2-1: dentro do painel (sem texto vazio), erro do aceite aparece mesmo com a lista recarregada vazia', async () => {
+    mocked.acceptInvitation.mockRejectedValue(new TeamError('invitation_unavailable'));
+    render(<MyInvitations onAccepted={vi.fn()} />);
+    const button = await screen.findByRole('button', {
+      name: 'Aceitar convite de Cozinha Fictícia',
+    });
+    mocked.getMyInvitations.mockResolvedValue([]); // revogado/vencido: some da lista
+    await userEvent.setup().click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/não está mais disponível/);
+    await vi.waitFor(() => expect(mocked.getMyInvitations).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('alert')).toHaveTextContent(/não está mais disponível/);
+  });
+
+  it('P3-3: "Agora não" no último convite leva o foco ao aviso (não ao body)', async () => {
+    render(<MyInvitations onAccepted={vi.fn()} />);
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Agora não: convite de Cozinha Fictícia' }));
+    const status = screen.getByText(/Convite escondido nesta sessão/);
+    expect(status.parentElement).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('"Agora não" com outros convites leva o foco ao título da seção', async () => {
+    mocked.getMyInvitations.mockResolvedValue([
+      invite,
+      { ...invite, invitation_id: 'v2', restaurant_name: 'Outro Fictício' },
+    ]);
+    render(<MyInvitations onAccepted={vi.fn()} />);
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Agora não: convite de Cozinha Fictícia' }));
+    expect(screen.getByRole('heading', { name: 'Você tem um convite de equipe' })).toHaveFocus();
+  });
 });
