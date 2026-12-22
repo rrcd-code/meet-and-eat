@@ -75,7 +75,7 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 
 ## Próximo passo
 
-**M8-A backend** (`feat/m8a-papeis-cardapio-db`): papéis dono/gerente/funcionário (migração `operator` → `dono`), convite do dono pela `invite-operator`, último dono ativo protegido, cardápio (tabelas, RLS, grants de coluna, RPCs auditadas, moderação do admin), bucket `menu-photos` e seed fictício; 163 testes pgTAP novos. Aguarda QA + Gatekeeper. Depois: painel do cardápio (CRUD + foto sem EXIF + disponibilidade) e M8-B (cardápio no app). OPEN QUESTION M8A-09.
+**M8-A backend** (`feat/m8a-papeis-cardapio-db`): papéis dono/gerente/funcionário (migração `operator` → `dono`), convite do dono pela `invite-operator`, último dono ativo protegido, cardápio (tabelas, RLS, grants de coluna, RPCs auditadas, moderação do admin), bucket `menu-photos` e seed fictício; 188 testes pgTAP novos. Correções do QA (decisão de reserva só dono/gerente, convite neutro, limite antes do e-mail, sem vínculo sem aceite) aplicadas; aguarda QA (reteste) + Gatekeeper. Depois: painel do cardápio (CRUD + foto sem EXIF + disponibilidade) e M8-B (cardápio no app). OPEN QUESTION M8A-09.
 
 
 Marco UX: UX-2 (PR #26), UX-3 (PR #27) e correção das fotos (PR #28) mergeados. **UX-4** (`feat/ux-4-onboarding-matches-chat` — progresso do onboarding em 7 passos com teclado seguro, matches com carrossel de novos + conversas, chat com bolhas/dias/segurança no cabeçalho, planejar encontro com cartões, dias, resumo fixo e linha do tempo; bug da posição da foto) aguardando QA + Gatekeeper; verificação no aparelho pendente (humana).

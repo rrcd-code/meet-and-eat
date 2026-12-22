@@ -1,6 +1,7 @@
 -- Marco 8, fatia A (backend): papéis do restaurante e cardápio (D-18 US-38..41).
 --   * restaurant_members.role: 'operator' → enum dono / gerente / funcionario (CONFIRMADO C-6). Os vínculos
 --     existentes viram 'dono' (CONFIRMADO pelo usuário em 2026-12-22, fecha OQ-D18-10).
+--   * Decidir pedidos de reserva: só admin/dono/gerente (D19-03); funcionário só lê (QA PR #31, P1).
 --   * Quem convida: o admin da plataforma convida o dono (admin_link_operator, via Edge Function
 --     invite-operator); o dono convida gerente e funcionário do PRÓPRIO restaurante (member_link_by_owner,
 --     só service role, chamada pela mesma Edge Function). CONFIRMADO.
@@ -60,6 +61,67 @@ $$;
 
 revoke all on function private.can_edit_menu(uuid) from public, anon;
 grant execute on function private.can_edit_menu(uuid) to authenticated;
+
+-- Decide pedidos do restaurante: admin, dono ou gerente (D19-03). Funcionário só lê (can_operate_restaurant, M4).
+create function private.can_decide_restaurant(p_restaurant uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((select private.restaurant_actor_role(p_restaurant)) in ('admin', 'dono', 'gerente'), false);
+$$;
+
+revoke all on function private.can_decide_restaurant(uuid) from public, anon, authenticated;
+
+-- decide_reservation (última versão: 20261211050000_p3_hardening.sql) com a checagem de papel
+create or replace function public.decide_reservation(p_request_id uuid, p_confirm boolean, p_reason text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_restaurant uuid;
+  v_status text;
+  v_starts timestamptz;
+  v_proposer uuid;
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if p_confirm is null then raise exception 'invalid input' using errcode = '22023'; end if;
+  select restaurant_id into v_restaurant from public.reservation_requests where id = p_request_id;
+  if v_restaurant is null then perform private.biz_error('reservation_unavailable'); end if;
+  if not (select private.can_decide_restaurant(v_restaurant)) then perform private.biz_error('not_allowed'); end if;
+  if p_confirm then
+    v_reason := null; -- na confirmação o motivo é ignorado
+  elsif v_reason is not null and char_length(v_reason) > 200 then
+    raise exception 'reason too long' using errcode = '22023';
+  end if;
+
+  -- trava a linha: entre duas decisões simultâneas, exatamente uma vence; a outra vê o status já mudado
+  select status, starts_at, proposer_id into v_status, v_starts, v_proposer
+    from public.reservation_requests where id = p_request_id for update;
+  if v_status <> 'pending' or v_starts <= now() then perform private.biz_error('reservation_unavailable'); end if;
+
+  perform private.set_reservation_status(
+    p_request_id, case when p_confirm then 'confirmed' else 'declined' end, 'restaurante', v_uid,
+    case when p_confirm then null else v_reason end
+  );
+  insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+    values (v_uid, case when p_confirm then 'reservation_confirmed' else 'reservation_declined' end,
+      'reservation_requests', p_request_id::text,
+      jsonb_build_object('restaurant_id', v_restaurant, 'with_reason', (not p_confirm) and v_reason is not null));
+  if p_confirm and v_proposer is not null then
+    perform private.log_event(v_proposer, 'reserva_confirmada', '{}'::jsonb);
+  end if;
+end;
+$$;
+
+revoke all on function public.decide_reservation(uuid, boolean, text) from public, anon;
+grant execute on function public.decide_reservation(uuid, boolean, text) to authenticated;
 
 -- Admin vincula o DONO (o vínculo que já existia como gerente/funcionário sobe para dono)
 create or replace function public.admin_link_operator(p_email text, p_restaurant_id uuid)
@@ -192,10 +254,61 @@ $$;
 revoke all on function public.service_find_user_by_email(text) from public, anon, authenticated;
 grant execute on function public.service_find_user_by_email(text) to service_role;
 
--- Dono convida gerente/funcionário do próprio restaurante. Só service role (Edge Function), com o id de quem
--- pediu verificado de novo aqui. Conta já existente só entra se já for operador de restaurante; conta de usuário
--- comum só entra se foi criada NESTA chamada (p_new_user_id) e ainda está pendente. Recusa por conta inelegível
--- devolve 'not_eligible' (sem detalhe) e fica auditada. Limite PROPOSTA: 20 convites por dono por hora.
+-- Dono convida gerente/funcionário (Edge Function invite-operator, só service role).
+-- 1. member_invite_precheck ANTES de qualquer e-mail: confere papel pedido, que quem pede é dono ativo do restaurante,
+--    e o limite PROPOSTA de 20 tentativas por dono por hora; cada tentativa aceita fica no audit_log.
+create function private.require_owner(p_actor_id uuid, p_restaurant_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_actor_id is null or not exists (
+    select 1 from public.restaurant_members rm join public.profiles p on p.id = rm.user_id
+    where rm.restaurant_id = p_restaurant_id and rm.user_id = p_actor_id and rm.role = 'dono'
+      and p.platform_role = 'restaurant_operator' and p.status = 'active'
+  ) then
+    perform private.biz_error('not_allowed');
+  end if;
+end;
+$$;
+
+revoke all on function private.require_owner(uuid, uuid) from public, anon, authenticated;
+
+create function public.member_invite_precheck(p_actor_id uuid, p_restaurant_id uuid, p_role text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_max int := coalesce(((select value from public.app_config where key = 'limits') ->> 'member_invites_per_hour')::int, 20);
+begin
+  if p_role is null or p_role not in ('gerente', 'funcionario') then perform private.biz_error('invalid_role'); end if;
+  perform private.require_owner(p_actor_id, p_restaurant_id);
+  perform pg_advisory_xact_lock(hashtextextended(p_actor_id::text, 18));
+  if (select count(*) from public.audit_log a
+      where a.actor_id = p_actor_id and a.action = 'member_invite_attempt'
+        and a.created_at > now() - interval '1 hour') >= v_max then
+    perform private.biz_error('rate_limited');
+  end if;
+  insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+    values (p_actor_id, 'member_invite_attempt', 'restaurant_members', p_restaurant_id::text,
+      jsonb_build_object('member_role', p_role));
+end;
+$$;
+
+revoke all on function public.member_invite_precheck(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.member_invite_precheck(uuid, uuid, text) to service_role;
+
+-- 2. member_link_by_owner vincula. Sem aceite do convidado (fora do escopo, OPEN QUESTION M8A-09), só entra:
+--    (a) conta criada NESTA chamada (p_new_user_id), pendente, sem vínculo nem uso no app; ou
+--    (b) quem já é membro deste restaurante (troca gerente <-> funcionário).
+--    Qualquer outra conta (usuário do app, operador de outro restaurante, admin, suspensa…) e e-mail sem conta
+--    devolvem 'not_eligible' e ficam auditados; a Edge Function responde ao dono a MESMA mensagem neutra em todos
+--    os casos (não revela quem tem conta no app).
 create function public.member_link_by_owner(
   p_actor_id uuid, p_email text, p_restaurant_id uuid, p_role text, p_new_user_id uuid default null
 )
@@ -210,49 +323,27 @@ declare
   v_role public.platform_role;
   v_status public.profile_status;
   v_prev public.restaurant_member_role;
-  v_max int := coalesce(((select value from public.app_config where key = 'limits') ->> 'member_invites_per_hour')::int, 20);
 begin
   if p_role is null or p_role not in ('gerente', 'funcionario') then perform private.biz_error('invalid_role'); end if;
   v_member_role := p_role::public.restaurant_member_role;
-  if p_actor_id is null or not exists (
-    select 1 from public.restaurant_members rm join public.profiles p on p.id = rm.user_id
-    where rm.restaurant_id = p_restaurant_id and rm.user_id = p_actor_id and rm.role = 'dono'
-      and p.platform_role = 'restaurant_operator' and p.status = 'active'
-  ) then
-    perform private.biz_error('not_allowed');
-  end if;
-
-  perform pg_advisory_xact_lock(hashtextextended(p_actor_id::text, 18));
-  if (select count(*) from public.audit_log a
-      where a.actor_id = p_actor_id and a.created_at > now() - interval '1 hour'
-        and a.action in ('member_linked', 'member_role_changed', 'member_invite_refused')) >= v_max then
-    perform private.biz_error('rate_limited');
-  end if;
+  perform private.require_owner(p_actor_id, p_restaurant_id);
 
   select u.id into v_target from auth.users u where lower(u.email) = lower(btrim(coalesce(p_email, ''))) limit 1;
   if v_target is not null then
     select platform_role, status into v_role, v_status from public.profiles where id = v_target for update;
-  end if;
-  if v_target is null or v_role is null or v_target = p_actor_id
-     or v_role = 'admin' or v_status in ('suspended', 'banned', 'underage', 'deleted')
-     or (v_role = 'user' and (
-          p_new_user_id is distinct from v_target
-          or v_status <> 'pending_onboarding'
-          or exists (select 1 from public.matches m where v_target in (m.user_a, m.user_b))
-          or exists (select 1 from public.interactions i where v_target in (i.actor_id, i.target_id))))
-  then
-    insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
-      values (p_actor_id, 'member_invite_refused', 'restaurant_members', p_restaurant_id::text,
-        jsonb_build_object('user_id', v_target, 'member_role', p_role));
-    return 'not_eligible';
+    select role into v_prev from public.restaurant_members
+      where restaurant_id = p_restaurant_id and user_id = v_target for update;
   end if;
 
-  select role into v_prev from public.restaurant_members
-    where restaurant_id = p_restaurant_id and user_id = v_target for update;
-  if v_prev = 'dono' then perform private.biz_error('member_is_owner'); end if;
-  if v_prev = v_member_role then return 'unchanged'; end if;
-
-  if v_prev is not null then
+  -- (b) já é membro deste restaurante: só troca o papel (dono nunca é rebaixado)
+  if v_prev is not null and v_target <> p_actor_id then
+    if v_prev = 'dono' then perform private.biz_error('member_is_owner'); end if;
+    if v_prev = v_member_role then
+      insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+        values (p_actor_id, 'member_invite_unchanged', 'restaurant_members', p_restaurant_id::text,
+          jsonb_build_object('user_id', v_target, 'member_role', p_role));
+      return 'unchanged';
+    end if;
     update public.restaurant_members set role = v_member_role
       where restaurant_id = p_restaurant_id and user_id = v_target;
     insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
@@ -261,9 +352,20 @@ begin
     return 'role_changed';
   end if;
 
-  update public.profiles set platform_role = 'restaurant_operator',
-    status = case when status = 'pending_onboarding' then 'active'::public.profile_status else status end
-    where id = v_target;
+  -- (a) conta nova desta chamada
+  if v_target is null or v_target is distinct from p_new_user_id or v_role is distinct from 'user'
+     or v_status is distinct from 'pending_onboarding'
+     or exists (select 1 from public.restaurant_members m where m.user_id = v_target)
+     or exists (select 1 from public.matches m where v_target in (m.user_a, m.user_b))
+     or exists (select 1 from public.interactions i where v_target in (i.actor_id, i.target_id))
+  then
+    insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+      values (p_actor_id, 'member_invite_refused', 'restaurant_members', p_restaurant_id::text,
+        jsonb_build_object('user_id', v_target, 'member_role', p_role));
+    return 'not_eligible';
+  end if;
+
+  update public.profiles set platform_role = 'restaurant_operator', status = 'active' where id = v_target;
   insert into public.restaurant_members (restaurant_id, user_id, role, created_by)
     values (p_restaurant_id, v_target, v_member_role, p_actor_id);
   insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
@@ -679,12 +781,18 @@ as $$
 declare
   v_uid uuid := (select auth.uid());
   v_restaurant uuid := (select restaurant_id from public.menu_items where id = p_item_id);
+  v_actor text;
   v_changed uuid;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   if v_restaurant is null then perform private.biz_error('item_not_found'); end if;
-  if (select private.restaurant_actor_role(v_restaurant)) is null then perform private.biz_error('not_allowed'); end if;
+  v_actor := (select private.restaurant_actor_role(v_restaurant));
+  if v_actor is null then perform private.biz_error('not_allowed'); end if;
   if p_available is null then perform private.biz_error('invalid_value'); end if;
+  -- item ocultado pela moderação: o funcionário não mexe (dono/gerente/admin seguem podendo)
+  if v_actor = 'funcionario' and (select hidden_by_admin from public.menu_items where id = p_item_id) then
+    perform private.biz_error('item_hidden');
+  end if;
   update public.menu_items set is_available = p_available, updated_by = v_uid
     where id = p_item_id and is_available is distinct from p_available
     returning id into v_changed;
