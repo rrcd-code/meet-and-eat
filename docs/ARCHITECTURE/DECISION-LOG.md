@@ -80,7 +80,7 @@ Requisitos em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`. Nada implementado. Marc
 
 | Item   | Estado                         | Descrição |
 | ------ | ------------------------------ | --------- |
-| D18-01 | CONFIRMADO (usuário, 2026-12-22) | Cardápio estruturado (nome, descrição, preço, categoria, tags, foto opcional); surpresa com consentimento prévio do convidado (sabe só que existe) e aceite do restaurante; sem pagamento no app. |
+| D18-01 | CONFIRMADO (usuário, 2026-12-22) | Cardápio com itens com preço e foto opcional (demais campos PROPOSTA); surpresa com consentimento prévio do convidado (sabe só que existe) e aceite do restaurante; sem pagamento no app. |
 | D18-02 | PROPOSTA | Tabelas `menu_categories`, `menu_items`, `menu_item_tags`, `catalog_menu_tags`, `surprises`, `surprise_status_history`; escrita só por RPC auditada; `surprises` sem SELECT direto (RPC por papel: criador, convidado, restaurante). |
 | D18-03 | PROPOSTA (revisada em D-19) | Bucket `menu-photos` com **leitura pública** (`<restaurant_id>/<item_id>/<uuid>`), 1 KB–5 MB, JPEG/PNG/WebP, sem EXIF; escrita só por dono/gerente do restaurante. Exceção ao ADR-008 (que cobre fotos pessoais); OQ-D18-04. |
 | D18-04 | SUBSTITUÍDA por D19-02 | ~~"Gestor" = papel `operator` existente.~~ |
@@ -92,7 +92,7 @@ Requisitos em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`. Nada implementado. Marc
 | ------ | -------------------------------- | --------- |
 | D19-01 | CONFIRMADO (usuário, 2026-12-22) | Marco 8 aprovado; começa após o merge do UX-4; sem custo, local; ordem M8-A (papéis + cardápio no painel) → M8-B (cardápio no app) → M8-C (surpresa); PRs com QA + Gatekeeper. |
 | D19-02 | CONFIRMADO                       | `restaurant_members.role` passa a `dono`/`gerente`/`funcionario`. Cardápio: dono e gerente editam; funcionário só lê e muda `is_available`. |
-| D19-03 | PROPOSTA                         | Vínculos `operator` existentes migram para `dono`; só o admin cria vínculos (OQ-D18-10). Decidir pedidos de reserva e surpresas: dono e gerente; funcionário só vê. |
+| D19-03 | PROPOSTA                         | Vínculos `operator` existentes migram para `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário, auditado (OQ-D18-10, aguarda confirmação). Decidir pedidos de reserva e surpresas: dono e gerente; funcionário só vê. |
 | D19-04 | CONFIRMADO                       | Surpresa: tipos e limites em listas fechadas + uma observação curta moderada para o restaurante (criador ≤ 200, convidado ≤ 140 — tamanhos PROPOSTA; servidor recusa links, e-mails, telefones e @). |
 | D19-05 | PROPOSTA (sem decisão do usuário) | Preço obrigatório; uma surpresa por reserva (`surprises.reservation_id` único); convidado revoga até 2 h antes. |
 | D19-06 | PENDENTE (jurídico, "decidir depois") | Base legal, papel do restaurante e retenção dos dados da surpresa — checklist jurídico do M6. |

@@ -84,7 +84,7 @@ Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D1
 | US-44 | Criador vê resposta/limites e ajusta | aprovado (M8-C) |
 | US-45 | Restaurante aceita/recusa surpresa com motivo | aprovado (M8-C) |
 | US-46 | Restaurante vê só o necessário da surpresa | aprovado (M8-C) |
-| US-47 | Convidado revoga consentimento até X h antes | aprovado (M8-C) — OPEN QUESTION (OQ-D18-05) |
+| US-47 | Convidado revoga consentimento até 2 h antes (PROPOSTA, OQ-D18-05) | aprovado (M8-C) |
 | US-48 | Criador cancela; cascata com a reserva | aprovado (M8-C) |
 | US-49 | Expiração automática por prazo | aprovado (M8-C) |
 | US-50 | Denunciar surpresa (contexto `surpresa`) | aprovado (M8-C) |
