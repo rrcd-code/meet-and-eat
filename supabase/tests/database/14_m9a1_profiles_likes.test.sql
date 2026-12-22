@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(183);
+select plan(200);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro (quem vê) · B homem namoro · C homem casual · D homem ainda_descobrindo · H homem namoro (bloqueia)
@@ -73,10 +73,12 @@ update public.food_profiles set relationship_intent = 'ainda_descobrindo' where 
 update public.food_profiles set relationship_intent = 'amizade' where profile_id in ('a1000000-0000-4000-8000-00000000000f', 'a1000000-0000-4000-8000-000000000007', 'a1000000-0000-4000-8000-000000000072');
 insert into public.availability (profile_id, weekday, period)
 select id, 5, 'noite' from public.profiles where id::text like 'a_000000%' and id <> 'a1000000-0000-4000-8000-000000000010';
-insert into storage.objects (bucket_id, name) values ('profile-photos', 'a1000000-0000-4000-8000-00000000000a/a.jpg'), ('profile-photos', 'a1000000-0000-4000-8000-00000000000b/b.jpg');
+insert into storage.objects (bucket_id, name) values ('profile-photos', 'a1000000-0000-4000-8000-00000000000a/a.jpg'), ('profile-photos', 'a1000000-0000-4000-8000-00000000000b/b.jpg'),
+  ('profile-photos', 'a1000000-0000-4000-8000-000000000012/l.jpg');
 insert into public.profile_photos (id, profile_id, path, position) values
   ('a3000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000a/a.jpg', 0),
-  ('a3000000-0000-4000-8000-00000000000b', 'a1000000-0000-4000-8000-00000000000b', 'a1000000-0000-4000-8000-00000000000b/b.jpg', 0);
+  ('a3000000-0000-4000-8000-00000000000b', 'a1000000-0000-4000-8000-00000000000b', 'a1000000-0000-4000-8000-00000000000b/b.jpg', 0),
+  ('a3000000-0000-4000-8000-000000000012', 'a1000000-0000-4000-8000-000000000012', 'a1000000-0000-4000-8000-000000000012/l.jpg', 0);
 create temp table ref (k text primary key, id uuid);
 grant select on ref to authenticated;
 
@@ -286,6 +288,9 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select throws_ok($$ select public.set_discovery_intent_filter('{amizade}') $$, 'P0001', 'invalid_option', 'filtro não aceita amizade');
 select throws_ok($$ select public.set_discovery_intent_filter('{qualquer}') $$, 'P0001', 'invalid_option', 'filtro com valor fora da lista');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_clear_review('a1000000-0000-4000-8000-00000000000b', 'revisado') $$, 'admin encerra a revisão de B');
 -- ---------------------------------------------------------------- curtida com comentário e ordem do feed (US-64, US-65)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
@@ -459,51 +464,90 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
 select lives_ok($$ select public.unmatch((select match_id from public.get_my_matches() limit 1)) $$, 'L desfaz o match');
 select results_eq($$ select used from public.daily_like_counters $$, $$ values (26) $$, 'desfazer match/bloqueio não devolve curtida');
--- ---------------------------------------------------------------- marca de moderação: apagar e recriar (QA #40)
+-- ---------------------------------------------------------------- revisão por pessoa + impressão do texto (QA #40, M9A1-03)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
-select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé quentinho');
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Me chama três três dois um');
   select public.save_profile_prompt('cafe_domingo', 'Sem celular na mesa');
-  select public.set_profile_details('{"profession":"Barista"}') $$, 'W responde duas perguntas e informa a profissão');
+  select public.set_profile_details('{"profession":"Barista"}') $$, 'W responde e informa a profissão');
 reset role;
 insert into ref select 'w_rua', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'comida_rua';
+insert into ref select 'w_cafe', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'cafe_domingo';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select is(jsonb_array_length((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'prompts'), 2, 'antes da moderação: fluxo normal (2 respostas visíveis)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
-select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_rua'), true, 'conteúdo impróprio');
-  select public.admin_moderate_content('profissao', 'a1000000-0000-4000-8000-000000000014', true, 'profissão imprópria') $$, 'admin oculta a resposta e a profissão de W');
+select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_rua'), true, 'contato disfarçado');
+  select public.admin_moderate_content('profissao', 'a1000000-0000-4000-8000-000000000014', true, 'profissão imprópria') $$, 'admin oculta uma resposta e a profissão de W');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
-select lives_ok($$ select public.delete_profile_prompt((select id from ref where k = 'w_rua')) $$, 'W apaga a resposta oculta');
-select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé quentinho') $$, 'W recria a mesma pergunta com o mesmo texto');
-select lives_ok($$ select public.save_profile_prompt('piquenique', 'Queijo coalho') $$, 'W responde outra pergunta');
-select lives_ok($$ select public.set_profile_details('{}'); select public.set_profile_details('{"profession":"Barista de café"}') $$,
-  'W apaga e informa de novo a profissão');
-select results_eq($$ select bool_or((p->>'hidden_by_moderation')::boolean) filter (where p->>'prompt_key' = 'comida_rua'),
-  bool_or((p->>'hidden_by_moderation')::boolean) filter (where p->>'prompt_key' = 'piquenique'),
-  bool_or((p->>'hidden_by_moderation')::boolean) filter (where p->>'prompt_key' = 'cafe_domingo')
-  from jsonb_array_elements(public.get_my_profile_extras()->'prompts') p $$,
-  $$ values (true, false, false) $$, 'autor vê a resposta recriada pendente de revisão; outras perguntas normais');
+select lives_ok($$ select public.save_profile_prompt('comida_nao_entendo', 'Me chama três três dois um') $$, 'W cola o texto oculto em outra pergunta');
+select lives_ok($$ select public.save_profile_prompt('cafe_domingo', 'Sem celular na mesa, nunca', (select id from ref where k = 'w_cafe')) $$,
+  'W edita uma resposta que estava visível');
+select lives_ok($$ select public.set_profile_details('{"profession":"Garçom"}') $$, 'W troca a profissão');
+select lives_ok($$ select public.interact('a1000000-0000-4000-8000-000000000012', 'like', 'foto', 'a3000000-0000-4000-8000-000000000012', 'Oi, adorei a foto') $$, 'W curte L com comentário');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select results_eq($$ select jsonb_array_length(c->'prompts'), c->'details' ? 'profession' from (select public.get_profile_card('a1000000-0000-4000-8000-000000000014') c) x $$,
+  $$ values (0, false) $$, 'em revisão: texto colado em outra pergunta, resposta editada e profissão nova nascem ocultas');
+select ok(not exists (select 1 from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' and liked_me is not null),
+  'comentário de quem está em revisão não aparece (pendente)');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Me chama três três dois um') $$, 'outra pessoa usa o mesmo texto');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select is(jsonb_array_length((public.get_profile_card('a1000000-0000-4000-8000-000000000013'))->'prompts'), 1, 'outra pessoa não é afetada (sem revisão, sem impressão)');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select results_eq($$ select (select count(*)::int from jsonb_array_elements(q->'pending') x where x->>'user_id' = 'a1000000-0000-4000-8000-000000000014'),
+  (select count(*)::int from jsonb_array_elements(q->'users_in_review') x where x->>'user_id' = 'a1000000-0000-4000-8000-000000000014') from (select public.admin_list_review_queue() q) z $$,
+  $$ values (4, 1) $$, 'fila de revisão: 4 itens pendentes de W (resposta colada, editada, profissão, comentário)');
+select lives_ok($$ select public.admin_clear_review('a1000000-0000-4000-8000-000000000014', 'ok') $$, 'admin encerra a revisão de W');
+select throws_ok($$ select public.admin_clear_review('a1000000-0000-4000-8000-000000000014') $$, 'P0001', 'review_unavailable', 'revisão já encerrada');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ select public.delete_profile_prompt((select id from ref where k = 'w_rua'));
+  select public.delete_profile_prompt((select id from public.profile_prompt_answers where prompt_key = 'comida_nao_entendo')) $$, 'W apaga as respostas ocultas');
+select lives_ok($$ select public.save_profile_prompt('piquenique', 'Queijo coalho') $$, 'sem revisão: resposta nova');
+select lives_ok($$ select public.save_profile_prompt('comida_rua', '  ME chama, TRES tres... dois-um!  ') $$, 'variação de maiúsculas, acento, espaço e pontuação');
+select lives_ok($$ select public.set_profile_details('{"profession":"  BARISTA! "}') $$, 'profissão oculta reescrita');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
 select results_eq($$ select (select array_agg(p->>'prompt_key' order by p->>'prompt_key') from jsonb_array_elements(c->'prompts') p)::text,
   c->'details' ? 'profession' from (select public.get_profile_card('a1000000-0000-4000-8000-000000000014') c) x $$,
-  $$ values ('{cafe_domingo,piquenique}'::text, false) $$,
-  'apagar e recriar não reexibe: resposta e profissão novas nascem ocultas; outra pergunta não é afetada');
-reset role;
-select is((select count(*)::int from private.moderation_holds where profile_id = 'a1000000-0000-4000-8000-000000000014'), 2, 'marcas de moderação gravadas (pergunta e profissão)');
-insert into ref select 'w_rua2', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'comida_rua';
-set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
-select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_rua2'), false) $$, 'admin revisa e reexibe');
+  $$ values ('{piquenique}'::text, false) $$, 'impressão: o mesmo texto (qualquer variação) nasce oculto em qualquer lugar; texto novo aparece');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
-select lives_ok($$ select public.delete_profile_prompt((select id from ref where k = 'w_rua2'));
-  select public.save_profile_prompt('comida_rua', 'Acarajé da baiana') $$, 'depois da reexibição, W recria a resposta');
+select lives_ok($$ select public.set_profile_details('{"profession":"Confeiteiro"}') $$, 'profissão diferente');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
-select ok(exists (select 1 from jsonb_array_elements((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'prompts') p where p->>'prompt_key' = 'comida_rua'),
-  'sem marca: resposta nova aparece');
-select ok(not ((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'details' ? 'profession'), 'profissão segue pendente até o admin reexibir');
+select ok(not ((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'details' ? 'profession'), 'trocar profissão oculta nunca reexibe (fica pendente)');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select ok(exists (select 1 from jsonb_array_elements((public.admin_list_review_queue())->'pending') x
+  where x->>'kind' = 'profissao' and x->>'text' = 'Confeiteiro'), 'profissão alterada entra na fila');
+select lives_ok($$ select public.admin_moderate_content('profissao', 'a1000000-0000-4000-8000-000000000014', false) $$, 'admin aprova a profissão');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select ok((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'details' ? 'profession', 'aprovada: profissão aparece');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_cafe'), false) $$, 'admin aprova a resposta editada');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select ok(exists (select 1 from jsonb_array_elements((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'prompts') p where p->>'prompt_key' = 'cafe_domingo'),
+  'aprovada: aparece');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select throws_ok($$ select public.admin_list_review_queue() $$, 'P0001', 'not_allowed', 'só admin vê a fila de revisão');
+reset role;
+select ok((select count(*) from public.audit_log where action in ('review_cleared', 'review_queue_viewed')) >= 3, 'revisão auditada');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select throws_ok($$ select * from private.moderation_fingerprints $$, '42501', null, 'cliente não lê as impressões nem a revisão');
 -- ---------------------------------------------------------------- exclusão (D-08)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000011","role":"authenticated"}', true);

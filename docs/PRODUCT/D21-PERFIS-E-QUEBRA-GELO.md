@@ -249,7 +249,7 @@ SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects
 
 - Servidor: tamanhos, listas fechadas e filtro de contatos em respostas, profissão, comentários e jogo (limite conhecido do M8C-11: ofuscações passam).
 - Admin: fila por denúncia (contexto `card`/`chat`), ocultar/reexibir com nota, ações existentes; tudo em auditoria.
-- Ocultação da moderação **não volta com edição** do autor (texto, profissão ou áudio regravado): continua oculto até o admin reexibir (QA PR #40 P1). Apagar e recriar também não contorna: a marca de moderação por pergunta/profissão/áudio faz o conteúdo novo nascer oculto até a revisão (PROPOSTA, DECISION-LOG M9A1-02).
+- Ocultação da moderação **não volta com edição** do autor (texto, profissão ou áudio regravado): continua oculto até o admin reexibir (QA PR #40 P1). Depois de uma ocultação a pessoa fica **em revisão** por 30 dias (texto livre novo/editado e áudio novo nascem ocultos até o admin aprovar) e o mesmo texto ocultado, com qualquer variação de maiúsculas/acentos/pontuação, nasce oculto em qualquer lugar (PROPOSTA, DECISION-LOG M9A1-03).
 - **Áudio sem moderação automática** (risco R-D21-03): só denúncia + escuta do admin.
 - Comentário antes do match é contato sem consentimento (risco R-D21-02): 140 caracteres, filtro, denúncia e bloqueio no card.
 

@@ -380,33 +380,76 @@ create policy daily_like_counters_select_own on public.daily_like_counters
 -- like_comments: sem leitura direta (quem recebe lê pelo feed/chat; admin por RPC auditada)
 
 -- ---------------------------------------------------------------------------
--- 6b. Marcas de moderação (QA #40, PROPOSTA DECISION-LOG M9A1-02): ao ocultar, o admin deixa uma marca por pessoa
---     + pergunta (`prompt:<chave>`), `profession` ou `audio`. A marca sobrevive à exclusão da resposta: qualquer
---     resposta/valor novo nesse escopo já nasce oculto (pendente de revisão) até o admin reexibir, o que apaga a
---     marca. Outras perguntas não são afetadas. Sem acesso de cliente.
+-- 6b. Revisão por pessoa (QA #40, PROPOSTA DECISION-LOG M9A1-03). Quando o admin oculta qualquer conteúdo livre
+--     (resposta em texto ou áudio, profissão, comentário, resposta do jogo) de alguém, a pessoa entra em "revisão"
+--     por 30 dias desde a última ocultação (ou até o admin encerrar): todo texto livre novo ou editado e todo
+--     áudio novo nasce oculto, pendente de aprovação. Além disso, a impressão normalizada (minúsculas, sem acento,
+--     sem espaço nem pontuação) de cada texto ocultado fica guardada: reusar o mesmo texto em qualquer lugar,
+--     mesmo depois da revisão, nasce oculto. Quem nunca teve conteúdo oculto segue o fluxo normal.
+--     Escolaridade é lista fechada (não é texto livre): não entra. Sem acesso de cliente.
 -- ---------------------------------------------------------------------------
-create table private.moderation_holds (
-  profile_id uuid not null references public.profiles (id) on delete cascade,
-  scope text not null check (scope ~ '^(prompt:[a-z0-9_]{2,40}|profession|audio)$'),
-  held_by uuid references public.profiles (id) on delete set null,
-  note text,
-  created_at timestamptz not null default now(),
-  primary key (profile_id, scope)
+create table private.moderation_review (
+  profile_id uuid primary key references public.profiles (id) on delete cascade,
+  last_hide_at timestamptz not null default now(),
+  review_until timestamptz not null,
+  cleared_at timestamptz,
+  cleared_by uuid references public.profiles (id) on delete set null
 );
 
-revoke all on private.moderation_holds from public, anon, authenticated;
+create table private.moderation_fingerprints (
+  profile_id uuid not null references public.profiles (id) on delete cascade,
+  fp text not null check (char_length(fp) between 1 and 2000),
+  created_at timestamptz not null default now(),
+  primary key (profile_id, fp)
+);
 
-create function private.moderation_held(p_profile uuid, p_scope text)
+revoke all on private.moderation_review, private.moderation_fingerprints from public, anon, authenticated;
+
+-- Impressão normalizada: minúsculas, sem acentos, só letras e dígitos
+create function private.text_fp(p text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select nullif(regexp_replace(
+    translate(lower(coalesce(p, '')), 'áàâãäåéèêëíìîïóòôõöúùûüçñýÿ', 'aaaaaaeeeeiiiiooooouuuucnyy'),
+    '[^a-z0-9]', '', 'g'), '');
+$$;
+
+revoke all on function private.text_fp(text) from public, anon, authenticated;
+
+create function private.in_review(p_profile uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
-as $$ select exists (select 1 from private.moderation_holds where profile_id = p_profile and scope = p_scope) $$;
+as $$
+  select exists (select 1 from private.moderation_review
+                 where profile_id = p_profile and cleared_at is null and review_until > now());
+$$;
 
-revoke all on function private.moderation_held(uuid, text) from public, anon, authenticated;
+revoke all on function private.in_review(uuid) from public, anon, authenticated;
 
-create function private.set_moderation_hold(p_profile uuid, p_scope text, p_hide boolean, p_by uuid, p_note text)
+-- Conteúdo novo/editado desta pessoa nasce pendente? (revisão ativa ou texto igual a um já ocultado)
+create function private.needs_review(p_profile uuid, p_text text default null)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select private.in_review(p_profile))
+    or (p_text is not null and exists (select 1 from private.moderation_fingerprints
+                                       where profile_id = p_profile and fp = private.text_fp(p_text)));
+$$;
+
+revoke all on function private.needs_review(uuid, text) from public, anon, authenticated;
+
+-- Admin ocultou (p_hide) ou reexibiu/aprovou um conteúdo: revisão de 30 dias e impressão do texto; aprovar
+-- explicitamente um texto tira a impressão dele (o admin decidiu que ele pode aparecer).
+create function private.note_moderation(p_profile uuid, p_text text, p_hide boolean)
 returns void
 language plpgsql
 security definer
@@ -414,15 +457,21 @@ set search_path = ''
 as $$
 begin
   if p_hide then
-    insert into private.moderation_holds (profile_id, scope, held_by, note) values (p_profile, p_scope, p_by, p_note)
-    on conflict (profile_id, scope) do update set held_by = excluded.held_by, note = excluded.note, created_at = now();
-  else
-    delete from private.moderation_holds where profile_id = p_profile and scope = p_scope;
+    insert into private.moderation_review (profile_id, last_hide_at, review_until)
+    values (p_profile, now(), now() + interval '30 days')
+    on conflict (profile_id) do update set last_hide_at = now(), review_until = now() + interval '30 days',
+      cleared_at = null, cleared_by = null;
+    if private.text_fp(p_text) is not null then
+      insert into private.moderation_fingerprints (profile_id, fp) values (p_profile, private.text_fp(p_text))
+      on conflict do nothing;
+    end if;
+  elsif private.text_fp(p_text) is not null then
+    delete from private.moderation_fingerprints where profile_id = p_profile and fp = private.text_fp(p_text);
   end if;
 end;
 $$;
 
-revoke all on function private.set_moderation_hold(uuid, text, boolean, uuid, text) from public, anon, authenticated;
+revoke all on function private.note_moderation(uuid, text, boolean) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 7. RPCs do dono: respostas (US-52)
@@ -471,22 +520,24 @@ begin
     end if;
     select min(g)::smallint into v_pos from generate_series(1, 3) g
       where not exists (select 1 from public.profile_prompt_answers where profile_id = v_uid and position = g);
-    -- pergunta com marca de moderação: a resposta nova nasce oculta (pendente de revisão)
-    insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text, hidden_at, hidden_by, hidden_note)
-      select v_uid, p_prompt_key, v_pos, 'texto', v_text,
-        case when h.scope is not null then now() end, h.held_by,
-        case when h.scope is not null then 'pendente de revisão (marca de moderação)' end
-      from (select 1) one
-      left join private.moderation_holds h on h.profile_id = v_uid and h.scope = 'prompt:' || p_prompt_key
+    -- pessoa em revisão ou texto já ocultado antes: nasce oculta, pendente de aprovação (M9A1-03)
+    insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text, hidden_at, hidden_note)
+      values (v_uid, p_prompt_key, v_pos, 'texto', v_text,
+        case when private.needs_review(v_uid, v_text) then now() end,
+        case when private.needs_review(v_uid, v_text) then 'pendente de revisão' end)
       returning id into v_id;
   else
     -- QA #40 P1: editar NUNCA reexibe. Resposta oculta pela moderação continua oculta (o autor vê "oculto pela
     -- moderação") até o admin reexibir (admin_moderate_content … false), que revisa o texto atual.
     update public.profile_prompt_answers
       set prompt_key = p_prompt_key, answer_text = v_text,
-          hidden_at = coalesce(hidden_at, case when private.moderation_held(v_uid, 'prompt:' || p_prompt_key) then now() end),
-          hidden_note = case when hidden_at is null and private.moderation_held(v_uid, 'prompt:' || p_prompt_key)
-            then 'pendente de revisão (marca de moderação)' else hidden_note end
+          hidden_at = coalesce(hidden_at, case when private.needs_review(v_uid, v_text) then now() end),
+          -- oculto e alterado: vira pendente de revisão (entra na fila do admin)
+          hidden_by = case when hidden_at is not null and (v_text <> answer_text or p_prompt_key <> prompt_key) then null else hidden_by end,
+          hidden_note = case
+            when hidden_at is null and private.needs_review(v_uid, v_text) then 'pendente de revisão'
+            when hidden_at is not null and (v_text <> answer_text or p_prompt_key <> prompt_key) then 'pendente de revisão'
+            else hidden_note end
       where id = p_answer_id
       returning id into v_id;
   end if;
@@ -616,11 +667,16 @@ begin
     height_cm = excluded.height_cm, sign = excluded.sign, has_children = excluded.has_children,
     children_plans = excluded.children_plans, profession = excluded.profession, education = excluded.education,
     hidden_fields = excluded.hidden_fields;
-  -- profissão com marca de moderação: valor novo nasce oculto (pendente de revisão)
+  -- profissão nova/alterada de quem está em revisão (ou já ocultada antes): nasce oculta (M9A1-03)
   update public.profile_details
-    set profession_hidden_at = now(), profession_hidden_note = 'pendente de revisão (marca de moderação)'
+    set profession_hidden_at = now(), profession_hidden_note = 'pendente de revisão'
     where profile_id = v_uid and profession is not null and profession_hidden_at is null
-      and private.moderation_held(v_uid, 'profession');
+      and profession is distinct from v_old.profession and private.needs_review(v_uid, profession);
+  -- profissão oculta e alterada: continua oculta, agora pendente de revisão (fila do admin)
+  update public.profile_details
+    set profession_hidden_by = null, profession_hidden_note = 'pendente de revisão'
+    where profile_id = v_uid and profession_hidden_at is not null and profession is not null
+      and profession is distinct from v_old.profession;
     -- QA #40 P1: trocar a profissão NUNCA reexibe; a ocultação da moderação fica até o admin reexibir
 end;
 $$;
@@ -1113,8 +1169,11 @@ begin
       perform private.biz_error('daily_like_limit');
     end if;
     if p_like_target_kind is not null then
-      insert into public.like_comments (actor_id, target_id, target_kind, target_ref, comment)
-      values (v_uid, p_target, p_like_target_kind, p_like_target_ref, v_comment);
+      -- comentário de quem está em revisão (ou já ocultado antes) nasce oculto, pendente (M9A1-03)
+      insert into public.like_comments (actor_id, target_id, target_kind, target_ref, comment, hidden_at, hidden_note)
+      values (v_uid, p_target, p_like_target_kind, p_like_target_ref, v_comment,
+        case when v_comment is not null and private.needs_review(v_uid, v_comment) then now() end,
+        case when v_comment is not null and private.needs_review(v_uid, v_comment) then 'pendente de revisão' end);
     end if;
   end if;
 
@@ -1336,7 +1395,8 @@ begin
     delete from public.discovery_filters where profile_id = new.id;
     delete from public.daily_like_counters where profile_id = new.id;
     delete from public.like_comments where actor_id = new.id or target_id = new.id;
-    delete from private.moderation_holds where profile_id = new.id;
+    delete from private.moderation_review where profile_id = new.id;
+    delete from private.moderation_fingerprints where profile_id = new.id;
   end if;
   return null;
 end;
@@ -1557,21 +1617,72 @@ begin
       where id = p_id and comment is not null returning actor_id into v_owner;
   end if;
   if v_owner is null then perform private.biz_error('content_unavailable'); end if;
-  -- marca de moderação (sobrevive à exclusão da resposta); reexibir apaga a marca
-  if p_kind = 'resposta' then
-    perform private.set_moderation_hold(v_owner, 'prompt:' || a.prompt_key, p_hide, v_uid, v_note)
-      from public.profile_prompt_answers a where a.id = p_id;
-    if exists (select 1 from public.profile_prompt_answers where id = p_id and kind = 'audio') then
-      perform private.set_moderation_hold(v_owner, 'audio', p_hide, v_uid, v_note);
-    end if;
-  elsif p_kind = 'profissao' then
-    perform private.set_moderation_hold(v_owner, 'profession', p_hide, v_uid, v_note);
-  end if;
+  -- revisão por pessoa + impressão do texto (M9A1-03)
+  perform private.note_moderation(v_owner, case p_kind
+      when 'resposta' then (select answer_text from public.profile_prompt_answers where id = p_id)
+      when 'profissao' then (select profession from public.profile_details where profile_id = p_id)
+      else (select comment from public.like_comments where id = p_id) end, p_hide);
   perform private.admin_audit(case when p_hide then 'content_hidden' else 'content_unhidden' end,
     case p_kind when 'resposta' then 'profile_prompt_answers' when 'profissao' then 'profile_details' else 'like_comments' end,
     p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', v_owner, 'note', v_note));
 end;
 $$;
+
+-- Fila de revisão (M9A1-03): conteúdo pendente (oculto automaticamente) e quem está em revisão. Auditado.
+-- Aprovar um item = admin_moderate_content(kind, id, false); encerrar a revisão = admin_clear_review.
+create function public.admin_list_review_queue()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  perform private.require_admin();
+  v_result := jsonb_build_object(
+    'users_in_review', coalesce((select jsonb_agg(jsonb_build_object('user_id', r.profile_id, 'last_hide_at', r.last_hide_at,
+        'review_until', r.review_until) order by r.last_hide_at)
+      from private.moderation_review r where r.cleared_at is null and r.review_until > now()), '[]'::jsonb),
+    'pending', coalesce((select jsonb_agg(x order by x->>'created_at') from (
+        select jsonb_build_object('kind', 'resposta', 'id', a.id, 'user_id', a.profile_id, 'answer_kind', a.kind,
+          'text', a.answer_text, 'created_at', a.hidden_at) x
+        from public.profile_prompt_answers a where a.hidden_at is not null and a.hidden_by is null
+        union all
+        select jsonb_build_object('kind', 'profissao', 'id', d.profile_id, 'user_id', d.profile_id, 'text', d.profession,
+          'created_at', d.profession_hidden_at)
+        from public.profile_details d where d.profession_hidden_at is not null and d.profession_hidden_by is null
+        union all
+        select jsonb_build_object('kind', 'comentario', 'id', c.id, 'user_id', c.actor_id, 'text', c.comment,
+          'created_at', c.hidden_at)
+        from public.like_comments c where c.hidden_at is not null and c.hidden_by is null) q), '[]'::jsonb));
+  perform private.admin_audit('review_queue_viewed', 'moderation', null, '{}'::jsonb);
+  return v_result;
+end;
+$$;
+
+-- Encerra a revisão da pessoa (conteúdo já pendente continua pendente; impressões dos textos ocultados ficam)
+create function public.admin_clear_review(p_user_id uuid, p_note text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_admin();
+  v_note text := private.admin_note(p_note);
+begin
+  update private.moderation_review set cleared_at = now(), cleared_by = v_uid
+    where profile_id = p_user_id and cleared_at is null;
+  if not found then perform private.biz_error('review_unavailable'); end if;
+  perform private.admin_audit('review_cleared', 'profiles', p_user_id::text, jsonb_build_object('note', v_note));
+end;
+$$;
+
+revoke all on function public.admin_list_review_queue() from public, anon;
+grant execute on function public.admin_list_review_queue() to authenticated;
+revoke all on function public.admin_clear_review(uuid, text) from public, anon;
+grant execute on function public.admin_clear_review(uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 19. Grants das RPCs novas (usuário comum; admin nas admin_*)
