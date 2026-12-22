@@ -490,3 +490,119 @@ table.metrics caption {
 .login-footer a {
   color: #c2461c;
 }
+/* Marco 8-A, painel: cardápio, equipe e convites */
+.dialog {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.menu-category {
+  display: grid;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e8d6cb;
+  border-radius: 12px;
+  padding: 16px;
+}
+.menu-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.menu-item {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  gap: 12px;
+  align-items: start;
+  border-top: 1px solid #f0e3da;
+  padding-top: 8px;
+}
+.menu-item-off .menu-item-body {
+  opacity: 0.75;
+}
+.menu-photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #fdf0e8;
+}
+.menu-item-body p {
+  margin: 0 0 4px;
+}
+.menu-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+.menu-price {
+  font-weight: 700;
+  color: #8a3413;
+}
+.menu-item-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+.tag-list {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tag-list .badge {
+  background: #fdf0e8;
+  color: #5a2f1b;
+}
+.badge-inv-pending {
+  background: #fff1c7;
+  color: #6b4a00;
+}
+.badge-inv-accepted {
+  background: #d8f3e0;
+  color: #1f6b3a;
+}
+.badge-inv-revoked,
+.badge-inv-expired {
+  background: #eee5df;
+  color: #4d3a30;
+}
+.invitations-box {
+  display: grid;
+  gap: 8px;
+  background: #fff;
+  border: 2px solid #c2461c;
+  border-radius: 12px;
+  padding: 16px;
+}
+.invitations-box h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.invitation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.invitation-list p {
+  margin: 0 0 4px;
+}
+@media (max-width: 640px) {
+  .menu-item {
+    grid-template-columns: 56px 1fr;
+  }
+  .menu-photo {
+    width: 56px;
+    height: 56px;
+  }
+  .menu-item-actions {
+    grid-column: 1 / -1;
+    justify-items: start;
+  }
+}

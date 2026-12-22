@@ -108,7 +108,7 @@ export function RestaurantsTab() {
                 <th scope="col">Bairro</th>
                 <th scope="col">Preço</th>
                 <th scope="col">Status</th>
-                <th scope="col">Operadores</th>
+                <th scope="col">Equipe</th>
                 <th scope="col">Horários</th>
                 <th scope="col">Ações</th>
               </tr>

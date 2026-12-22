@@ -93,7 +93,7 @@ Nunca use esse e-mail nem esse snippet fora do ambiente local. Como criar o prim
 
 - **Denúncias (US-27):** fila por status (Abertas / Tratadas / Arquivadas) com categoria, contexto, data, nome e status da conta denunciada, quantas denúncias ela tem e se há evidência. O detalhe (`admin_get_report`, auditado) mostra o relato e as mensagens rotuladas **Denunciante** / **Denunciado** — quem denunciou nunca aparece. Ações: Arquivar (nota opcional), Advertir, Suspender e Banir (nota obrigatória), sempre com confirmação; Reativar conta só para conta suspensa. "Moderar fotos desta conta" abre a aba Fotos já com a conta.
 - **Restaurantes (US-30):** lista, criar/editar (mesmas regras do banco: nome e bairro até 80, endereço até 200, preço 1–4, latitude e longitude juntas), ativar/desativar com confirmação (desativar cancela propostas pendentes e pedidos futuros) e editor de horários por dia (várias faixas, intervalos de 30 min, abertura antes do fechamento, sem sobreposição).
-- **Operadores (US-31):** lista, convite por e-mail (Edge Function `invite-operator`; mensagens para `invited`/`linked` e para os erros `account_in_use`, `user_not_found` etc.) e desvincular com confirmação.
+- **Acessos (US-31; antes "Operadores"):** lista com o papel (dono/gerente/funcionário), convite do **dono** por e-mail (Edge Function `invite-operator`; mensagens para `invited`/`linked` e para os erros `account_in_use`, `user_not_found` etc.) e desvincular com confirmação.
 - **Fotos:** fotos de uma conta com URLs assinadas (5 min); remover exige motivo — o painel chama `admin_remove_photo` e depois apaga o arquivo no storage (M5-05).
 - **Métricas (US-33):** funil por mês e D30 por coorte, só meses encerrados e até 12; contagens de 1 a 4 aparecem como `<5` (oculto) e coortes D30 ocultas como "oculto" (M5-04).
 - **Painel do restaurante:** o painel de reservas com seletor de qualquer restaurante ativo (M4-11).
@@ -112,6 +112,45 @@ Nunca use esse e-mail nem esse snippet fora do ambiente local. Como criar o prim
 **Página pública de exclusão de conta (US-34, exigência da Google Play).** Fica no próprio painel, em `/excluir-conta`, e abre sem login (o roteamento é só `window.location.pathname` em `apps/web/src/App.tsx`; o Vite serve o `index.html` em qualquer caminho). Localmente: `pnpm --filter @meet-and-eat/web dev` e abra http://localhost:5173/excluir-conta (no celular da mesma rede, `pnpm --filter @meet-and-eat/web dev --host` e use o IP do computador; o e-mail com o código chega no Mailpit, http://127.0.0.1:54324). Fluxo: explica o que é apagado e o que fica guardado → e-mail → código (`signInWithOtp` com `shouldCreateUser: false`; a mensagem é sempre neutra, "Se existir uma conta com este e-mail…", para não revelar quem tem cadastro) → confirmação (digitar `EXCLUIR` + diálogo) → Edge Function `delete-account` → sai da conta → tela "Conta excluída". Conta de menor, suspensa ou banida não se autoexclui (`prepare_account_deletion` recusa; a Edge Function responde 400) e vê a mensagem do suporte. Também há link no rodapé do login do painel. Testar com um usuário do app criado no emulador ou com `admin@exemplo.com` só se puder perder a conta (o seed recria com `pnpm db:reset`). **Publicar a página na internet é do Marco 6** (precisa de hospedagem aprovada); no hospedado, `ALLOWED_ORIGINS` da `delete-account` precisa incluir a origem pública da página (ex.: `https://painel.exemplo.com`), senão o navegador bloqueia a chamada por CORS.
 
 **Limpeza de retenção (LGPD, prazos PROPOSTA).** `private.purge_expired()` apaga eventos com mais de 13 meses, pedidos de reserva (e histórico) com data do encontro há mais de 12 meses e o arquivo de conversas de contas excluídas com mais de 90 dias (prazos em `app_config`, chaves `retention_*`). Com `pg_cron` (Supabase local e hospedado), a migration agenda o job `meet-and-eat-purge-expired` todo dia às 03:17 de Recife; confira com `select * from cron.job;`. Sem `pg_cron`, a migration segue sem agendar e a limpeza é manual: o admin chama `admin_run_purge()` (`select public.admin_run_purge();` com a sessão do admin; o painel ainda não tem botão para isso). Toda execução grava `audit_log` (`retention_purge`) com as contagens.
+
+### Cardápio, equipe e convites no painel (Marco 8-A, painel)
+
+O painel do restaurante tem três seções: **Pedidos**, **Cardápio** e **Equipe** (a Equipe aparece para dono, gerente e admin). O papel de quem entrou aparece no cabeçalho ("Seu papel: Dono"). Tudo é autorizado no servidor (M8A-10); o painel só esconde o que o papel não pode fazer e mostra o erro do servidor se a tela estiver desatualizada.
+
+| Papel | Pedidos | Cardápio | Equipe |
+| ----- | ------- | -------- | ------ |
+| Dono | confirma/recusa | cria, edita, exclui, foto, disponibilidade | vê membros e convites, convida gerente/funcionário, revoga, remove gerente/funcionário, sai (menos o último dono) |
+| Gerente | confirma/recusa | igual ao dono | vê e revoga convites (PROPOSTA, P3-4 do PR #31) |
+| Funcionário | só vê (sem botões) | só liga/desliga "Disponível" (não em item oculto) | — |
+| Admin (aba "Painel do restaurante") | confirma/recusa | igual ao dono | vê membros e convites; o dono é convidado na aba "Acessos" |
+
+**Cardápio já semeado.** O `supabase/seed.sql` cria categorias e itens fictícios (sem foto) para os seis restaurantes; o "Cozinha Exemplo Mar" tem um item esgotado ("Bolo de rolo demo"). Para testar:
+
+1. `pnpm db:start` (ou `pnpm db:reset` para recriar o seed) e `pnpm --filter @meet-and-eat/web dev`.
+2. Entre com `operador@exemplo.com` (dono do "Cozinha Exemplo Mar"; código no Mailpit, http://127.0.0.1:54324) → **Cardápio**.
+3. Crie/edite um item: nome 1–80, descrição até 300, preço `12,50` (R$ 0,01–9.999,99; guardado em centavos), categoria e etiquetas da lista fechada. Erros aparecem no campo (`aria-invalid`) antes de enviar.
+4. **Foto:** "Enviar foto" aceita JPEG/PNG/WebP de 1 KB a 5 MB. O painel redesenha a imagem num canvas (máx. 1600 px) antes do envio, o que **remove EXIF/GPS**; o arquivo vai para o bucket público `menu-photos` em `<restaurante>/<item>/<uuid>.<ext>`. Para conferir: baixe o arquivo pelo Studio local (Storage → menu-photos) e rode `exiftool arquivo.jpg` (só aparecem dados básicos da imagem, sem câmera/GPS). Use uma imagem sintética (ex.: gerada no próprio computador), nunca foto com pessoas.
+5. **Moderação (somente leitura no painel):** para ver o estado "Ocultado pela moderação", oculte um item como admin no SQL Editor do Studio (`select public.admin_moderate_menu_item('<item_id>', true, 'Teste');` com a sessão do admin, ou direto: `update public.menu_items set hidden_by_admin = true, hidden_reason = 'Teste', photo_path = null where name = 'Cartola modelo';`). O dono vê o aviso com o motivo e não tem como reexibir; o funcionário não muda a disponibilidade desse item.
+
+**Equipe e convites.**
+
+1. Como dono (`operador@exemplo.com`) → **Equipe** → "Convidar para a equipe": e-mail fictício (ex.: `gerente.teste@exemplo.com`) e papel. A resposta é **sempre** "Convite enviado se o e-mail for válido." (não revela se o e-mail tem conta; o atraso fixo de ~2 s é proposital). O convite aparece em "Convites" como Pendente, com validade de 7 dias; "Revogar" pede confirmação.
+2. O e-mail do convite chega no Mailpit. Conta nova: o link do Auth cria a conta; depois entre no painel com esse e-mail e o código do Mailpit. Conta existente: chega um código de acesso genérico (texto do e-mail fica para o M6, P3-3 do PR #31).
+3. Quem entra com o e-mail convidado vê "Você tem um convite de equipe" (na tela de acesso restrito, para conta nova, ou no topo do painel, para quem já é membro de outro restaurante) → **Aceitar** cria o vínculo com o papel do convite e abre o painel. "Agora não" só esconde nesta sessão (não há recusa no servidor; o convite vence sozinho — M8A-09 item 4). Conta já usada no app como usuário comum recebe a mensagem de e-mail dedicado (`account_in_use`).
+4. O aceite falha com "convite não está mais disponível" se o convite venceu, foi revogado, o restaurante foi desativado ou quem convidou deixou de ser dono ativo (migração `20261222010000_m8b_accept_recheck.sql`, P3-1 do PR #31).
+5. **Último dono:** o dono que tenta "Sair" sendo o único dono ativo recebe a explicação de pedir ao admin outro dono (`last_owner`).
+
+Para ter um gerente/funcionário local sem passar pelo e-mail, rode no SQL Editor do Studio (contas fictícias):
+
+```sql
+update public.profiles set platform_role = 'restaurant_operator', status = 'active', display_name = 'Funcionário Local'
+  where id = (select id from auth.users where email = 'funcionario@exemplo.com');
+insert into public.restaurant_members (restaurant_id, user_id, role)
+select r.id, u.id, 'funcionario' from public.restaurants r, auth.users u
+where r.name = 'Cozinha Exemplo Mar' and u.email = 'funcionario@exemplo.com';
+```
+
+(A conta precisa existir: entre uma vez pelo app ou convide pelo painel.)
 
 ## Verificações (as mesmas do CI)
 

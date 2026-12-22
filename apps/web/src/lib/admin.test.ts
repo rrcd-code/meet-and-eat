@@ -120,7 +120,7 @@ describe('erro de conta alvo inelegível no convite', () => {
     });
     const err = await admin.inviteOperator('adm@b.com', 'r1').catch((e: unknown) => e);
     expect(err).toMatchObject({ code: 'account_not_eligible' });
-    expect((err as Error).message).toMatch(/não pode ser vinculada como operador/);
+    expect((err as Error).message).toMatch(/não pode receber acesso ao painel/);
     expect((err as Error).message).not.toBe(new admin.AdminError('not_allowed').message);
   });
 });

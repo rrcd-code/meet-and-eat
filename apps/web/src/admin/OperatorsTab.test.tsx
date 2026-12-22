@@ -49,7 +49,7 @@ async function invite(user: ReturnType<typeof userEvent.setup>, email: string) {
   await user.click(screen.getByRole('button', { name: 'Convidar' }));
 }
 
-describe('Operadores (US-31)', () => {
+describe('Acessos dos restaurantes (US-31)', () => {
   it('lista os operadores', async () => {
     await renderTab();
     const row = within(screen.getAllByRole('row')[1]!);
@@ -94,12 +94,14 @@ describe('Operadores (US-31)', () => {
     mocked.inviteOperator.mockResolvedValue('linked');
     const user = await renderTab();
     await invite(user, 'ja@exemplo.com');
-    expect(await screen.findByText('Conta existente vinculada a Cozinha Mar.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Conta existente vinculada como dono de Cozinha Mar.'),
+    ).toBeInTheDocument();
   });
 
   it.each([
     ['account_in_use', /usuário comum/],
-    ['account_not_eligible', /não pode ser vinculada como operador/],
+    ['account_not_eligible', /não pode receber acesso ao painel/],
     ['user_not_found', /Nenhuma conta/],
     ['not_allowed', /não tem permissão/],
     ['invite_failed', /Não foi possível enviar o convite/],
@@ -115,7 +117,7 @@ describe('Operadores (US-31)', () => {
     await user.click(
       screen.getByRole('button', { name: 'Desvincular operador@exemplo.com de Cozinha Mar' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Desvincular operador' });
+    const dialog = screen.getByRole('dialog', { name: 'Desvincular acesso' });
     expect(dialog).toHaveTextContent(/perde o acesso/);
     await user.click(within(dialog).getByRole('button', { name: 'Desvincular' }));
     await waitFor(() => expect(mocked.unlinkOperator).toHaveBeenCalledWith('u-op', 'r-mar'));

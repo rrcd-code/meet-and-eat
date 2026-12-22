@@ -20,9 +20,9 @@ export const ADMIN_ERROR_TEXT: Record<string, string> = {
     'Horários inválidos: use intervalos de 30 min, abertura antes do fechamento e sem sobreposição no mesmo dia.',
   user_not_found: 'Nenhuma conta encontrada para este e-mail. Tente convidar novamente.',
   account_in_use:
-    'Esta conta já é usada no app como usuário comum. O operador precisa de um e-mail dedicado.',
+    'Esta conta já é usada no app como usuário comum. O acesso ao painel precisa de um e-mail dedicado.',
   account_not_eligible:
-    'Esta conta não pode ser vinculada como operador (é admin, está suspensa, banida, é de menor ou foi excluída).',
+    'Esta conta não pode receber acesso ao painel (é admin, está suspensa, banida, é de menor ou foi excluída).',
   photo_unavailable: 'A foto já foi removida.',
   invalid_range: 'Período inválido: escolha meses inteiros já encerrados, até 12 meses.',
   invalid_email: 'Informe um e-mail válido.',

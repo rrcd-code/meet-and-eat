@@ -19,20 +19,30 @@ import {
   type RestaurantRequest,
   type StatusFilter,
 } from './lib/reservations';
+import { canDecideReservations, roleLabel, type PanelRole } from './lib/menu-view';
+import { canSeeTeam } from './lib/team-view';
+import { MenuBoard } from './panel/MenuBoard';
+import { MyInvitations } from './panel/MyInvitations';
+import { TeamBoard } from './panel/TeamBoard';
 
 interface Props {
   /** Operador: cabeçalho próprio com "Sair". Admin (M4-11): embutido na área admin, sem cabeçalho. */
   onSignOut?: () => void;
   mode?: 'operator' | 'admin';
+  /** Id de quem está logado (marca "você" na equipe e permite "Sair do restaurante"). */
+  currentUserId?: string | null;
 }
+
+type Section = 'pedidos' | 'cardapio' | 'equipe';
 
 type Load<T> =
   { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T };
 
-export function RestaurantPanel({ onSignOut, mode = 'operator' }: Props) {
+export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = null }: Props) {
   const isAdmin = mode === 'admin';
   const [restaurants, setRestaurants] = useState<Load<OperatorRestaurant[]>>({ state: 'loading' });
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
+  const [section, setSection] = useState<Section>('pedidos');
   const selectId = useId();
 
   const loadRestaurants = useCallback(() => {
@@ -52,6 +62,16 @@ export function RestaurantPanel({ onSignOut, mode = 'operator' }: Props) {
 
   const list = restaurants.state === 'ok' ? restaurants.data : [];
   const current = list.find((r) => r.restaurant_id === restaurantId) ?? null;
+  // Sem papel na resposta: menor privilégio (só leitura). O servidor decide de qualquer forma (M8A-10).
+  const role: PanelRole | null = current
+    ? (current.member_role ?? (isAdmin ? 'admin' : 'funcionario'))
+    : null;
+  const sections: { value: Section; label: string }[] = [
+    { value: 'pedidos', label: 'Pedidos' },
+    { value: 'cardapio', label: 'Cardápio' },
+    ...(canSeeTeam(role) ? [{ value: 'equipe' as const, label: 'Equipe' }] : []),
+  ];
+  const activeSection = sections.some((s) => s.value === section) ? section : 'pedidos';
 
   const Container = isAdmin ? 'section' : 'main';
   return (
@@ -66,12 +86,19 @@ export function RestaurantPanel({ onSignOut, mode = 'operator' }: Props) {
           <div>
             <h1>Painel do restaurante</h1>
             {current && list.length === 1 ? <p className="muted">{current.name}</p> : null}
+            {role && role !== 'admin' ? (
+              <p className="muted">
+                Seu papel: <strong>{roleLabel(role)}</strong>
+              </p>
+            ) : null}
           </div>
           <button type="button" className="secondary" onClick={onSignOut}>
             Sair
           </button>
         </header>
       )}
+
+      {isAdmin ? null : <MyInvitations onAccepted={() => loadRestaurants()} />}
 
       {restaurants.state === 'loading' ? <p role="status">Carregando restaurantes…</p> : null}
       {restaurants.state === 'error' ? (
@@ -93,7 +120,7 @@ export function RestaurantPanel({ onSignOut, mode = 'operator' }: Props) {
         <p className="notice">
           {isAdmin
             ? 'Nenhum restaurante ativo.'
-            : 'Nenhum restaurante vinculado a esta conta. Peça ao admin da plataforma para vincular seu acesso.'}
+            : 'Nenhum restaurante vinculado a esta conta. Se recebeu um convite, aceite-o acima; senão, peça acesso ao dono do restaurante ou ao admin da plataforma.'}
         </p>
       ) : null}
 
@@ -114,12 +141,56 @@ export function RestaurantPanel({ onSignOut, mode = 'operator' }: Props) {
         </label>
       ) : null}
 
-      {restaurantId ? <RequestBoard key={restaurantId} restaurantId={restaurantId} /> : null}
+      {restaurantId && role ? (
+        <>
+          <nav aria-label="Seções do restaurante" className="admin-nav">
+            {sections.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                className="chip"
+                aria-current={activeSection === s.value ? 'page' : undefined}
+                onClick={() => setSection(s.value)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </nav>
+          {activeSection === 'pedidos' ? (
+            <RequestBoard
+              key={restaurantId}
+              restaurantId={restaurantId}
+              allowDecide={canDecideReservations(role)}
+            />
+          ) : null}
+          {activeSection === 'cardapio' ? (
+            <MenuBoard key={restaurantId} restaurantId={restaurantId} role={role} />
+          ) : null}
+          {activeSection === 'equipe' ? (
+            <TeamBoard
+              key={restaurantId}
+              restaurantId={restaurantId}
+              role={role}
+              currentUserId={currentUserId}
+              onLeft={() => {
+                setSection('pedidos');
+                loadRestaurants();
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
     </Container>
   );
 }
 
-function RequestBoard({ restaurantId }: { restaurantId: string }) {
+function RequestBoard({
+  restaurantId,
+  allowDecide,
+}: {
+  restaurantId: string;
+  allowDecide: boolean;
+}) {
   const [filter, setFilter] = useState<StatusFilter>('pending');
   const [requests, setRequests] = useState<Load<RestaurantRequest[]>>({ state: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
@@ -216,6 +287,12 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
 
   return (
     <section className="board" aria-label="Pedidos de reserva">
+      {allowDecide ? null : (
+        <p className="muted">
+          Como funcionário, você acompanha os pedidos. Confirmar ou recusar fica com o dono e o
+          gerente.
+        </p>
+      )}
       <div className="toolbar">
         <div className="filters" role="group" aria-label="Filtrar por status">
           {FILTERS.map((f) => (
@@ -298,7 +375,7 @@ function RequestBoard({ restaurantId }: { restaurantId: string }) {
           <tbody>
             {requests.data.map((r) => {
               const past = isPastPending(r, now);
-              const decidable = canDecide(r, now);
+              const decidable = allowDecide && canDecide(r, now);
               const historyOpen = openHistory === r.request_id;
               return (
                 <RequestRow

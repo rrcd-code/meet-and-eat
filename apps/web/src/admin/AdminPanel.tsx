@@ -12,7 +12,7 @@ export type AdminTab =
 const TABS: { value: AdminTab; label: string }[] = [
   { value: 'denuncias', label: 'Denúncias' },
   { value: 'restaurantes', label: 'Restaurantes' },
-  { value: 'operadores', label: 'Operadores' },
+  { value: 'operadores', label: 'Acessos' },
   { value: 'fotos', label: 'Fotos' },
   { value: 'metricas', label: 'Métricas' },
   { value: 'painel', label: 'Painel do restaurante' },

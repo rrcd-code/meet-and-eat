@@ -45,7 +45,7 @@ export function OperatorsTab() {
 
   return (
     <section className="board" aria-labelledby="operadores-titulo">
-      <h2 id="operadores-titulo">Operadores</h2>
+      <h2 id="operadores-titulo">Acessos dos restaurantes</h2>
       <InviteForm
         onDone={(text) => {
           setNotice({ kind: 'ok', text });
@@ -55,8 +55,8 @@ export function OperatorsTab() {
       <Notice notice={notice} />
       <LoadStatus
         load={load}
-        loadingText="Carregando operadores…"
-        emptyText="Nenhum operador vinculado."
+        loadingText="Carregando acessos…"
+        emptyText="Nenhum acesso vinculado."
         isEmpty={(d) => d.length === 0}
         onRetry={retry}
       />
@@ -86,7 +86,7 @@ export function OperatorsTab() {
                   <button
                     type="button"
                     className="secondary"
-                    aria-label={`Desvincular ${op.email ?? op.display_name ?? 'operador'} de ${op.restaurant_name}`}
+                    aria-label={`Desvincular ${op.email ?? op.display_name ?? 'acesso'} de ${op.restaurant_name}`}
                     onClick={(e) => {
                       trigger.current = e.currentTarget;
                       setDialogError(null);
@@ -103,7 +103,7 @@ export function OperatorsTab() {
       ) : null}
       {unlinking ? (
         <ConfirmDialog
-          title="Desvincular operador"
+          title="Desvincular acesso"
           confirmLabel="Desvincular"
           danger
           busy={busy}
@@ -157,8 +157,8 @@ function InviteForm({ onDone }: { onDone: (text: string) => void }) {
       const result = await inviteOperator(email, restaurant.restaurant_id);
       onDone(
         result === 'invited'
-          ? `Convite enviado para ${email.trim().toLowerCase()} e acesso criado em ${restaurant.name}.`
-          : `Conta existente vinculada a ${restaurant.name}.`,
+          ? `Convite enviado para ${email.trim().toLowerCase()}: dono de ${restaurant.name}.`
+          : `Conta existente vinculada como dono de ${restaurant.name}.`,
       );
       setEmail('');
     } catch (e) {
@@ -171,10 +171,11 @@ function InviteForm({ onDone }: { onDone: (text: string) => void }) {
 
   return (
     <form className="invite" onSubmit={submit} noValidate aria-labelledby="convite-titulo">
-      <h3 id="convite-titulo">Convidar operador</h3>
+      <h3 id="convite-titulo">Convidar dono</h3>
       <p className="muted">
-        Conta nova recebe um convite por e-mail; conta existente é vinculada direto. Use um e-mail
-        dedicado ao restaurante.
+        O admin convida o dono; o dono convida gerentes e funcionários no painel do restaurante (aba
+        Equipe). Conta nova recebe um convite por e-mail; conta existente é vinculada direto. Use um
+        e-mail dedicado ao restaurante.
       </p>
       <div className="invite-fields">
         <label htmlFor={emailId}>
