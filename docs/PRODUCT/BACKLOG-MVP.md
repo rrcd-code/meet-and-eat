@@ -66,29 +66,29 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 
 | US-34 | Página web para pedir exclusão de conta (exigência da Google Play) | Página pública acessível sem o app; pedido gera exclusão pelo mesmo fluxo do US-04 |
 
-## Épico E10 — Cardápio e surpresa (D-18, status: proposto — PENDENTE DE APROVAÇÃO, Marco 8)
+## Épico E10 — Cardápio e surpresa (D-18; Marco 8 aprovado em D-19 — começa após o UX-4)
 
-Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D18-01..09) em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`.
+Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D18-01..10) em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`.
 
 | ID    | História | Status |
 | ----- | -------- | ------ |
-| US-35 | Ver o cardápio do restaurante ao propor/responder encontro e na reserva | proposto |
-| US-36 | Destacar itens compatíveis com as minhas restrições (com consentimento, nunca revelado ao outro) | proposto |
-| US-37 | Selo "bom para os dois" com opt-in dos dois | proposto — OPEN QUESTION (OQ-D18-02) |
-| US-38 | Operador ("gestor") cria/edita/reordena/exclui categorias e itens (RBAC por restaurante, auditado) | proposto |
-| US-39 | Foto opcional por item (JPEG/PNG/WebP, 1 KB–5 MB, sem EXIF, bucket `menu-photos`) | proposto |
-| US-40 | Marcar item indisponível | proposto |
-| US-41 | Admin oculta item/foto impróprios | proposto |
-| US-42 | Criar surpresa só em reserva confirmada | proposto |
-| US-43 | Convidado sabe só que existe surpresa; aceita/recusa com limites | proposto |
-| US-44 | Criador vê resposta/limites e ajusta | proposto |
-| US-45 | Restaurante aceita/recusa surpresa com motivo | proposto |
-| US-46 | Restaurante vê só o necessário da surpresa | proposto |
-| US-47 | Convidado revoga consentimento até X h antes | proposto — OPEN QUESTION (OQ-D18-05) |
-| US-48 | Criador cancela; cascata com a reserva | proposto |
-| US-49 | Expiração automática por prazo | proposto |
-| US-50 | Denunciar surpresa (contexto `surpresa`) | proposto |
-| US-51 | Avisos só no app (sem push) | proposto |
+| US-35 | Ver o cardápio do restaurante ao propor/responder encontro e na reserva | aprovado (M8-B) |
+| US-36 | Destacar itens compatíveis com as minhas restrições (com consentimento, nunca revelado ao outro) | aprovado (M8-B) |
+| US-37 | ~~Selo "bom para os dois"~~ | rejeitado (D-19) |
+| US-38 | Dono/gerente criam/editam/reordenam/excluem categorias e itens (RBAC por restaurante, auditado) | aprovado (M8-A) |
+| US-39 | Foto opcional por item (JPEG/PNG/WebP, 1 KB–5 MB, sem EXIF, bucket `menu-photos`) | aprovado (M8-A) |
+| US-40 | Dono/gerente/funcionário marcam item indisponível (esgotado) | aprovado (M8-A) |
+| US-41 | Admin oculta item/foto impróprios | aprovado (M8-A) |
+| US-42 | Criar surpresa só em reserva confirmada (uma por reserva — PROPOSTA; tipo em lista fechada + observação curta moderada) | aprovado (M8-C) |
+| US-43 | Convidado sabe só que existe surpresa; aceita/recusa com limites | aprovado (M8-C) |
+| US-44 | Criador vê resposta/limites e ajusta | aprovado (M8-C) |
+| US-45 | Restaurante aceita/recusa surpresa com motivo | aprovado (M8-C) |
+| US-46 | Restaurante vê só o necessário da surpresa | aprovado (M8-C) |
+| US-47 | Convidado revoga consentimento até X h antes | aprovado (M8-C) — OPEN QUESTION (OQ-D18-05) |
+| US-48 | Criador cancela; cascata com a reserva | aprovado (M8-C) |
+| US-49 | Expiração automática por prazo | aprovado (M8-C) |
+| US-50 | Denunciar surpresa (contexto `surpresa`) | aprovado (M8-C) |
+| US-51 | Avisos só no app (sem push) | aprovado (M8-C) |
 
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 
@@ -165,7 +165,7 @@ Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D1
 ## Could / Won't (MVP)
 
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.
-- Won't: iOS, planos pagos, verificação documental, videochamada, SOS, mapa de mesas, gerente/funcionário, ocorrências completas, ML.
+- Won't: iOS, planos pagos, verificação documental, videochamada, SOS, mapa de mesas, gerente/funcionário (exceto no cardápio — D-19), ocorrências completas, ML.
 
 ## Cenários obrigatórios de QA (do módulo multiperfil, aplicáveis ao MVP)
 
