@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(97);
+select plan(104);
 
 create function pg_temp.login(p_uid text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
@@ -454,6 +454,32 @@ select is((select surprise_id from public.surprise_report_snapshots order by cre
   (select id from sid where k = 's05b'), 'a denúncia copiou a tentativa atual');
 
 reset role;
+
+-- GK PR #37 P2-1: consentimento é um fato da reserva — as ações do convidado travam o pedido da reserva (mesma trava
+-- de create_surprise) antes de escolher a tentativa. A corrida em duas sessões está em
+-- supabase/tests/concurrency/d20_revoke_race.sh (as duas ordens); aqui, a ordem das travas e os dois caminhos.
+select ok(pg_get_functiondef('public.revoke_surprise(uuid)'::regprocedure)
+  ~ 'reservation_requests rr\s+where rr\.id = \(select s\.reservation_id[^;]*for update;\s+--[^\n]*\n\s+p_surprise_id := coalesce\(private\.surprise_invitee_current',
+  'revoke_surprise trava o pedido da reserva antes de resolver a tentativa atual');
+select ok(pg_get_functiondef('public.report_surprise(uuid, public.report_category, text)'::regprocedure)
+  ~ 'reservation_requests rr\s+where rr\.id = \(select s\.reservation_id[^;]*for update;\s+--[^\n]*\n\s+p_surprise_id := coalesce\(private\.surprise_invitee_current',
+  'report_surprise idem (cópia da tentativa certa)');
+select ok(pg_get_functiondef('public.respond_surprise(uuid, boolean, text[], text)'::regprocedure)
+  ~ 'reservation_requests where id = v_s\.reservation_id for update;\s+select \* into v_s from public\.surprises where id = p_surprise_id for update',
+  'respond_surprise: pedido da reserva → surpresa (mesma ordem)');
+select ok(pg_get_functiondef('public.create_surprise(uuid, text, text, uuid)'::regprocedure)
+  ~ 'reservation_requests where id = p_reservation_id for update;.*from public\.surprises s where s\.reservation_id = v_r\.id order by s\.attempt desc limit 1 for update',
+  'create_surprise: pedido da reserva → tentativa anterior (relida sob a trava)');
+set local role authenticated;
+select pg_temp.login('e1000000-0000-4000-8000-000000000021');
+select is((select count(*)::int from public.restaurant_list_surprises('e2000000-0000-4000-8000-000000000001')
+  where request_id = 'e3000000-0000-4000-8000-000000000005' and status in ('aguardando_restaurante', 'confirmada')), 0,
+  'depois da revogação (id antigo) nenhuma tentativa fica ativa para o restaurante');
+reset role;
+select is(private.surprise_can_retry((select s from public.surprises s where s.id = (select id from sid where k = 's11'))), false,
+  'revogada depois da recusa: sem nova tentativa (ordem revogar → criar)');
+select ok(not (select prosecdef from pg_proc where oid = 'private.surprise_can_retry(public.surprises)'::regprocedure),
+  'surprise_can_retry é SECURITY INVOKER (nit GK)');
 
 select * from finish();
 rollback;

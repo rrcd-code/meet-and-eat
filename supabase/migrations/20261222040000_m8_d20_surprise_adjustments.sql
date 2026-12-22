@@ -91,6 +91,7 @@ begin
 end;
 $$;
 
+-- (SECURITY INVOKER: só é chamada por funções definer — nit GK PR #37.)
 -- A tentativa anterior pode receber outra tentativa? (mesmo criador, recusa do restaurante, sem revogação,
 -- ainda não há tentativa 2). Os demais requisitos (reserva confirmada, match, prazo de 12 h, bloqueio do recurso,
 -- limite de 30 dias) são conferidos em create_surprise.
@@ -98,7 +99,6 @@ create function private.surprise_can_retry(s public.surprises)
 returns boolean
 language sql
 stable
-security definer
 set search_path = ''
 as $$
   select s.attempt = 1 and s.status = 'recusada_restaurante' and s.invitee_revoked_at is null
@@ -504,6 +504,13 @@ declare
   v_cancelled boolean;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  -- GK PR #37 P2-1: o consentimento é um fato da reserva. Trava o pedido da reserva (a mesma trava que
+  -- create_surprise segura ao criar a tentativa 2) ANTES de escolher a tentativa atual: quem chega depois da
+  -- criação vê a tentativa 2; a criação que chega depois da revogação vê invitee_revoked_at e é recusada.
+  perform 1 from public.reservation_requests rr
+    where rr.id = (select s.reservation_id from public.surprises s
+                   where s.id = p_surprise_id and v_uid in (s.creator_id, s.invitee_id))
+    for update;
   -- D-20 (e): o convidado usa o id estável (tentativa 1); a ação vai para a tentativa atual da reserva
   p_surprise_id := coalesce(private.surprise_invitee_current(p_surprise_id, v_uid), p_surprise_id);
   if not (select private.is_regular_user()) then perform private.biz_error('surprise_unavailable'); end if;
@@ -546,6 +553,13 @@ declare
   v_snapshot jsonb;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  -- GK PR #37 P2-1: o consentimento é um fato da reserva. Trava o pedido da reserva (a mesma trava que
+  -- create_surprise segura ao criar a tentativa 2) ANTES de escolher a tentativa atual: quem chega depois da
+  -- criação vê a tentativa 2; a criação que chega depois da revogação vê invitee_revoked_at e é recusada.
+  perform 1 from public.reservation_requests rr
+    where rr.id = (select s.reservation_id from public.surprises s
+                   where s.id = p_surprise_id and v_uid in (s.creator_id, s.invitee_id))
+    for update;
   -- D-20 (e): o convidado usa o id estável (tentativa 1); a ação vai para a tentativa atual da reserva
   p_surprise_id := coalesce(private.surprise_invitee_current(p_surprise_id, v_uid), p_surprise_id);
   if not exists (select 1 from public.profiles where id = v_uid and status in ('active', 'suspended') and platform_role = 'user') then
@@ -608,3 +622,56 @@ $$;
 
 revoke all on function public.report_surprise(uuid, public.report_category, text) from public, anon;
 grant execute on function public.report_surprise(uuid, public.report_category, text) to authenticated;
+
+create or replace function public.respond_surprise(p_surprise_id uuid, p_accept boolean, p_limits text[] default null,
+  p_note text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_s public.surprises;
+  v_limits public.surprise_limit[];
+  v_note text;
+  v_match uuid;
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if p_accept is null then raise exception 'invalid input' using errcode = '22023'; end if;
+  if p_accept then
+    v_limits := private.parse_surprise_limits(p_limits);
+    v_note := private.surprise_clean_note(p_note, 140);
+  end if;
+
+  select * into v_s from public.surprises where id = p_surprise_id and invitee_id = v_uid;
+  if v_s.id is null then perform private.biz_error('surprise_unavailable'); end if;
+  select match_id into v_match from public.reservation_requests where id = v_s.reservation_id;
+  if v_match is null or not (select private.can_plan_in_match(v_match)) then
+    perform private.biz_error('surprise_unavailable');
+  end if;
+  -- mesma ordem de travas das outras ações (pedido da reserva → surpresa), GK PR #37 P2-1
+  perform 1 from public.reservation_requests where id = v_s.reservation_id for update;
+  select * into v_s from public.surprises where id = p_surprise_id for update;
+  if private.surprise_effective_status(v_s.status, v_s.invitee_deadline, v_s.starts_at) <> 'aguardando_convidado' then
+    perform private.biz_error('surprise_unavailable');
+  end if;
+
+  if not p_accept then
+    perform private.set_surprise_status(v_s.id, 'recusada_convidado', 'convidado', v_uid);
+    return;
+  end if;
+
+  update public.surprises
+    set invitee_limits = v_limits, invitee_note = v_note, invitee_accepted_at = now(),
+        sent_to_restaurant_at = case when private.surprise_conflicts(v_s.surprise_type, v_limits) then null else now() end
+    where id = v_s.id;
+  perform private.set_surprise_status(v_s.id,
+    case when private.surprise_conflicts(v_s.surprise_type, v_limits) then 'ajuste_necessario'
+         else 'aguardando_restaurante' end::public.surprise_status,
+    'convidado', v_uid);
+end;
+$$;
+
+revoke all on function public.respond_surprise(uuid, boolean, text[], text) from public, anon;
+grant execute on function public.respond_surprise(uuid, boolean, text[], text) to authenticated;
