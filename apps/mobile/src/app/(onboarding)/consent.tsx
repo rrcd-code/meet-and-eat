@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { CONSENT_VERSION } from '@/lib/onboarding-rules';
+import { CONSENT_VERSION, onboardingStep } from '@/lib/onboarding-rules';
 import { grantConsents } from '@/lib/onboarding';
 import {
   Body,
@@ -9,7 +9,7 @@ import {
   PrimaryButton,
   ScrollScreen,
   Section,
-  Title,
+  StepHeader,
 } from '@/ui/components';
 
 // Textos PROVISÓRIOS: termos e política de privacidade definitivos dependem da revisão jurídica (OQ-09/OQ-11).
@@ -45,7 +45,7 @@ export default function ConsentScreen() {
         />
       }
     >
-      <Title>Antes de começar</Title>
+      <StepHeader {...onboardingStep('consent')} title="Antes de começar" />
       <Body>
         O Meet & Eat usa seus gostos gastronômicos, disponibilidade e localização aproximada para
         sugerir pessoas e restaurantes. Você pode ver, corrigir ou apagar seus dados no app.

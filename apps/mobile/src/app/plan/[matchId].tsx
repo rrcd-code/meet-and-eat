@@ -1,6 +1,15 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   cancelReservation,
   loadMatches,
@@ -15,13 +24,16 @@ import {
 } from '@/lib/plans';
 import {
   allowedActions,
+  dayParts,
   derivePlanState,
   formatSlot,
   formatTime,
   nextDays,
   PARTY_SIZE,
   planStatusLabel,
+  planTimeline,
   SAFETY_TIPS,
+  type DayOption,
   type PlanRow,
   type PlanState,
 } from '@/lib/plans-rules';
@@ -35,8 +47,12 @@ import {
   ScrollScreen,
   SecondaryButton,
   Section,
-  Title,
 } from '@/ui/components';
+import { haptic } from '@/ui/haptics';
+import { Header } from '@/ui/Header';
+import { RestaurantCard } from '@/ui/RestaurantCard';
+import { SkeletonGroup } from '@/ui/Skeleton';
+import { StatusTimeline } from '@/ui/StatusTimeline';
 import { colors, radii, shadows, spacing, type } from '@/ui/theme';
 
 export default function PlanScreen() {
@@ -208,8 +224,14 @@ export default function PlanScreen() {
   const person = name || 'essa pessoa';
   const selected = restaurants?.find((r) => r.restaurant_id === restaurantId);
 
+  const timeline = planTimeline(state);
+  const showForm = plans !== null && actions.propose;
+
   return (
     <ScrollScreen
+      header={
+        <Header title="Planejar encontro" subtitle={`Com ${person}`} onBack={() => router.back()} />
+      }
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -217,10 +239,29 @@ export default function PlanScreen() {
           colors={[colors.primary]}
         />
       }
+      footer={
+        showForm ? (
+          <View style={styles.summary}>
+            <Text style={styles.summaryText} accessibilityLiveRegion="polite">
+              {selected && slot
+                ? `${selected.name} · ${formatSlot(slot)} · ${PARTY_SIZE} pessoas`
+                : 'Escolha restaurante, dia e horário.'}
+            </Text>
+            <PrimaryButton
+              title="Enviar proposta"
+              disabled={!restaurantId || !slot}
+              loading={submitting}
+              onPress={() => void submit()}
+            />
+            {formError ? <ErrorText>{formError}</ErrorText> : null}
+          </View>
+        ) : undefined
+      }
     >
-      <Title>Planejar encontro</Title>
-      <Body>Com {person}. Vocês escolhem o lugar e o horário; o restaurante confirma.</Body>
-      {plans === null && !loadError ? <Body>Carregando…</Body> : null}
+      <Body>Vocês escolhem o lugar e o horário; o restaurante confirma.</Body>
+      {plans === null && !loadError ? (
+        <SkeletonGroup variant="list" accessibilityLabel="Carregando planejamento" />
+      ) : null}
       {loadError ? <ErrorText>{loadError}</ErrorText> : null}
 
       {state.plan ? (
@@ -231,6 +272,7 @@ export default function PlanScreen() {
             {state.plan.restaurant_neighborhood ? `${state.plan.restaurant_neighborhood} · ` : ''}
             {formatSlot(state.plan.starts_at)} · {PARTY_SIZE} pessoas
           </Text>
+          <StatusTimeline steps={timeline} />
           {state.kind === 'restaurant_declined' && state.plan.decline_reason ? (
             <Text style={styles.meta}>Motivo: {state.plan.decline_reason}</Text>
           ) : null}
@@ -307,39 +349,49 @@ export default function PlanScreen() {
         </View>
       ) : null}
 
-      {plans !== null && actions.propose ? (
+      {showForm ? (
         <>
           <Section label="1. Restaurante" hint="Sugestões pelo gosto e pelo bolso de vocês dois.">
             {restaurants?.length === 0 ? (
               <Body>Ainda não temos parceiros que combinem com vocês dois nessa região.</Body>
             ) : null}
-            <ChipGroup>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.rail}
+              accessibilityRole="radiogroup"
+            >
               {restaurants?.map((r) => (
-                <Chip
+                <RestaurantCard
                   key={r.restaurant_id}
-                  single
-                  label={`${r.name} · ${r.neighborhood}`}
+                  id={r.restaurant_id}
+                  name={r.name}
+                  neighborhood={r.neighborhood}
+                  reason={r.reason}
                   selected={r.restaurant_id === restaurantId}
                   onPress={() => chooseRestaurant(r.restaurant_id)}
                 />
               ))}
-            </ChipGroup>
-            {selected ? <Text style={styles.reason}>{selected.reason}</Text> : null}
+            </ScrollView>
           </Section>
 
           {restaurantId ? (
             <Section label="2. Dia">
-              <ChipGroup>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.days}
+                accessibilityRole="radiogroup"
+              >
                 {days.map((d) => (
-                  <Chip
+                  <DayChip
                     key={d.date}
-                    single
-                    label={d.label}
+                    day={d}
                     selected={d.date === date}
                     onPress={() => chooseDate(d.date)}
                   />
                 ))}
-              </ChipGroup>
+              </ScrollView>
             </Section>
           ) : null}
 
@@ -355,6 +407,7 @@ export default function PlanScreen() {
                   <Chip
                     key={s}
                     single
+                    icon="time-outline"
                     label={formatTime(s)}
                     selected={s === slot}
                     onPress={() => setSlot(s)}
@@ -363,18 +416,37 @@ export default function PlanScreen() {
               </ChipGroup>
             </Section>
           ) : null}
-
-          {slot ? <Body>{`${formatSlot(slot)} · ${PARTY_SIZE} pessoas`}</Body> : null}
-          <PrimaryButton
-            title="Enviar proposta"
-            disabled={!restaurantId || !slot}
-            loading={submitting}
-            onPress={() => void submit()}
-          />
-          {formError ? <ErrorText>{formError}</ErrorText> : null}
         </>
       ) : null}
     </ScrollScreen>
+  );
+}
+
+/** Dia em duas linhas ("sex" / "26/12"); o nome acessível é o rótulo completo. */
+function DayChip({
+  day,
+  selected,
+  onPress,
+}: {
+  day: DayOption;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { top, bottom } = dayParts(day);
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={day.label}
+      accessibilityState={{ selected, checked: selected }}
+      onPress={() => {
+        haptic('selection');
+        onPress();
+      }}
+      style={[styles.day, selected && styles.daySelected]}
+    >
+      <Text style={[styles.dayTop, selected && styles.dayTextSelected]}>{top}</Text>
+      <Text style={[styles.dayBottom, selected && styles.dayTextSelected]}>{bottom}</Text>
+    </Pressable>
   );
 }
 
@@ -390,7 +462,25 @@ const styles = StyleSheet.create({
   name: { ...type.subheading, color: colors.text },
   meta: { ...type.small, color: colors.muted },
   hint: { ...type.caption, color: colors.muted },
-  reason: { ...type.smallStrong, color: colors.success },
+  rail: { gap: spacing.sm + 4, paddingVertical: spacing.xs, paddingRight: spacing.md },
+  days: { gap: spacing.sm, paddingRight: spacing.md },
+  day: {
+    minWidth: 64,
+    minHeight: 64,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.controlBorder,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  daySelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  dayTop: { ...type.smallStrong, color: colors.text },
+  dayBottom: { ...type.caption, color: colors.muted },
+  dayTextSelected: { color: colors.primaryText },
+  summary: { gap: spacing.sm },
+  summaryText: { ...type.smallStrong, color: colors.text, textAlign: 'center' },
   tips: {
     padding: spacing.md,
     borderRadius: radii.lg,

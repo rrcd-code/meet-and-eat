@@ -44,3 +44,5 @@ export {
 export { ProfileDetail, type ProfileDetailProps } from './ProfileDetail';
 export { MatchCelebration } from './MatchCelebration';
 export { EditScreen } from './EditScreen';
+export { RestaurantCard, coverFor, type RestaurantCardProps } from './RestaurantCard';
+export { StatusTimeline } from './StatusTimeline';

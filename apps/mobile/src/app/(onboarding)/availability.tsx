@@ -24,6 +24,8 @@ import {
   Section,
   StepHeader,
 } from '@/ui/components';
+import { onboardingStep } from '@/lib/onboarding-rules';
+import { stepBack } from '@/ui/stepBack';
 import { colors, spacing, type } from '@/ui/theme';
 
 const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
@@ -73,7 +75,11 @@ export default function AvailabilityScreen() {
         />
       }
     >
-      <StepHeader step={5} total={5} title="Disponibilidade e distância" />
+      <StepHeader
+        {...onboardingStep('availability')}
+        onBack={stepBack()}
+        title="Disponibilidade e distância"
+      />
       <Body>Marque os dias e períodos em que topa um encontro. Isso conta na compatibilidade.</Body>
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}

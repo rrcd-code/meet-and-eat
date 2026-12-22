@@ -73,3 +73,16 @@ Migration `20261217000000_p3_hardening_2.sql`, testes `08_p3_hardening_2`, Edge 
 | P3-05 | PROPOSTA                               | QA20-2: recusas de `prepare_account_deletion` com mensagem = código (`underage`, `suspended`, `banned`, `last_admin`; errcode 42501 mantido). A `delete-account` responde `{ "error": <código> }`: 400 para as recusas, 401 `not_authenticated`, 405 `method_not_allowed`, 500 `internal` (erro inesperado não é mais 400, então o painel mostra "tente de novo" em vez de "fale com o suporte"). Contrato em `supabase/functions/delete-account/errors.ts`. |
 | P3-06 | PROPOSTA                               | PR #16 P3: a RLS de leitura de `dietary_private` exige consentimento `restricoes_alimentares` ativo (defesa em profundidade). Revogar continua **apagando** as restrições — trocar por ocultar é decisão do PO (OPEN QUESTION mantida no backlog). |
 | P3-07 | PROPOSTA                               | PR #15 P3: `send_message` apara das bordas os invisíveis da checagem de vazio (ZWJ, ZWSP, BOM, marcas de direção etc.), mas **não** os que modificam o caractere anterior (seletores de variação, tags de bandeira, seletores mongóis, CGJ, U+1160) para não alterar emojis; recusa mensagem sem caractere-base visível (só invisíveis + marcas combinantes dos blocos U+0300–036F, U+0483–0489, U+1AB0–1AFF, U+1DC0–1DFF, U+20D0–20FF, U+FE20–FE2F). Marcas de outros alfabetos (ex.: sinais vocálicos índicos) sozinhas ainda passam. |
+
+## Marco UX — pendências de produto/jurídico (GK27-3, 2026-12-22)
+
+| ID        | Status                                | Decisão / lacuna |
+| --------- | ------------------------------------- | ---------------- |
+| UX3-OQ-02 | OPEN QUESTION — PENDENTE DE APROVAÇÃO | Lista de bloqueados e desbloquear: a RLS só deixa ler as próprias linhas de `blocks` (sem nome) e não há RPC de desbloqueio. App mostra só a contagem. Exige RPC nova + decisão de produto. |
+| UX3-OQ-03 | OPEN QUESTION — PENDENTE DE APROVAÇÃO | "Baixar meus dados" (portabilidade, L-27): sem caminho no backend. Exige Edge Function/RPC + decisão jurídica de formato e prazo. |
+| UX3-OQ-04 | OPEN QUESTION — PENDENTE DE APROVAÇÃO | Links para termos e política (L-23/I-04): não há URL publicada. A tela "Privacidade e dados" mostra data e versão do aceite, sem link. |
+| UX4-OQ-01 | OPEN QUESTION — PENDENTE DE APROVAÇÃO | "Não lida" na lista de conversas: o banco não guarda leitura. Exige migração e decisão sobre confirmação de leitura. |
+| UX4-OQ-02 | OPEN QUESTION                         | Última mensagem por match via uma consulta por match (RLS do chat). RPC agregada quando o volume pedir. |
+| UX4-OQ-03 | OPEN QUESTION                         | Compactar/reordenar posições de fotos exige RPC (ligada à UX3-OQ-01). |
+| UX4-OQ-04 | OPEN QUESTION — PENDENTE DE APROVAÇÃO | Foto real de restaurante: sem campo nem bucket; hoje capa ilustrada própria (DS-03). |
+

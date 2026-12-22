@@ -31,6 +31,10 @@ describe('Contraste da paleta (docs/DESIGN/DESIGN-SYSTEM.md §2)', () => {
     ['texto sobre maracujá', colors.text, colors.accent],
     ['erro em linha', colors.error, colors.errorSoft],
     ['toast de erro', colors.surface, colors.error],
+    ['UX-4: separador de dia do chat', colors.muted, colors.skeleton],
+    ['UX-4: bolha minha', colors.primaryText, colors.primary],
+    ['UX-4: motivo no cartão de restaurante', colors.success, colors.surface],
+    ['UX-4: passo que não aconteceu (linha do tempo)', colors.error, colors.surface],
   ])('%s atinge AA (≥4,5:1)', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(TEXT_AA);
   });
@@ -41,6 +45,9 @@ describe('Contraste da paleta (docs/DESIGN/DESIGN-SYSTEM.md §2)', () => {
     ['contorno de campo/chip no fundo', colors.controlBorder, colors.background],
     ['contorno de campo/chip na superfície', colors.controlBorder, colors.surface],
     ['contorno de campo em foco na superfície', colors.primary, colors.surface],
+    ['UX-4: ícone de passo concluído', colors.success, colors.surface],
+    ['UX-4: ícone de passo pendente (contorno)', colors.controlBorder, colors.surface],
+    ['UX-4: ícone da capa sobre o círculo branco', colors.brand, colors.surface],
   ])('%s atinge 3:1 (elemento não textual)', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(NON_TEXT);
   });

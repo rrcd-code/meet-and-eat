@@ -106,3 +106,32 @@ export function describeMissing(message: string): string[] {
   };
   return match[1].split(',').map((k) => labels[k] ?? k);
 }
+
+/**
+ * Ordem das telas do cadastro (UX-4): a barra de progresso cobre todo o fluxo, inclusive data de
+ * nascimento e aceite. Só visual — a navegação continua a mesma de cada tela.
+ */
+export const ONBOARDING_STEPS = [
+  'birth-date',
+  'consent',
+  'basics',
+  'food',
+  'dietary',
+  'favorites',
+  'availability',
+] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/** Posição (1-based) e total do passo, para o StepHeader. */
+export function onboardingStep(key: OnboardingStep): { step: number; total: number } {
+  return { step: ONBOARDING_STEPS.indexOf(key) + 1, total: ONBOARDING_STEPS.length };
+}
+
+/**
+ * Primeira posição livre (0–5): a foto nova entra ali. Com uma foto só na posição 2, a nova vai
+ * para a 0 (o banco não deixa mover fotos já gravadas — UX3-OQ-01).
+ */
+export function firstFreePosition(photos: readonly { position: number }[]): number {
+  const used = new Set(photos.map((p) => p.position));
+  return [0, 1, 2, 3, 4, 5].find((p) => !used.has(p)) ?? photos.length;
+}

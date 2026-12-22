@@ -384,7 +384,7 @@ describe('Edição: fotos', () => {
       expect(ob.removePhoto).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' })),
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Adicionar foto' }));
-    await waitFor(() => expect(ob.uploadPhoto).toHaveBeenCalledWith('file:///nova.jpg', 0));
+    await waitFor(() => expect(ob.uploadPhoto).toHaveBeenCalledWith('file:///nova.jpg'));
   });
 
   it('falha no envio mostra erro', async () => {
