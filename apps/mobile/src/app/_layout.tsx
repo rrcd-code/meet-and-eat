@@ -70,6 +70,9 @@ function RootNavigator() {
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="plan/[matchId]" />
         <Stack.Screen name="menu/[restaurantId]" />
+        <Stack.Screen name="surprise/[reservationId]" />
+        <Stack.Screen name="surprise/plan" />
+        <Stack.Screen name="surprise/accept" />
         <Stack.Screen name="report" options={{ presentation: 'modal' }} />
         <Stack.Screen name="privacy" />
         <Stack.Screen name="edit/photos" />

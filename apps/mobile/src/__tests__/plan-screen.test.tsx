@@ -44,6 +44,12 @@ jest.mock('@/lib/plans', () => {
   };
 });
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+// M8-C: o card da surpresa carrega a própria linha; aqui não há surpresa
+const mockLoadSurprise = jest.fn();
+jest.mock('@/lib/surprise', () => ({
+  loadReservationSurprise: (...a: unknown[]) => mockLoadSurprise(...a),
+  respondSurprise: jest.fn(),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };
@@ -92,6 +98,8 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
   beforeEach(() => {
     Object.values(m).forEach((f) => f.mockReset());
     mockPush.mockReset();
+    mockLoadSurprise.mockReset();
+    mockLoadSurprise.mockResolvedValue(null);
     mockParams = { matchId: 'm1', name: 'Bia', other: 'u2' };
     m.matches.mockResolvedValue([
       { match_id: 'm1', other_id: 'u9', display_name: 'Bia', photo_path: null, created_at: '' },
@@ -226,6 +234,29 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
       params: { target: 'u2', context: 'encontro' },
     });
     alert.mockRestore();
+  });
+
+  it('confirmada: mostra a entrada da surpresa da reserva (M8-C, US-42)', async () => {
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'confirmed' }),
+    ]);
+    await render(<PlanScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Planejar uma surpresa' }));
+    expect(mockLoadSurprise).toHaveBeenCalledWith('rq1');
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/surprise/plan',
+      params: { reservationId: 'rq1', name: 'Bia', other: 'u2', startsAt: SLOT },
+    });
+  });
+
+  it('pedido pendente não mostra a surpresa', async () => {
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'pending' }),
+    ]);
+    await render(<PlanScreen />);
+    expect(await screen.findByLabelText('Plano atual')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Planejar uma surpresa' })).toBeNull();
+    expect(mockLoadSurprise).not.toHaveBeenCalled();
   });
 
   it('pedido pendente no restaurante não mostra as dicas ainda', async () => {

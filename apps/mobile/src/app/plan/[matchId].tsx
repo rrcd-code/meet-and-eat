@@ -54,6 +54,7 @@ import { Header } from '@/ui/Header';
 import { RestaurantCard } from '@/ui/RestaurantCard';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { StatusTimeline } from '@/ui/StatusTimeline';
+import { SurpriseEntry } from '@/ui/SurpriseEntry';
 import { colors, radii, shadows, spacing, type } from '@/ui/theme';
 
 export default function PlanScreen() {
@@ -66,6 +67,8 @@ export default function PlanScreen() {
   const [plans, setPlans] = useState<PlanRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // recarrega a surpresa junto com os planos (M8-C)
+  const [loadCount, setLoadCount] = useState(0);
 
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
@@ -115,6 +118,7 @@ export default function PlanScreen() {
       setRestaurants(rs);
       setPlans(ps);
       setLoadError(null);
+      setLoadCount((n) => n + 1);
     } catch {
       setLoadError('Não foi possível carregar o planejamento. Puxe para atualizar.');
       return;
@@ -337,6 +341,16 @@ export default function PlanScreen() {
           ) : null}
           {actionError ? <ErrorText>{actionError}</ErrorText> : null}
         </View>
+      ) : null}
+
+      {state.kind === 'confirmed' && state.plan?.reservation_id ? (
+        <SurpriseEntry
+          reservationId={state.plan.reservation_id}
+          startsAt={state.plan.starts_at}
+          person={person}
+          otherId={otherId}
+          refreshKey={loadCount}
+        />
       ) : null}
 
       {state.kind === 'confirmed' ? (

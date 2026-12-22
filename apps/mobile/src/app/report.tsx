@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { blockUser, REPORT_LABEL, reportUser, type ReportCategory } from '@/lib/discovery';
+import { reportSurprise } from '@/lib/surprise';
 import {
   Body,
   Chip,
@@ -16,7 +17,13 @@ import {
 const CATEGORIES = Object.keys(REPORT_LABEL) as ReportCategory[];
 
 export default function ReportScreen() {
-  const { target, context } = useLocalSearchParams<{ target: string; context?: string }>();
+  const { target, context, surprise } = useLocalSearchParams<{
+    target: string;
+    context?: string;
+    /** US-50: denúncia a partir da surpresa (o servidor calcula o alvo e copia a surpresa) */
+    surprise?: string;
+  }>();
+  const fromSurprise = context === 'surpresa' && !!surprise;
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [description, setDescription] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(true);
@@ -26,13 +33,17 @@ export default function ReportScreen() {
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
-    if (!target || !category) return;
+    if ((!target && !fromSurprise) || !category || busy) return;
     setError(null);
     setBusy(true);
     try {
       const ctx = context === 'chat' || context === 'encontro' ? context : 'card';
       if (!reported) {
-        await reportUser({ targetId: target, context: ctx, category, description });
+        if (fromSurprise && surprise) {
+          await reportSurprise({ surpriseId: surprise, category, description });
+        } else {
+          await reportUser({ targetId: target, context: ctx, category, description });
+        }
         setReported(true);
       }
     } catch {
@@ -41,7 +52,7 @@ export default function ReportScreen() {
       return;
     }
     try {
-      if (alsoBlock) await blockUser(target);
+      if (alsoBlock && target) await blockUser(target);
       router.back();
     } catch {
       setError(
@@ -85,11 +96,13 @@ export default function ReportScreen() {
         multiline
         maxLength={2000}
       />
-      <Chip
-        label="Também bloquear esta pessoa"
-        selected={alsoBlock}
-        onPress={() => setAlsoBlock(!alsoBlock)}
-      />
+      {target ? (
+        <Chip
+          label="Também bloquear esta pessoa"
+          selected={alsoBlock}
+          onPress={() => setAlsoBlock(!alsoBlock)}
+        />
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </ScrollScreen>
   );
