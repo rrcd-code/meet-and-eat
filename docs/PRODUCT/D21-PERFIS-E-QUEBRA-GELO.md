@@ -29,7 +29,7 @@ Respostas do usuário, segunda rodada (D-22, 2026-12-22, CONFIRMADO):
 
 Referência funcional (regra 10): só padrões de interação de fontes públicas. **Nenhum texto, nome de recurso, marca, tela ou ativo do Hinge ou do Tinder é copiado.** As listas das §3 e §4 são originais.
 
-## 2. Histórias e critérios de aceite (E11, US-52..US-70)
+## 2. Histórias e critérios de aceite (E11, US-52..US-71)
 
 Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o app). Valores numéricos em `app_config` (PROPOSTA).
 
@@ -48,8 +48,8 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 **US-53 — Gravar uma resposta em áudio.** Como pessoa, quero responder uma pergunta com minha voz, para parecer mais real.
 - Máximo **1 resposta em áudio** por perfil, e ela conta dentro das 3 (`audio_limit`).
 - Duração 2–30 s; gravação **só pelo app** (sem escolher arquivo do aparelho). O app para a gravação em 30 s. Gravação PROPOSTA: AAC-LC mono, 44,1 kHz, 64 kbps em contêiner MP4/M4A (≈ 240 KB em 30 s).
-- **Limite de 30 s garantido no servidor** (PROPOSTA de implementação, sem custo): o app envia para um caminho de *staging* do bucket privado (link de upload assinado, 1 uso); uma Edge Function `finalize-profile-audio` baixa o arquivo e, **sem transcodificar**, lê o contêiner MP4: marca `ftyp` (M4A/isom/mp42), uma única faixa de áudio `mp4a` (AAC), 1 canal, 44,1 ou 48 kHz, duração de `mvhd`/`mdhd` (duração ÷ timescale) e duração real pela tabela de amostras (`stts`: nº de quadros × 1024 ÷ taxa). As duas durações precisam coincidir (± 0,5 s) e ficar entre 2 s e 30,5 s; taxa média (bytes × 8 ÷ duração) entre 32 e 160 kbps; tamanho ≤ 600 KB. Só então a função move o arquivo para o caminho final e grava a resposta (o cliente não tem permissão de escrita no caminho final). Recusado ou não finalizado → arquivo de staging apagado (na hora ou na limpeza de 1 h).
-- Dado um arquivo de 31 s ou de 3 min enviado pela API (mesmo com `mvhd` adulterado para 20 s), quando finalizo, então recebo `audio_too_long` e nada é publicado. < 2 s → `audio_too_short`; > 600 KB → `audio_too_large`; contêiner, codec, canais, taxa de amostragem ou taxa de bits fora do padrão, ou durações divergentes → `audio_invalid`.
+- **Limite de 30 s garantido no servidor** (PROPOSTA de implementação, sem custo): o app envia para um caminho de *staging* do bucket privado (link de upload assinado, 1 uso); uma Edge Function `finalize-profile-audio` baixa o arquivo e, **sem transcodificar**, lê o contêiner MP4: marca `ftyp` (M4A/isom/mp42), uma única faixa de áudio `mp4a` (AAC), 1 canal, 44,1 ou 48 kHz, duração de `mvhd`/`mdhd` (duração ÷ timescale) e duração real pela tabela de amostras (`stts`: nº de quadros × 1024 ÷ taxa). As duas durações precisam coincidir (± 0,5 s) e ficar entre 2 s e 30,5 s; taxa média (bytes × 8 ÷ duração) entre 32 e 160 kbps; tamanho ≤ 600 KB. Só então a função move o arquivo para o caminho final e grava a resposta (o cliente não tem permissão de escrita no caminho final). Recusado → a própria função apaga o arquivo de staging pela API do Storage; não finalizado em 1 h → apagado pela `storage-janitor` (§5.1).
+- Dado um arquivo de 31 s ou de 3 min enviado pela API (mesmo com `mvhd` adulterado para 20 s), quando finalizo, então recebo `audio_too_long` e nada é publicado. < 2 s → `audio_too_short`; > 600 KB → `audio_too_large`; contêiner, codec, canais, taxa de amostragem ou taxa de bits fora do padrão, ou durações divergentes → `audio_invalid`. Também `audio_invalid`: nº de amostras em `stsz` ≠ total de `stts`; offsets de `stco`/`co64` + tamanhos de `stsz` fora dos limites do `mdat`.
 - Dado que eu nego o microfone, quando toco em gravar, então vejo a explicação em pt-BR e o caminho para as configurações; o resto do app funciona.
 - O microfone **só é pedido ao tocar em gravar**, com justificativa: "O Meet & Eat usa o microfone só para gravar sua resposta em áudio no perfil."
 
@@ -63,6 +63,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 **US-55 — Intenção.** Valores: `namoro_serio`, `casual`, `amizade`, `ainda_descobrindo`.
 - **Obrigatória e sempre visível** (C-7). Hoje `relationship_intent` já existe, é obrigatória no onboarding (3 valores: `relacionamento_serio`, `conhecer_pessoas`, `ainda_decidindo`) e pesa 15 no score.
+- **Amizade × "quero conhecer"** (PROPOSTA; OQ-D21-14): o "quero conhecer" recíproco (gênero) continua valendo também para `amizade` — a regra de amizade só restringe mais; ninguém aparece para quem não escolheu conhecê-lo.
 - **Amizade isolada** (C-7): no servidor, quem tem `amizade` só recebe no feed perfis `amizade` e só aparece para perfis `amizade` (regra recíproca, como o "quero conhecer"); vale também para curtidas pela API (`not_eligible`). Mudar de/para `amizade` tira a pessoa do feed do outro grupo na próxima carga; matches existentes continuam (PROPOSTA).
 - Migração (PROPOSTA): `relacionamento_serio` → `namoro_serio`; `ainda_decidindo` → `ainda_descobrindo`; `conhecer_pessoas` → `ainda_descobrindo` (fica no grupo de encontros; ninguém vai para `amizade` sem escolher). Quem foi migrado de `conhecer_pessoas` vê uma vez "Confirme sua intenção" na próxima abertura. Sem usuários reais ainda (beta não começou): só contas de teste.
 - Score (PROPOSTA): igual = 1; `ainda_descobrindo` com `namoro_serio`/`casual` = 0,5; `namoro_serio` × `casual` = 0 (pares com `amizade` só existem entre `amizade`). O motivo "Buscam o mesmo tipo de relação" continua.
@@ -134,7 +135,15 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 ### 2.6 Moderação e dados
 
-**US-70 — Admin modera conteúdo do perfil.** No painel admin: denúncia com contexto `card` mostra respostas, profissão, comentário e áudio (play via link assinado, leitura auditada); ações: ocultar resposta/áudio/comentário/profissão (nota obrigatória), reexibir, e as ações existentes (advertir, suspender, banir). Conteúdo oculto não sai para outros usuários; o autor vê "oculto pela moderação". **Sem moderação automática** (texto: só filtro de contatos; áudio: nenhuma).
+**US-70 — Admin modera conteúdo do perfil.** No painel admin: denúncia com contexto `card` mostra respostas, profissão, comentário e áudio — **sempre a cópia de `report-evidence`** (nunca o arquivo atual do perfil, que pode ter sido trocado ou apagado), por link assinado curto emitido por RPC só para admin, com `admin_audit('report_audio_played', …)`; cópia ainda pendente ou falha → o painel mostra "Cópia do áudio pendente"/"Cópia falhou" sem tocar nada; ações: ocultar resposta/áudio/comentário/profissão (nota obrigatória), reexibir, e as ações existentes (advertir, suspender, banir). Conteúdo oculto não sai para outros usuários; o autor vê "oculto pela moderação". **Sem moderação automática** (texto: só filtro de contatos; áudio: nenhuma).
+
+**US-71 — Arquivos de áudio guardados e apagados de verdade.** (C-9 CONFIRMADO; mecanismo PROPOSTA, §5.1)
+- Dado um áudio denunciado, quando a denúncia é criada, então ela fica registrada mesmo que a cópia falhe; a evidência nasce `pendente` e vira `copiada` quando o arquivo existe em `report-evidence` (conferido pela API do Storage).
+- Dado que a cópia falha, quando o job é reprocessado, então tenta de novo com espera crescente; após 10 falhas vira `falhou`, aparece no painel admin e vai para `admin_audit`.
+- Dado uma denúncia resolvida (arquivada, advertência, suspensão, banimento) ou 89 dias da cópia, quando o job de limpeza roda, então **o arquivo não existe mais** no bucket (download pela API → 404 e listagem do caminho vazia), a evidência fica `expirada` e há registro em `admin_audit`. Máximo absoluto: 90 dias (1 dia de margem para novas tentativas).
+- Dado que substituo ou excluo meu áudio, quando o job roda, então o arquivo anterior não existe mais em `profile-audio` (exceto se houver cópia pendente: a exclusão espera a cópia terminar).
+- Dado staging com mais de 1 h sem finalização, quando o job roda, então o arquivo não existe mais.
+- Dado a exclusão da minha conta, quando `delete-account` termina, então nenhum arquivo meu existe em `profile-audio` (`staging/` e `final/`); as cópias em `report-evidence` ficam até resolver/90 dias (C-9, OQ-16).
 
 ## 3. Lista de perguntas do perfil (original, PROPOSTA)
 
@@ -205,8 +214,19 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 - `like_comments`: autor, alvo (pessoa), tipo do alvo `foto|resposta|audio`, referência, comentário ≤ 140, oculto, data. Some com bloqueio/exclusão.
 - `icebreaker_games`: match, pergunta, quem enviou, respostas de cada lado, datas de resposta, `revealed_at`, status (`aberta`, `revelada`, `expirada`). RLS sem leitura direta; leitura só por RPC que esconde a resposta do outro até a revelação.
 - Bucket privado `profile-audio`: `staging/<perfil>/…` (escrita só por link de upload assinado) e `final/<perfil>/…` (escrita só pela Edge Function `finalize-profile-audio`); link de leitura assinado curto (PROPOSTA 10 min) emitido por RPC que confere as mesmas regras de quem pode ver o perfil.
-- Cópia de áudio denunciado (C-9): ao criar a denúncia, o servidor copia o arquivo para o bucket privado `report-evidence` (`audio/<denúncia>/…`, só admin lê, leitura auditada) e grava em `report_evidence` o caminho, a pergunta e `purge_after` = criação + 90 dias. A limpeza agendada (`private.purge_expired`) apaga a cópia quando a denúncia é resolvida (arquivada, advertência, suspensão ou banimento) ou em 90 dias, o que vier primeiro. A exclusão da conta do autor **não** apaga a cópia antes disso (segue a OQ-16, prazo máximo de 90 dias).
+- Cópia de áudio denunciado (C-9): bucket privado `report-evidence` (`audio/<denúncia>/…`); sem políticas de leitura/escrita para usuários (só service role); admin ouve por link assinado emitido por RPC auditada. `report_evidence` guarda caminho, pergunta, `evidence_status` (`pendente`, `copiada`, `falhou`, `expirada`) e `purge_after` = cópia + 89 dias. Mecanismo em §5.1.
 - Novos códigos de erro: `prompt_required`, `prompt_limit`, `prompt_duplicate`, `answer_not_allowed`, `audio_limit`, `audio_invalid`, `audio_too_long`, `audio_too_short`, `audio_too_large`, `invalid_option`, `height_invalid`, `profession_invalid`, `daily_like_limit`, `game_limit`, `game_expired`, `question_unavailable`.
+
+### 5.1 Operações de arquivo (PROPOSTA, sem custo)
+
+SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects` deixa o arquivo). Por isso:
+
+- **Fila `private.storage_jobs`** (sem acesso de cliente): operação `copy_to_evidence` | `delete`, bucket, caminho, destino, referência (denúncia/resposta/perfil), `depends_on` (job que precisa terminar antes), tentativas, `next_attempt_at`, `last_error`, `done_at`, status (`pendente`, `feito`, `falhou`).
+- **Quem enfileira (SQL, na mesma transação):** `report_user` com áudio → `copy_to_evidence` e marca o original com `evidence_hold`; trocar/excluir resposta em áudio → `delete` do arquivo anterior com `depends_on` da cópia pendente, se houver; `private.purge_expired` (pg_cron) → `delete` da cópia para denúncia resolvida ou `purge_after` vencido, e `delete` de `staging/` com mais de 1 h.
+- **Quem executa:** Edge Function `storage-janitor` (service role) pela API do Storage: copia/apaga e **confere** o resultado (copy → download do destino OK; delete → download 404 e listagem vazia); só então marca `feito` e atualiza a evidência. Chamada por pg_cron a cada 5 min via `pg_net` (`net.http_post`, segredo no Vault; local, sem custo) e também logo após a denúncia. Idempotente (apagar o que já não existe = `feito`).
+- **Falha:** espera crescente (1, 5, 30 min, 2 h, 6 h…), máximo 10 tentativas → `falhou`, alerta no painel admin; cada `feito`/`falhou` grava `admin_audit` sem conteúdo. A denúncia nunca é desfeita por falha da cópia.
+- **Exclusão de conta:** `delete-account` (que já apaga fotos pela API do Storage) passa a apagar também `profile-audio/staging/<perfil>` e `final/<perfil>`, depois das cópias pendentes; **não** apaga `report-evidence` (C-9).
+- Substitui a referência ao "N-02" (pendência sem rotina) para os arquivos deste marco.
 
 ## 6. Privacidade e LGPD (PROPOSTA; jurídico depois)
 
@@ -219,7 +239,7 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 | Jogo | Só os dois do match, conforme a revelação | Some com bloqueio/desfazer/exclusão (D-08). |
 
 - Classificação: PROPOSTA — nenhum campo novo é dado sensível do art. 5º II (sem religião, política, saúde). Hábitos (cigarro, bebida, atividade) e voz: confirmação jurídica em OQ-D21-08. Voz não é usada para identificar ninguém (sem processamento biométrico).
-- Base legal: execução do serviço que a pessoa escolhe preencher; tudo opcional exceto 1 resposta em texto e a intenção. Exclusão: editar/apagar a qualquer momento; exclusão de conta apaga respostas, áudio (arquivo no bucket), campos, comentários e jogos; substituir o áudio apaga o arquivo anterior; órfãos na limpeza N-02. Cópias de denúncia seguem a OQ-16; **a cópia do áudio denunciado fica até a denúncia ser resolvida, no máximo 90 dias** (C-9), e é apagada pela limpeza agendada.
+- Base legal: execução do serviço que a pessoa escolhe preencher; tudo opcional exceto 1 resposta em texto e a intenção. Exclusão: editar/apagar a qualquer momento; exclusão de conta apaga respostas, áudio (arquivo no bucket), campos, comentários e jogos; substituir o áudio apaga o arquivo anterior (§5.1). Cópias de denúncia seguem a OQ-16; **a cópia do áudio denunciado fica até a denúncia ser resolvida, no máximo 90 dias** (C-9), e é apagada pela limpeza agendada.
 - **Microfone:** `android.permission.RECORD_AUDIO` está em `blockedPermissions` no `apps/mobile/app.json` desde o M6 (minimização). Liberar é mudança de privacidade e o PR que liberar deve, no mesmo PR: atualizar `docs/M6/loja-e-juridico/GOOGLE-PLAY-SEGURANCA-DE-DADOS.md` (áudio/gravações de voz: coletado, opcional, exibido a outros usuários, apagável), a `POLITICA-DE-PRIVACIDADE.md` (áudio, finalidade, retenção) e o `CHECKLIST-REVISAO-JURIDICA.md`. Deve funcionar no Expo Go SDK 58 com `expo-audio` (o dev confere a versão embutida; o `blockedPermissions` só vale nos builds, não no Expo Go).
 
 ## 7. Moderação
@@ -235,7 +255,7 @@ Sem custo (Supabase local; bucket dentro do plano gratuito — 1 MB por perfil),
 
 | PR | Escopo | Histórias |
 | -- | ------ | --------- |
-| M9-A backend | Catálogos + seed, respostas, detalhes, enum de intenção e score, filtro, contador diário, curtida com comentário, jogo, bucket `profile-audio` + RPC de link assinado, moderação do admin, denúncia/evidência, exclusão/retenção, pgTAP (inclui concorrência do limite e não vazamento do jogo) | US-52..70 (servidor) |
+| M9-A backend | Catálogos + seed, fila `storage_jobs` + Edge Functions `finalize-profile-audio` e `storage-janitor` (pg_cron + pg_net), `delete-account` com `profile-audio`, respostas, detalhes, enum de intenção e score, filtro, contador diário, curtida com comentário, jogo, bucket `profile-audio` + RPC de link assinado, moderação do admin, denúncia/evidência, exclusão/retenção, pgTAP (inclui concorrência do limite e não vazamento do jogo) | US-52..71 (servidor) |
 | M9-B app perfil/onboarding | Passo de respostas no onboarding, campos novos com visibilidade, edição | US-52, 55–60 |
 | M9-C app áudio | Liberar `RECORD_AUDIO`, gravar/ouvir/regravar/excluir, player acessível, documentos de loja/privacidade | US-53, 54 |
 | M9-D app Descobrir | Card detalhado, filtro de intenção, contador e limite, curtir isto + comentário, comentário no topo do chat | US-61–65 |
@@ -257,7 +277,7 @@ Gate: critérios acima com evidência; testes de privacidade (campo oculto, rest
 
 ## 10. Notas para o QA
 
-Virada do dia (23:59:59 × 00:00:00 America/Recife); 26 curtidas paralelas; limite pela API sem o app; curtida com comentário conta 1; jogo: ler pela API antes da revelação não traz a resposta do outro; bloqueio/desfazer match no meio do jogo; não lidas inalteradas; áudio: tipo/tamanho falsos, 31 s e 3 min pela API (inclusive com `mvhd` adulterado), taxa de bits baixa, negar microfone, link assinado para bloqueado/inativo/fora do feed, link vencido, arquivo apagado ao substituir e ao excluir conta; TalkBack e sem autoplay; campo oculto ausente nas RPCs; nenhuma RPC do painel do restaurante traz os dados novos; conteúdo oculto pela moderação ausente para outros; dados só sintéticos (regra 9).
+Virada do dia (23:59:59 × 00:00:00 America/Recife); 26 curtidas paralelas; limite pela API sem o app; curtida com comentário conta 1; jogo: ler pela API antes da revelação não traz a resposta do outro; bloqueio/desfazer match no meio do jogo; não lidas inalteradas; áudio: tipo/tamanho falsos, 31 s e 3 min pela API (inclusive com `mvhd` adulterado), taxa de bits baixa, `stsz`≠`stts` e offsets de `stco` fora do `mdat`; arquivos: depois de cada job, conferir pela API do Storage (download 404 + listagem vazia) — resolução, 89/90 dias (relógio adiantado), staging > 1 h, substituição, exclusão de conta; falha simulada do Storage → denúncia registrada, evidência `pendente`, tentativas e `falhou` após 10; pgTAP: políticas do bucket `report-evidence` (usuário não lê, não lista, não grava; admin só por RPC auditada) e enfileiramento dos jobs; negar microfone, link assinado para bloqueado/inativo/fora do feed, link vencido, arquivo apagado ao substituir e ao excluir conta; TalkBack e sem autoplay; campo oculto ausente nas RPCs; nenhuma RPC do painel do restaurante traz os dados novos; conteúdo oculto pela moderação ausente para outros; dados só sintéticos (regra 9).
 
 ## 11. Fora de escopo
 
@@ -279,4 +299,5 @@ Mensagens de voz no chat (não pedido), vídeo, transcrição automática, moder
 | OQ-D21-10 | 25/dia **FECHADO (C-6)**; jogo: 1 aberto / 3 por dia / 7 dias segue PROPOSTA. |
 | OQ-D21-11 | Outros campos viram filtro depois (altura, filhos, hábitos)? (PROPOSTA: não neste marco.) |
 | OQ-D21-12 | Avisos de curtida com comentário e de pergunta do jogo dependem de push (FCM, PENDENTE DE APROVAÇÃO). (PROPOSTA: sem push; só no app.) |
+| OQ-D21-14 | Para `amizade`, o "quero conhecer" (gênero) continua valendo (PROPOSTA) ou é ignorado? |
 | ~~OQ-D21-13~~ | **FECHADA (C-9):** até resolver a denúncia, máx. 90 dias. |

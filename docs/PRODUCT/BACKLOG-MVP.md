@@ -92,7 +92,7 @@ Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D1
 
 ## Épico E11 — Perfis completos e quebra-gelo (D-21; Marco 9 aprovado em D-22)
 
-Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUESTIONS (OQ-D21-01..13) em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`.
+Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUESTIONS (OQ-D21-01..14) em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`.
 
 | ID    | História | Status |
 | ----- | -------- | ------ |
@@ -114,7 +114,8 @@ Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUEST
 | US-67 | Responder; revelação só quando os dois responderam | aprovado no M9 (D-22); detalhes PROPOSTA |
 | US-68 | Jogo não conta como não lida nem no limite de mensagens | aprovado no M9 (D-22); detalhes PROPOSTA |
 | US-69 | Denúncia, bloqueio e exclusão no jogo | aprovado no M9 (D-22); detalhes PROPOSTA |
-| US-70 | Admin modera respostas, áudio, profissão, comentários e jogo | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-70 | Admin modera respostas, áudio (ouve a cópia da denúncia), profissão, comentários e jogo | aprovado no M9 (D-22); detalhes PROPOSTA |
+| US-71 | Arquivos de áudio copiados/apagados de verdade (fila + `storage-janitor`; cópia de denúncia até resolver, máx. 90 dias) | aprovado no M9 (D-22); mecanismo PROPOSTA |
 
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 
