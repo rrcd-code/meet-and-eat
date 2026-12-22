@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(170);
+select plan(183);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro (quem vê) · B homem namoro · C homem casual · D homem ainda_descobrindo · H homem namoro (bloqueia)
@@ -26,32 +26,33 @@ insert into auth.users (id, email) values
   ('a1000000-0000-4000-8000-000000000011', 'm9a1-11@example.test'),
   ('a1000000-0000-4000-8000-000000000012', 'm9a1-12@example.test'),
   ('a1000000-0000-4000-8000-000000000013', 'm9a1-13@example.test'),
-  ('a2000000-0000-4000-8000-000000000001', 'm9a1-14@example.test'),
-  ('a2000000-0000-4000-8000-000000000002', 'm9a1-15@example.test'),
-  ('a2000000-0000-4000-8000-000000000003', 'm9a1-16@example.test'),
-  ('a2000000-0000-4000-8000-000000000004', 'm9a1-17@example.test'),
-  ('a2000000-0000-4000-8000-000000000005', 'm9a1-18@example.test'),
-  ('a2000000-0000-4000-8000-000000000006', 'm9a1-19@example.test'),
-  ('a2000000-0000-4000-8000-000000000007', 'm9a1-20@example.test'),
-  ('a2000000-0000-4000-8000-000000000008', 'm9a1-21@example.test'),
-  ('a2000000-0000-4000-8000-000000000009', 'm9a1-22@example.test'),
-  ('a2000000-0000-4000-8000-000000000010', 'm9a1-23@example.test'),
-  ('a2000000-0000-4000-8000-000000000011', 'm9a1-24@example.test'),
-  ('a2000000-0000-4000-8000-000000000012', 'm9a1-25@example.test'),
-  ('a2000000-0000-4000-8000-000000000013', 'm9a1-26@example.test'),
-  ('a2000000-0000-4000-8000-000000000014', 'm9a1-27@example.test'),
-  ('a2000000-0000-4000-8000-000000000015', 'm9a1-28@example.test'),
-  ('a2000000-0000-4000-8000-000000000016', 'm9a1-29@example.test'),
-  ('a2000000-0000-4000-8000-000000000017', 'm9a1-30@example.test'),
-  ('a2000000-0000-4000-8000-000000000018', 'm9a1-31@example.test'),
-  ('a2000000-0000-4000-8000-000000000019', 'm9a1-32@example.test'),
-  ('a2000000-0000-4000-8000-000000000020', 'm9a1-33@example.test'),
-  ('a2000000-0000-4000-8000-000000000021', 'm9a1-34@example.test'),
-  ('a2000000-0000-4000-8000-000000000022', 'm9a1-35@example.test'),
-  ('a2000000-0000-4000-8000-000000000023', 'm9a1-36@example.test'),
-  ('a2000000-0000-4000-8000-000000000024', 'm9a1-37@example.test'),
-  ('a2000000-0000-4000-8000-000000000025', 'm9a1-38@example.test'),
-  ('a2000000-0000-4000-8000-000000000026', 'm9a1-39@example.test');
+  ('a1000000-0000-4000-8000-000000000014', 'm9a1-14@example.test'),
+  ('a2000000-0000-4000-8000-000000000001', 'm9a1-15@example.test'),
+  ('a2000000-0000-4000-8000-000000000002', 'm9a1-16@example.test'),
+  ('a2000000-0000-4000-8000-000000000003', 'm9a1-17@example.test'),
+  ('a2000000-0000-4000-8000-000000000004', 'm9a1-18@example.test'),
+  ('a2000000-0000-4000-8000-000000000005', 'm9a1-19@example.test'),
+  ('a2000000-0000-4000-8000-000000000006', 'm9a1-20@example.test'),
+  ('a2000000-0000-4000-8000-000000000007', 'm9a1-21@example.test'),
+  ('a2000000-0000-4000-8000-000000000008', 'm9a1-22@example.test'),
+  ('a2000000-0000-4000-8000-000000000009', 'm9a1-23@example.test'),
+  ('a2000000-0000-4000-8000-000000000010', 'm9a1-24@example.test'),
+  ('a2000000-0000-4000-8000-000000000011', 'm9a1-25@example.test'),
+  ('a2000000-0000-4000-8000-000000000012', 'm9a1-26@example.test'),
+  ('a2000000-0000-4000-8000-000000000013', 'm9a1-27@example.test'),
+  ('a2000000-0000-4000-8000-000000000014', 'm9a1-28@example.test'),
+  ('a2000000-0000-4000-8000-000000000015', 'm9a1-29@example.test'),
+  ('a2000000-0000-4000-8000-000000000016', 'm9a1-30@example.test'),
+  ('a2000000-0000-4000-8000-000000000017', 'm9a1-31@example.test'),
+  ('a2000000-0000-4000-8000-000000000018', 'm9a1-32@example.test'),
+  ('a2000000-0000-4000-8000-000000000019', 'm9a1-33@example.test'),
+  ('a2000000-0000-4000-8000-000000000020', 'm9a1-34@example.test'),
+  ('a2000000-0000-4000-8000-000000000021', 'm9a1-35@example.test'),
+  ('a2000000-0000-4000-8000-000000000022', 'm9a1-36@example.test'),
+  ('a2000000-0000-4000-8000-000000000023', 'm9a1-37@example.test'),
+  ('a2000000-0000-4000-8000-000000000024', 'm9a1-38@example.test'),
+  ('a2000000-0000-4000-8000-000000000025', 'm9a1-39@example.test'),
+  ('a2000000-0000-4000-8000-000000000026', 'm9a1-40@example.test');
 update public.profiles set status = 'active', display_name = 'Pessoa M9' where id::text like 'a_000000%';
 update public.profiles set status = 'pending_onboarding' where id = 'a1000000-0000-4000-8000-000000000010';
 update public.profiles set platform_role = 'restaurant_operator' where id = 'a1000000-0000-4000-8000-000000000001';
@@ -63,7 +64,7 @@ update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat
 update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id in ('a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000f', 'a1000000-0000-4000-8000-000000000012', 'a1000000-0000-4000-8000-000000000013');
 update public.profile_private set seeking = '{homem}' where profile_id = 'a1000000-0000-4000-8000-000000000072';
 update public.profile_private set lat_rounded = -7.10, lng_rounded = -34.84
-  where profile_id in ('a1000000-0000-4000-8000-000000000012', 'a1000000-0000-4000-8000-000000000013') or profile_id::text like 'a2000000%';
+  where profile_id in ('a1000000-0000-4000-8000-000000000012', 'a1000000-0000-4000-8000-000000000013', 'a1000000-0000-4000-8000-000000000014') or profile_id::text like 'a2000000%';
 insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
 select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'namoro_serio'
 from public.profiles where id::text like 'a_000000%' and id <> 'a1000000-0000-4000-8000-000000000010';
@@ -458,6 +459,51 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
 select lives_ok($$ select public.unmatch((select match_id from public.get_my_matches() limit 1)) $$, 'L desfaz o match');
 select results_eq($$ select used from public.daily_like_counters $$, $$ values (26) $$, 'desfazer match/bloqueio não devolve curtida');
+-- ---------------------------------------------------------------- marca de moderação: apagar e recriar (QA #40)
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé quentinho');
+  select public.save_profile_prompt('cafe_domingo', 'Sem celular na mesa');
+  select public.set_profile_details('{"profession":"Barista"}') $$, 'W responde duas perguntas e informa a profissão');
+reset role;
+insert into ref select 'w_rua', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'comida_rua';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_rua'), true, 'conteúdo impróprio');
+  select public.admin_moderate_content('profissao', 'a1000000-0000-4000-8000-000000000014', true, 'profissão imprópria') $$, 'admin oculta a resposta e a profissão de W');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ select public.delete_profile_prompt((select id from ref where k = 'w_rua')) $$, 'W apaga a resposta oculta');
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé quentinho') $$, 'W recria a mesma pergunta com o mesmo texto');
+select lives_ok($$ select public.save_profile_prompt('piquenique', 'Queijo coalho') $$, 'W responde outra pergunta');
+select lives_ok($$ select public.set_profile_details('{}'); select public.set_profile_details('{"profession":"Barista de café"}') $$,
+  'W apaga e informa de novo a profissão');
+select results_eq($$ select bool_or((p->>'hidden_by_moderation')::boolean) filter (where p->>'prompt_key' = 'comida_rua'),
+  bool_or((p->>'hidden_by_moderation')::boolean) filter (where p->>'prompt_key' = 'piquenique'),
+  bool_or((p->>'hidden_by_moderation')::boolean) filter (where p->>'prompt_key' = 'cafe_domingo')
+  from jsonb_array_elements(public.get_my_profile_extras()->'prompts') p $$,
+  $$ values (true, false, false) $$, 'autor vê a resposta recriada pendente de revisão; outras perguntas normais');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select results_eq($$ select (select array_agg(p->>'prompt_key' order by p->>'prompt_key') from jsonb_array_elements(c->'prompts') p)::text,
+  c->'details' ? 'profession' from (select public.get_profile_card('a1000000-0000-4000-8000-000000000014') c) x $$,
+  $$ values ('{cafe_domingo,piquenique}'::text, false) $$,
+  'apagar e recriar não reexibe: resposta e profissão novas nascem ocultas; outra pergunta não é afetada');
+reset role;
+select is((select count(*)::int from private.moderation_holds where profile_id = 'a1000000-0000-4000-8000-000000000014'), 2, 'marcas de moderação gravadas (pergunta e profissão)');
+insert into ref select 'w_rua2', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'comida_rua';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_rua2'), false) $$, 'admin revisa e reexibe');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ select public.delete_profile_prompt((select id from ref where k = 'w_rua2'));
+  select public.save_profile_prompt('comida_rua', 'Acarajé da baiana') $$, 'depois da reexibição, W recria a resposta');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select ok(exists (select 1 from jsonb_array_elements((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'prompts') p where p->>'prompt_key' = 'comida_rua'),
+  'sem marca: resposta nova aparece');
+select ok(not ((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'details' ? 'profession'), 'profissão segue pendente até o admin reexibir');
 -- ---------------------------------------------------------------- exclusão (D-08)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000011","role":"authenticated"}', true);

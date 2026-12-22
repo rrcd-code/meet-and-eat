@@ -380,6 +380,51 @@ create policy daily_like_counters_select_own on public.daily_like_counters
 -- like_comments: sem leitura direta (quem recebe lê pelo feed/chat; admin por RPC auditada)
 
 -- ---------------------------------------------------------------------------
+-- 6b. Marcas de moderação (QA #40, PROPOSTA DECISION-LOG M9A1-02): ao ocultar, o admin deixa uma marca por pessoa
+--     + pergunta (`prompt:<chave>`), `profession` ou `audio`. A marca sobrevive à exclusão da resposta: qualquer
+--     resposta/valor novo nesse escopo já nasce oculto (pendente de revisão) até o admin reexibir, o que apaga a
+--     marca. Outras perguntas não são afetadas. Sem acesso de cliente.
+-- ---------------------------------------------------------------------------
+create table private.moderation_holds (
+  profile_id uuid not null references public.profiles (id) on delete cascade,
+  scope text not null check (scope ~ '^(prompt:[a-z0-9_]{2,40}|profession|audio)$'),
+  held_by uuid references public.profiles (id) on delete set null,
+  note text,
+  created_at timestamptz not null default now(),
+  primary key (profile_id, scope)
+);
+
+revoke all on private.moderation_holds from public, anon, authenticated;
+
+create function private.moderation_held(p_profile uuid, p_scope text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select exists (select 1 from private.moderation_holds where profile_id = p_profile and scope = p_scope) $$;
+
+revoke all on function private.moderation_held(uuid, text) from public, anon, authenticated;
+
+create function private.set_moderation_hold(p_profile uuid, p_scope text, p_hide boolean, p_by uuid, p_note text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_hide then
+    insert into private.moderation_holds (profile_id, scope, held_by, note) values (p_profile, p_scope, p_by, p_note)
+    on conflict (profile_id, scope) do update set held_by = excluded.held_by, note = excluded.note, created_at = now();
+  else
+    delete from private.moderation_holds where profile_id = p_profile and scope = p_scope;
+  end if;
+end;
+$$;
+
+revoke all on function private.set_moderation_hold(uuid, text, boolean, uuid, text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- 7. RPCs do dono: respostas (US-52)
 -- ---------------------------------------------------------------------------
 -- Cria (p_answer_id null) ou edita uma resposta em texto; troca de pergunta permitida.
@@ -426,14 +471,22 @@ begin
     end if;
     select min(g)::smallint into v_pos from generate_series(1, 3) g
       where not exists (select 1 from public.profile_prompt_answers where profile_id = v_uid and position = g);
-    insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text)
-      values (v_uid, p_prompt_key, v_pos, 'texto', v_text)
+    -- pergunta com marca de moderação: a resposta nova nasce oculta (pendente de revisão)
+    insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text, hidden_at, hidden_by, hidden_note)
+      select v_uid, p_prompt_key, v_pos, 'texto', v_text,
+        case when h.scope is not null then now() end, h.held_by,
+        case when h.scope is not null then 'pendente de revisão (marca de moderação)' end
+      from (select 1) one
+      left join private.moderation_holds h on h.profile_id = v_uid and h.scope = 'prompt:' || p_prompt_key
       returning id into v_id;
   else
     -- QA #40 P1: editar NUNCA reexibe. Resposta oculta pela moderação continua oculta (o autor vê "oculto pela
     -- moderação") até o admin reexibir (admin_moderate_content … false), que revisa o texto atual.
     update public.profile_prompt_answers
-      set prompt_key = p_prompt_key, answer_text = v_text
+      set prompt_key = p_prompt_key, answer_text = v_text,
+          hidden_at = coalesce(hidden_at, case when private.moderation_held(v_uid, 'prompt:' || p_prompt_key) then now() end),
+          hidden_note = case when hidden_at is null and private.moderation_held(v_uid, 'prompt:' || p_prompt_key)
+            then 'pendente de revisão (marca de moderação)' else hidden_note end
       where id = p_answer_id
       returning id into v_id;
   end if;
@@ -563,6 +616,11 @@ begin
     height_cm = excluded.height_cm, sign = excluded.sign, has_children = excluded.has_children,
     children_plans = excluded.children_plans, profession = excluded.profession, education = excluded.education,
     hidden_fields = excluded.hidden_fields;
+  -- profissão com marca de moderação: valor novo nasce oculto (pendente de revisão)
+  update public.profile_details
+    set profession_hidden_at = now(), profession_hidden_note = 'pendente de revisão (marca de moderação)'
+    where profile_id = v_uid and profession is not null and profession_hidden_at is null
+      and private.moderation_held(v_uid, 'profession');
     -- QA #40 P1: trocar a profissão NUNCA reexibe; a ocultação da moderação fica até o admin reexibir
 end;
 $$;
@@ -1278,6 +1336,7 @@ begin
     delete from public.discovery_filters where profile_id = new.id;
     delete from public.daily_like_counters where profile_id = new.id;
     delete from public.like_comments where actor_id = new.id or target_id = new.id;
+    delete from private.moderation_holds where profile_id = new.id;
   end if;
   return null;
 end;
@@ -1498,6 +1557,16 @@ begin
       where id = p_id and comment is not null returning actor_id into v_owner;
   end if;
   if v_owner is null then perform private.biz_error('content_unavailable'); end if;
+  -- marca de moderação (sobrevive à exclusão da resposta); reexibir apaga a marca
+  if p_kind = 'resposta' then
+    perform private.set_moderation_hold(v_owner, 'prompt:' || a.prompt_key, p_hide, v_uid, v_note)
+      from public.profile_prompt_answers a where a.id = p_id;
+    if exists (select 1 from public.profile_prompt_answers where id = p_id and kind = 'audio') then
+      perform private.set_moderation_hold(v_owner, 'audio', p_hide, v_uid, v_note);
+    end if;
+  elsif p_kind = 'profissao' then
+    perform private.set_moderation_hold(v_owner, 'profession', p_hide, v_uid, v_note);
+  end if;
   perform private.admin_audit(case when p_hide then 'content_hidden' else 'content_unhidden' end,
     case p_kind when 'resposta' then 'profile_prompt_answers' when 'profissao' then 'profile_details' else 'like_comments' end,
     p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', v_owner, 'note', v_note));
