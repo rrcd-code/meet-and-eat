@@ -6,6 +6,7 @@ import {
   lastClosedMonth,
   lastD30Month,
   lastDay,
+  memberRoleLabel,
   monthsBetween,
   validateHours,
   validateMonthRange,
@@ -101,5 +102,14 @@ describe('meses das métricas (só meses fechados, até 12)', () => {
     expect(validateMonthRange('2026-05', '2026-03', '2026-11')).toMatch(/antes/);
     expect(monthsBetween('2025-12', '2026-11')).toBe(12);
     expect(lastDay('2028-02')).toBe('2028-02-29');
+  });
+});
+
+describe('papel do membro do restaurante (Marco 8-A)', () => {
+  it('traduz os três papéis e mostra traço para ausente', () => {
+    expect(memberRoleLabel('dono')).toBe('Dono');
+    expect(memberRoleLabel('gerente')).toBe('Gerente');
+    expect(memberRoleLabel('funcionario')).toBe('Funcionário');
+    expect(memberRoleLabel(undefined)).toBe('—');
   });
 });

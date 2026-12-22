@@ -6,6 +6,7 @@ import {
   inviteOperator,
   listOperators,
   listRestaurants,
+  memberRoleLabel,
   unlinkOperator,
   type OperatorRow,
 } from '../lib/admin';
@@ -66,6 +67,7 @@ export function OperatorsTab() {
               <th scope="col">Nome</th>
               <th scope="col">E-mail</th>
               <th scope="col">Restaurante</th>
+              <th scope="col">Papel</th>
               <th scope="col">Vinculado em</th>
               <th scope="col">Ações</th>
             </tr>
@@ -76,6 +78,7 @@ export function OperatorsTab() {
                 <td>{op.display_name ?? '—'}</td>
                 <td>{op.email ?? '—'}</td>
                 <td>{op.restaurant_name}</td>
+                <td>{memberRoleLabel(op.member_role)}</td>
                 <td>
                   <time dateTime={op.linked_at}>{formatDateTime(op.linked_at)}</time>
                 </td>

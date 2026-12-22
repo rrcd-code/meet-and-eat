@@ -31,7 +31,7 @@ Fora do escopo (não pedido): pedido/compra de pratos pelo app, pagamento, sinal
 ## 2. Dependências e premissas
 
 - Depende do M4 (propostas de encontro e `reservation_requests`, mergeados) e do painel do restaurante (`restaurant_members`, papel único `operator`).
-- **Papéis do restaurante (CONFIRMADO, C-6):** `dono`, `gerente`, `funcionario` em `restaurant_members.role` (hoje só `operator`). Isso tira gerente/funcionário do *Won't* **apenas** para o cardápio; mesas e ocorrências seguem fora. Migração dos vínculos atuais: `operator` → `dono`; admin convida o dono, o dono convida gerente/funcionário (PROPOSTA; OQ-D18-10). Quem pode decidir pedidos de reserva e surpresas: dono e gerente; o funcionário lê os detalhes da surpresa necessários para executar o serviço (tipo, limites, observação moderada, status), mas não aceita nem recusa (PROPOSTA).
+- **Papéis do restaurante (CONFIRMADO, C-6):** `dono`, `gerente`, `funcionario` em `restaurant_members.role` (hoje só `operator`). Isso tira gerente/funcionário do *Won't* **apenas** para o cardápio; mesas e ocorrências seguem fora. Migração dos vínculos atuais: `operator` → `dono`; admin convida o dono, o dono convida gerente/funcionário (**CONFIRMADO** pelo usuário em 2026-12-22; OQ-D18-10 respondida). Quem pode decidir pedidos de reserva e surpresas: dono e gerente; o funcionário lê os detalhes da surpresa necessários para executar o serviço (tipo, limites, observação moderada, status), mas não aceita nem recusa (PROPOSTA).
 - Restrições alimentares são privadas e nunca vão para outro usuário nem para restaurantes (US-07, US-23, OQ-06b). Esta regra **continua valendo** e limita o filtro do casal (US-37).
 - Notificações: **só no app** (lista/badge nas abas Matches/Planejar e no painel). Push fica para quando o FCM for aprovado (PR #4 P2).
 
@@ -160,11 +160,11 @@ Gate: testes de papel (dono/gerente/funcionário) e de acesso cruzado do cardáp
 | -- | -------- | -------- |
 | OQ-D18-01 | Quem edita o cardápio? | **RESPONDIDA** (C-6): dono e gerente editam; funcionário só vê e muda disponibilidade |
 | OQ-D18-02 | Selo "bom para os dois"? | **RESPONDIDA** (C-8): não |
-| OQ-D18-03 | Preço obrigatório ou "sob consulta"? | OPEN QUESTION — padrão PROPOSTA: obrigatório |
-| OQ-D18-04 | Bucket das fotos do cardápio | OPEN QUESTION — padrão PROPOSTA: leitura pública, upload só por dono/gerente |
+| OQ-D18-03 | Preço obrigatório ou "sob consulta"? | OPEN QUESTION — padrão PROPOSTA: obrigatório (implementado assim no M8-A) |
+| OQ-D18-04 | Bucket das fotos do cardápio | OPEN QUESTION — padrão PROPOSTA: leitura pública, upload só por dono/gerente (implementado assim no M8-A) |
 | OQ-D18-05 | Prazos (revogar 2 h; convidado 24 h/6 h; restaurante 3 h; criar 12 h) | OPEN QUESTION — padrão PROPOSTA: os valores acima, em `app_config` |
 | OQ-D18-06 | Os dois podem fazer surpresa no mesmo encontro? | OPEN QUESTION — padrão PROPOSTA: uma surpresa por reserva |
 | OQ-D18-07 | Tipos e limites | **RESPONDIDA** (C-7): listas fechadas + observação curta moderada |
 | OQ-D18-08 | Jurídico: base legal, papel do restaurante, retenção | **Decidir depois** (usuário) — checklist jurídico do M6 |
 | OQ-D18-09 | Aprovar o Marco 8? | **RESPONDIDA** (C-5, D-19): aprovado |
-| OQ-D18-10 | Vínculos `operator` existentes viram `dono`? Quem convida cada papel? | OPEN QUESTION (aguarda confirmação do usuário) — padrão PROPOSTA: `operator` → `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário (auditado) |
+| OQ-D18-10 | Vínculos `operator` existentes viram `dono`? Quem convida cada papel? | **RESPONDIDA** (usuário, 2026-12-22): `operator` → `dono`; o admin da plataforma convida o dono; o dono convida gerente e funcionário (auditado). Implementado no M8-A (DECISION-LOG M8A-01) |

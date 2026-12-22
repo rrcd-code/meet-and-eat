@@ -1,6 +1,6 @@
 # Status da Operação
 
-**Estado (2026-12-18):**
+**Estado (2026-12-22):**
 
 | Marco                        | Estado                                                                                                                                                                                                                           |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,6 +29,7 @@
 - D-15 o último admin ativo não exclui a própria conta (2026-12-17 14:38) — implementado em `fix/db-p3-m5` (aguarda QA/Gatekeeper/merge)
 - D-18 Novas features (2026-12-22): cardápio no encontro, cardápio no painel e surpresa com consentimento — requisitos PROPOSTOS em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md` (US-35..51, OQ-D18-01..10); Marco 8 aprovado em D-19
 - D-19 Marco 8 aprovado (2026-12-22): começa após o merge do UX-4; papéis dono/gerente/funcionário; surpresa com listas fechadas + observação curta moderada; selo "bom para os dois" rejeitado. Padrões PROPOSTA: preço obrigatório, bucket de fotos público, revogar até 2 h, uma surpresa por reserva, funcionário só lê a surpresa (dono/gerente decidem), restaurante vê "para o titular"/"para o acompanhante" sem nome novo. Jurídico: decidir depois
+- OQ-D18-10 respondida (usuário, 2026-12-22): vínculos `operator` viram `dono`; admin convida o dono; dono convida gerente e funcionário (DECISION-LOG M8A-01)
 - D-17 Marco UX (M7) aprovado (2026-12-18 01:19); usuário ausente — padrões adotados: Tinder/Bumble/Hinge/iFood só como referência funcional; só libs do Expo Go; design system em `docs/DESIGN/DESIGN-SYSTEM.md`
 - D-16 Marco 6 aprovado **só para a preparação sem custo** (2026-12-17); gastos, contas, deploy e publicação **não** aprovados. Canal de suporte: OPEN QUESTION. Revisão jurídica: decidir depois.
 
@@ -73,6 +74,9 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - Branch `fix/db-p3-m5` (endurecimento P3 parte 2): `delete-account` com códigos de erro distintos (QA20-2), `dietary_private` só lida com consentimento ativo, `send_message` apara invisíveis das bordas e recusa marca combinante solta. Pendente: mensagem por código na página/app (UI).
 
 ## Próximo passo
+
+**M8-A backend** (`feat/m8a-papeis-cardapio-db`): papéis dono/gerente/funcionário (migração `operator` → `dono`), convite do dono pela `invite-operator`, último dono ativo protegido, cardápio (tabelas, RLS, grants de coluna, RPCs auditadas, moderação do admin), bucket `menu-photos` e seed fictício; 163 testes pgTAP novos. Aguarda QA + Gatekeeper. Depois: painel do cardápio (CRUD + foto sem EXIF + disponibilidade) e M8-B (cardápio no app). OPEN QUESTION M8A-09.
+
 
 Marco UX: UX-2 (PR #26), UX-3 (PR #27) e correção das fotos (PR #28) mergeados. **UX-4** (`feat/ux-4-onboarding-matches-chat` — progresso do onboarding em 7 passos com teclado seguro, matches com carrossel de novos + conversas, chat com bolhas/dias/segurança no cabeçalho, planejar encontro com cartões, dias, resumo fixo e linha do tempo; bug da posição da foto) aguardando QA + Gatekeeper; verificação no aparelho pendente (humana).
 OPEN QUESTIONS PENDENTES DE APROVAÇÃO (DECISION-LOG, seção Marco UX): UX3-OQ-02 (bloqueados/desbloquear), UX3-OQ-03 (baixar meus dados), UX3-OQ-04 (links de termos/política), UX4-OQ-01 (não lida), UX4-OQ-04 (foto de restaurante). Técnicas: UX4-OQ-02 (RPC de última mensagem), UX4-OQ-03 (compactar posições de fotos). Backend: GK27-1/GK28-3 (órfãos e objetos de 14 bytes → N-02).

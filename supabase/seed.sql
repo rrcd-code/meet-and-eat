@@ -49,7 +49,7 @@ update public.profiles
   set platform_role = 'restaurant_operator', status = 'active', display_name = 'Operador Exemplo'
   where id = '0d000000-0000-4000-8000-000000000001';
 insert into public.restaurant_members (restaurant_id, user_id, role)
-select id, '0d000000-0000-4000-8000-000000000001', 'operator' from public.restaurants where name = 'Cozinha Exemplo Mar';
+select id, '0d000000-0000-4000-8000-000000000001', 'dono' from public.restaurants where name = 'Cozinha Exemplo Mar';
 
 -- Admin fictício, SÓ para o ambiente local (Marco 5; mesmo login por código no Mailpit; sem senha).
 -- Fora do local não há seed; criar o primeiro admin no hospedado é OPEN QUESTION (M6). Ver docs/DEVELOPMENT.md.
@@ -73,3 +73,53 @@ values (
 update public.profiles
   set platform_role = 'admin', status = 'active', display_name = 'Admin Exemplo'
   where id = '0a000000-0000-4000-8000-000000000001';
+
+-- Cardápio fictício (Marco 8-A): itens 100% sintéticos, sem foto. Preço em centavos.
+insert into public.menu_categories (restaurant_id, name, position)
+select r.id, c.name, c.position
+from public.restaurants r
+join (values
+  ('Cozinha Exemplo Mar', 'Entradas', 0), ('Cozinha Exemplo Mar', 'Pratos principais', 1),
+  ('Cozinha Exemplo Mar', 'Sobremesas', 2),
+  ('Sushi Teste', 'Combinados', 0), ('Sushi Teste', 'Quentes', 1),
+  ('Boteco Modelo', 'Petiscos', 0),
+  ('Trattoria Demo', 'Massas', 0), ('Trattoria Demo', 'Pizzas', 1),
+  ('Café Protótipo', 'Cafés', 0), ('Café Protótipo', 'Doces', 1),
+  ('Verde Fictício', 'Pratos', 0)
+) as c (restaurant, name, position) on c.restaurant = r.name;
+
+insert into public.menu_items (restaurant_id, category_id, name, description, price_cents, is_available, position)
+select c.restaurant_id, c.id, i.name, i.description, i.price_cents, i.available, i.position
+from public.menu_categories c
+join public.restaurants r on r.id = c.restaurant_id
+join (values
+  ('Cozinha Exemplo Mar', 'Entradas', 'Casquinha de teste', 'Entrada fictícia para o ambiente local', 3200, true, 0),
+  ('Cozinha Exemplo Mar', 'Pratos principais', 'Moqueca exemplo', 'Peixe e camarão (prato fictício), serve 2', 14900, true, 0),
+  ('Cozinha Exemplo Mar', 'Pratos principais', 'Baião de teste', 'Arroz, feijão verde e queijo coalho', 6900, true, 1),
+  ('Cozinha Exemplo Mar', 'Sobremesas', 'Cartola modelo', 'Banana, queijo e canela', 2400, true, 0),
+  ('Cozinha Exemplo Mar', 'Sobremesas', 'Bolo de rolo demo', 'Fatia (item esgotado de exemplo)', 1800, false, 1),
+  ('Sushi Teste', 'Combinados', 'Combinado fictício 20 peças', 'Peças variadas', 8900, true, 0),
+  ('Sushi Teste', 'Quentes', 'Yakissoba de legumes', 'Sem carne', 5400, true, 0),
+  ('Boteco Modelo', 'Petiscos', 'Macaxeira frita', 'Porção', 2900, true, 0),
+  ('Boteco Modelo', 'Petiscos', 'Dadinho de tapioca', 'Com molho de pimenta', 3100, true, 1),
+  ('Trattoria Demo', 'Massas', 'Espaguete ao sugo', 'Molho de tomate e manjericão', 5800, true, 0),
+  ('Trattoria Demo', 'Pizzas', 'Pizza margherita demo', 'Média, 6 fatias', 6400, true, 0),
+  ('Café Protótipo', 'Cafés', 'Café coado', 'Xícara', 900, true, 0),
+  ('Café Protótipo', 'Doces', 'Bolo vegano de cenoura', 'Fatia', 1400, true, 0),
+  ('Verde Fictício', 'Pratos', 'Bowl verde', 'Grãos, folhas e legumes assados', 4800, true, 0)
+) as i (restaurant, category, name, description, price_cents, available, position)
+  on i.restaurant = r.name and i.category = c.name;
+
+insert into public.menu_item_tags (item_id, tag_key)
+select i.id, t.tag
+from public.menu_items i
+join (values
+  ('Casquinha de teste', 'sem_gluten'), ('Moqueca exemplo', 'sem_gluten'), ('Moqueca exemplo', 'para_compartilhar'),
+  ('Baião de teste', 'vegetariano'), ('Cartola modelo', 'vegetariano'),
+  ('Yakissoba de legumes', 'vegetariano'), ('Yakissoba de legumes', 'sem_lactose'),
+  ('Macaxeira frita', 'vegano'), ('Macaxeira frita', 'sem_gluten'), ('Macaxeira frita', 'para_compartilhar'),
+  ('Dadinho de tapioca', 'apimentado'), ('Espaguete ao sugo', 'vegetariano'),
+  ('Pizza margherita demo', 'vegetariano'), ('Café coado', 'vegano'),
+  ('Bolo vegano de cenoura', 'vegano'), ('Bolo vegano de cenoura', 'sem_lactose'),
+  ('Bowl verde', 'vegano'), ('Bowl verde', 'sem_gluten'), ('Bowl verde', 'sem_lactose')
+) as t (item, tag) on t.item = i.name;
