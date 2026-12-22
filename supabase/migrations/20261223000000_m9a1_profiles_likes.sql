@@ -119,7 +119,10 @@ begin
                    'game_open_per_match', 'game_per_day_per_match', 'game_expiry_days', 'audio_url_seconds')
          or jsonb_typeof(new.value -> k) <> 'number'
          or (new.value ->> k)::numeric <> trunc((new.value ->> k)::numeric)
-         or (new.value ->> k)::numeric not between 1 and 1000 then
+         or (new.value ->> k)::numeric not between 1 and 1000
+         -- nunca acima do CHECK da coluna (QA #40 P2): comentário ≤ 140 (like_comments.comment), resposta 2–1000
+         or (k = 'like_comment_max_chars' and (new.value ->> k)::numeric > 140)
+         or (k = 'prompt_answer_max_chars' and (new.value ->> k)::numeric < 2) then
         raise exception 'invalid profile rules' using errcode = '22023';
       end if;
     end loop;
@@ -142,7 +145,10 @@ as $$ select (p_at at time zone 'America/Recife')::date $$;
 revoke all on function private.recife_day(timestamptz) from public, anon, authenticated;
 
 -- Mesmo filtro de contatos do M8C-05/M8C-11 (private.surprise_clean_note): @, links, domínios, 8+ dígitos,
--- nomes de redes/e-mails. LIMITE conhecido: ofuscações passam; o admin oculta depois (US-70).
+-- nomes de redes/e-mails. LIMITE conhecido (sem serviço pago, QA #40 P3): passam números por extenso
+-- ("oito um nove…"), dígitos separados por letras/emoji ou em grupos < 8 em campos diferentes, letras trocadas
+-- por dígitos ("1nsta", "g m a i l" com espaços), homóglifos de outros alfabetos, nomes de usuário sem @ e
+-- domínios fora da lista. Mitigação: denúncia + ocultar pelo admin (US-70); ocultação não volta com edição.
 create function private.has_contact(p text)
 returns boolean
 language sql
@@ -386,7 +392,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := private.require_profile_editor();
-  v_text text := private.clean_user_text(p_answer, 2, private.profile_rule('prompt_answer_max_chars'), 'answer_invalid');
+  v_text text := private.clean_user_text(p_answer, 2, least(private.profile_rule('prompt_answer_max_chars'), 1000), 'answer_invalid');
   v_row public.profile_prompt_answers;
   v_id uuid;
   v_pos smallint;
@@ -424,12 +430,10 @@ begin
       values (v_uid, p_prompt_key, v_pos, 'texto', v_text)
       returning id into v_id;
   else
-    -- texto novo volta a aparecer; texto igual mantém a ocultação da moderação
+    -- QA #40 P1: editar NUNCA reexibe. Resposta oculta pela moderação continua oculta (o autor vê "oculto pela
+    -- moderação") até o admin reexibir (admin_moderate_content … false), que revisa o texto atual.
     update public.profile_prompt_answers
-      set prompt_key = p_prompt_key, answer_text = v_text,
-          hidden_at = case when v_text = answer_text and prompt_key = p_prompt_key then hidden_at end,
-          hidden_by = case when v_text = answer_text and prompt_key = p_prompt_key then hidden_by end,
-          hidden_note = case when v_text = answer_text and prompt_key = p_prompt_key then hidden_note end
+      set prompt_key = p_prompt_key, answer_text = v_text
       where id = p_answer_id
       returning id into v_id;
   end if;
@@ -496,8 +500,8 @@ $$;
 -- 8. RPCs do dono: detalhes, intenção e filtro (US-55..US-60, US-62)
 -- ---------------------------------------------------------------------------
 -- Substitui todos os detalhes (chave ausente/null = vazio, "prefiro não dizer"). p_hidden: campos com
--- "Mostrar no perfil" desligado. Erros: invalid_option, height_invalid, profession_invalid, answer_not_allowed.
-create function public.set_profile_details(p_details jsonb, p_hidden text[] default '{}')
+-- "Mostrar no perfil" desligado; omitido (null) mantém a visibilidade atual (QA #40 P3); '{}' mostra todos. Erros: invalid_option, height_invalid, profession_invalid, answer_not_allowed.
+create function public.set_profile_details(p_details jsonb, p_hidden text[] default null)
 returns void
 language plpgsql
 security definer
@@ -552,16 +556,14 @@ begin
     children_plans, profession, education, hidden_fields)
   values (v_uid, d ->> 'drinking', d ->> 'smoking', d ->> 'exercise', v_height, d ->> 'sign', d ->> 'has_children',
     d ->> 'children_plans', v_prof, d ->> 'education',
-    coalesce((select array_agg(distinct h order by h) from unnest(p_hidden) h), '{}'))
+    case when p_hidden is null then coalesce(v_old.hidden_fields, '{}')
+      else coalesce((select array_agg(distinct h order by h) from unnest(p_hidden) h), '{}') end)
   on conflict (profile_id) do update set
     drinking = excluded.drinking, smoking = excluded.smoking, exercise = excluded.exercise,
     height_cm = excluded.height_cm, sign = excluded.sign, has_children = excluded.has_children,
     children_plans = excluded.children_plans, profession = excluded.profession, education = excluded.education,
-    hidden_fields = excluded.hidden_fields,
-    -- profissão nova volta a aparecer; a mesma continua oculta pela moderação
-    profession_hidden_at = case when excluded.profession is not distinct from t.profession then t.profession_hidden_at end,
-    profession_hidden_by = case when excluded.profession is not distinct from t.profession then t.profession_hidden_by end,
-    profession_hidden_note = case when excluded.profession is not distinct from t.profession then t.profession_hidden_note end;
+    hidden_fields = excluded.hidden_fields;
+    -- QA #40 P1: trocar a profissão NUNCA reexibe; a ocultação da moderação fica até o admin reexibir
 end;
 $$;
 
@@ -920,7 +922,8 @@ begin
         select 1 from public.matches m where m.user_a = least(v_uid, p.id) and m.user_b = greatest(v_uid, p.id)
       )
   ), enriched as (
-    select c.*, private.profile_public_card(c.id) as card,
+    -- QA #40 P3: o card (respostas, detalhes, fotos) só é montado para as linhas que saem (depois do limit)
+    select c.*,
       (select jsonb_build_object('comment', lc.comment, 'target_kind', lc.target_kind, 'target_ref', lc.target_ref,
                 'target_removed', not private.like_target_exists(v_uid, lc.target_kind, lc.target_ref),
                 'created_at', lc.created_at)
@@ -928,6 +931,12 @@ begin
          where lc.actor_id = c.id and lc.target_id = v_uid and lc.comment is not null and lc.hidden_at is null) as lm
     from candidates c
     where (c.s->>'within_radius')::boolean
+  ), page as (
+    select e.* from enriched e
+    order by (e.lm is not null) desc, (e.lm->>'created_at')::timestamptz nulls last, (e.s->>'score')::int desc, e.id
+    limit least(greatest(coalesce(p_limit, 20), 1), 50)
+  ), carded as (
+    select pg.*, private.profile_public_card(pg.id) as card from page pg
   )
   select e.id, e.display_name,
     extract(year from age((now() at time zone 'America/Recife')::date, e.birth_date))::int,
@@ -943,9 +952,8 @@ begin
     (e.card->>'has_audio')::boolean,
     e.card->'photos',
     e.lm
-  from enriched e
-  order by (e.lm is not null) desc, (e.lm->>'created_at')::timestamptz nulls last, (e.s->>'score')::int desc, e.id
-  limit least(greatest(coalesce(p_limit, 20), 1), 50);
+  from carded e
+  order by (e.lm is not null) desc, (e.lm->>'created_at')::timestamptz nulls last, (e.s->>'score')::int desc, e.id;
 end;
 $$;
 
@@ -976,7 +984,7 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 13. Curtir/passar com limite diário e alvo/comentário (US-63, US-64; BR-01, BR-02, US-28)
 --     Assinatura nova com parâmetros opcionais (chamadas antigas com p_target/p_type continuam valendo).
---     Erros novos: daily_like_limit, not_eligible (só a regra da amizade), invalid_option, like_target_invalid,
+--     Erros novos: daily_like_limit, invalid_option, like_target_invalid,
 --     comment_invalid (1–140), answer_not_allowed.
 -- ---------------------------------------------------------------------------
 drop function public.interact(uuid, public.interaction_type);
@@ -1006,12 +1014,9 @@ begin
   if p_type = 'pass' and (p_like_target_kind is not null or p_like_target_ref is not null or p_comment is not null) then
     raise exception 'invalid input' using errcode = '22023';
   end if;
+  -- QA #40 P2: erro único e neutro para qualquer recusa de elegibilidade (amizade, raio, gênero, bloqueio, conta),
+  -- mesma checagem e mesmo caminho: não revela grupo de intenção nem proximidade (o "not_eligible" do US-55 é este)
   if not (select private.visible_candidate(v_uid, p_target)) then
-    -- só a regra da amizade impede (o resto valeria): not_eligible (US-55); demais casos como antes
-    if (select private.eligible_base(v_uid, p_target)) and (select private.within_radius(v_uid, p_target))
-       and not (select private.intent_group_ok(v_uid, p_target)) then
-      perform private.biz_error('not_eligible');
-    end if;
     raise exception 'target not available' using errcode = '42501';
   end if;
 
@@ -1023,7 +1028,7 @@ begin
       perform private.biz_error('like_target_invalid');
     end if;
     if p_comment is not null then
-      v_comment := private.clean_user_text(p_comment, 1, private.profile_rule('like_comment_max_chars'), 'comment_invalid');
+      v_comment := private.clean_user_text(p_comment, 1, least(private.profile_rule('like_comment_max_chars'), 140), 'comment_invalid');
     end if;
   end if;
 

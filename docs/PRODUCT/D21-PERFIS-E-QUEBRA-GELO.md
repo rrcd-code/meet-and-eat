@@ -64,7 +64,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 **US-55 — Intenção.** Valores: `namoro_serio`, `casual`, `amizade`, `ainda_descobrindo`.
 - **Obrigatória e sempre visível** (C-7). Hoje `relationship_intent` já existe, é obrigatória no onboarding (3 valores: `relacionamento_serio`, `conhecer_pessoas`, `ainda_decidindo`) e pesa 15 no score.
 - **Amizade × "quero conhecer"** (PROPOSTA; OQ-D21-14): o "quero conhecer" recíproco (gênero) continua valendo também para `amizade` — a regra de amizade só restringe mais; ninguém aparece para quem não escolheu conhecê-lo.
-- **Amizade isolada** (C-7): no servidor, quem tem `amizade` só recebe no feed perfis `amizade` e só aparece para perfis `amizade` (regra recíproca, como o "quero conhecer"); vale também para curtidas pela API (`not_eligible`). Mudar de/para `amizade` tira a pessoa do feed do outro grupo na próxima carga; matches existentes continuam (PROPOSTA).
+- **Amizade isolada** (C-7): no servidor, quem tem `amizade` só recebe no feed perfis `amizade` e só aparece para perfis `amizade` (regra recíproca, como o "quero conhecer"); vale também para curtidas pela API (erro neutro `target not available`, o mesmo de qualquer perfil indisponível — não revela grupo nem proximidade; QA PR #40). Mudar de/para `amizade` tira a pessoa do feed do outro grupo na próxima carga; matches existentes continuam (PROPOSTA).
 - Migração (PROPOSTA): `relacionamento_serio` → `namoro_serio`; `ainda_decidindo` → `ainda_descobrindo`; `conhecer_pessoas` → `ainda_descobrindo` (fica no grupo de encontros; ninguém vai para `amizade` sem escolher). Quem foi migrado de `conhecer_pessoas` vê uma vez "Confirme sua intenção" na próxima abertura. Sem usuários reais ainda (beta não começou): só contas de teste.
 - Score (PROPOSTA): igual = 1; `ainda_descobrindo` com `namoro_serio`/`casual` = 0,5; `namoro_serio` × `casual` = 0 (pares com `amizade` só existem entre `amizade`). O motivo "Buscam o mesmo tipo de relação" continua.
 
@@ -249,6 +249,7 @@ SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects
 
 - Servidor: tamanhos, listas fechadas e filtro de contatos em respostas, profissão, comentários e jogo (limite conhecido do M8C-11: ofuscações passam).
 - Admin: fila por denúncia (contexto `card`/`chat`), ocultar/reexibir com nota, ações existentes; tudo em auditoria.
+- Ocultação da moderação **não volta com edição** do autor (texto, profissão ou áudio regravado): continua oculto até o admin reexibir (QA PR #40 P1). OPEN QUESTION: apagar e recriar a resposta com o mesmo texto cria conteúdo novo, que só a denúncia pega.
 - **Áudio sem moderação automática** (risco R-D21-03): só denúncia + escuta do admin.
 - Comentário antes do match é contato sem consentimento (risco R-D21-02): 140 caracteres, filtro, denúncia e bloqueio no card.
 

@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(160);
+select plan(170);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro (quem vê) · B homem namoro · C homem casual · D homem ainda_descobrindo · H homem namoro (bloqueia)
@@ -218,11 +218,26 @@ select results_eq($$ select (public.get_my_profile_extras()->>'profession_hidden
   (select bool_or((p->>'hidden_by_moderation')::boolean) from jsonb_array_elements(public.get_my_profile_extras()->'prompts') p),
   public.get_my_profile_extras()::text like '%profissão com piada%' $$,
   $$ values (true, true, false) $$, 'autor vê "oculto pela moderação" sem a nota do admin');
-select lives_ok($$ select public.set_profile_details('{"drinking":"as_vezes","profession":"Chef de cozinha"}') $$, 'B troca a profissão');
+select lives_ok($$ select public.set_profile_details('{"drinking":"as_vezes","height_cm":181,"profession":"Cozinheiro."}') $$, 'B troca a profissão (só um ponto) sem p_hidden');
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé na praia.', (select id from public.profile_prompt_answers where kind = 'texto')) $$,
+  'B edita a resposta oculta (só um ponto)');
+select results_eq($$ select (public.get_my_profile_extras()->>'profession_hidden_by_moderation')::boolean,
+  (select bool_or((p->>'hidden_by_moderation')::boolean) from jsonb_array_elements(public.get_my_profile_extras()->'prompts') p),
+  public.get_my_profile_extras()->'hidden_fields' $$,
+  $$ values (true, true, '["height_cm"]'::jsonb) $$, 'edição não tira a ocultação da moderação; sem p_hidden a visibilidade fica como estava');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
-select results_eq($$ select details->>'profession', details ? 'height_cm' from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-00000000000b' $$,
-  $$ values ('Chef de cozinha', false) $$, 'profissão nova volta a aparecer; campo ausente fica vazio (substituição completa)');
+select results_eq($$ select details ? 'profession', details ? 'height_cm', jsonb_array_length(prompts) from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-00000000000b' $$,
+  $$ values (false, false, 1) $$, 'QA #40 P1: profissão e resposta editadas continuam ocultas para os outros; altura segue oculta');
+select results_eq($$ select (public.get_profile_card('a1000000-0000-4000-8000-00000000000b'))->'details' ? 'profession', jsonb_array_length((public.get_profile_card('a1000000-0000-4000-8000-00000000000b'))->'prompts') $$,
+  $$ values (false, 1) $$, 'card detalhado também não reexibe');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+select lives_ok($$ select public.set_profile_details('{"drinking":"as_vezes","profession":"Chef de cozinha"}', '{}') $$, 'B religa tudo explicitamente');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select results_eq($$ select details ? 'profession', details ? 'height_cm', details->>'drinking' from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-00000000000b' $$,
+  $$ values (false, false, 'as_vezes') $$, 'p_hidden vazio mostra os campos; profissão segue oculta pela moderação; altura ausente = vazia');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select throws_ok($$ select public.get_profile_card('a1000000-0000-4000-8000-00000000000b') $$, 'P0001', 'profile_unavailable', 'operador de restaurante não vê card');
@@ -248,12 +263,15 @@ select results_eq($$ select array_agg(profile_id order by profile_id)::text from
   $$ values ('{a1000000-0000-4000-8000-000000000007}'::text) $$, 'amizade só vê amizade (e o "quero conhecer" continua: G2 fora)');
 select lives_ok($$ select public.set_discovery_intent_filter('{namoro_serio}') $$, 'amizade grava filtro (ignorado)');
 select ok(exists (select 1 from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000007'), 'filtro não se aplica a quem é amizade');
-select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000b', 'like') $$, 'P0001', 'not_eligible', 'amizade não curte namoro pela API');
+select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000b', 'like') $$, '42501', 'target not available', 'amizade não curte namoro pela API (erro neutro)');
 select throws_ok($$ select public.get_profile_card('a1000000-0000-4000-8000-00000000000b') $$, 'P0001', 'profile_unavailable', 'amizade não abre card de namoro');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select ok(not exists (select 1 from public.get_discovery_feed() where profile_id in ('a1000000-0000-4000-8000-000000000007', 'a1000000-0000-4000-8000-000000000072')), 'namoro não vê amizade');
-select throws_ok($$ select public.interact('a1000000-0000-4000-8000-000000000007', 'like') $$, 'P0001', 'not_eligible', 'namoro não curte amizade pela API');
+select throws_ok($$ select public.interact('a1000000-0000-4000-8000-000000000007', 'like') $$, '42501', 'target not available', 'namoro não curte amizade pela API (erro neutro)');
+select throws_ok($$ select public.interact('a2000000-0000-4000-8000-000000000001', 'like') $$, '42501', 'target not available',
+  'QA #40 P2: fora do raio dá exatamente o mesmo erro (não revela grupo nem proximidade)');
+select throws_ok($$ select public.interact('a1000000-0000-4000-8000-000000000072', 'pass') $$, '42501', 'target not available', 'passar também: mesmo erro neutro');
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-000000000001', 'like') $$, '42501', 'target not available',
   'fora das regras por outro motivo: erro antigo');
 select lives_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000c', 'like') $$, 'A curte C');
@@ -375,7 +393,7 @@ select throws_ok($$ select public.admin_moderate_content('foto', 'a1000000-0000-
 select throws_ok($$ select public.admin_moderate_content('resposta', gen_random_uuid(), true, 'x') $$, 'P0001', 'content_unavailable', 'id inexistente');
 select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'b_text'), false) $$,
   'reexibir não exige nota');
-select results_eq($$ select (public.admin_get_profile_content('a1000000-0000-4000-8000-00000000000b'))->'profession'->>'hidden' $$, $$ values ('false') $$, 'admin vê o estado: profissão trocada pelo autor perdeu a ocultação');
+select results_eq($$ select (public.admin_get_profile_content('a1000000-0000-4000-8000-00000000000b'))->'profession'->>'hidden' $$, $$ values ('true') $$, 'admin vê a profissão ainda oculta (só ele reexibe)');
 reset role;
 select results_eq($$ select array_agg(action order by id)::text from public.audit_log
   where action in ('content_hidden', 'content_unhidden', 'profile_content_viewed') $$,
@@ -418,6 +436,11 @@ select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-0000000
 select lives_ok($$ select public.interact((select id from l_targets order by id desc limit 1), 'like') $$, 'limite configurável (26)');
 reset role;
 select throws_ok($$ update public.app_config set value = '{"daily_like_limit":0}' where key = 'profile_rules' $$, '22023', null, 'limite 0 recusado');
+select throws_ok($$ update public.app_config set value = value || '{"like_comment_max_chars":141}' where key = 'profile_rules' $$, '22023', 'invalid profile rules',
+  'QA #40 P2: comentário acima do limite da coluna (140) recusado com erro limpo');
+select throws_ok($$ update public.app_config set value = value || '{"prompt_answer_max_chars":1}' where key = 'profile_rules' $$, '22023', 'invalid profile rules',
+  'resposta com máximo abaixo do mínimo recusada');
+select lives_ok($$ update public.app_config set value = value || '{"like_comment_max_chars":140}' where key = 'profile_rules' $$, 'comentário até 140 aceito');
 select throws_ok($$ update public.app_config set value = '{"outra":5}' where key = 'profile_rules' $$, '22023', null, 'chave desconhecida recusada');
 select throws_ok($$ update public.app_config set value = '[]' where key = 'profile_rules' $$, '22023', null, 'regras precisam ser objeto');
 update public.app_config set value = value || '{"daily_like_limit":25}' where key = 'profile_rules';
