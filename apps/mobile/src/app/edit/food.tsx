@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { loadCatalog, loadSavedFood, saveFood, type CatalogItem } from '@/lib/onboarding';
 import {
@@ -14,55 +14,60 @@ import {
 import { CUISINE_EMOJI } from '@/lib/profile-blocks';
 import { Chip, ChipGroup, ErrorText, Section } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
+import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
+import { useEditForm } from '@/ui/useEditForm';
 
 const INTENTS: Intent[] = ['relacionamento_serio', 'conhecer_pessoas', 'ainda_decidindo'];
 const PRICES = [1, 2, 3, 4] as const;
 
 /** Gostos gastronômicos (UX-3). As mesmas regras do onboarding: o servidor revalida. */
 export default function EditFoodScreen() {
-  const [loading, setLoading] = useState(true);
   const [cuisineOptions, setCuisineOptions] = useState<CatalogItem[]>([]);
   const [styleOptions, setStyleOptions] = useState<CatalogItem[]>([]);
   const [cuisines, setCuisines] = useState<string[]>([]);
   const [styles, setStyles] = useState<string[]>([]);
   const [price, setPrice] = useState<number | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    Promise.all([
-      loadCatalog('catalog_cuisines'),
-      loadCatalog('catalog_outing_styles'),
-      loadSavedFood(),
-    ])
-      .then(([c, s, saved]) => {
-        setCuisineOptions(c);
-        setStyleOptions(s);
-        setCuisines(saved.cuisines);
-        setStyles(saved.outingStyles);
-        setPrice(saved.priceRange);
-        setIntent(saved.intent);
-      })
-      .catch(() => setError('Não foi possível carregar seus gostos.'))
-      .finally(() => setLoading(false));
-  }, []);
+  const form = useEditForm({
+    load: () =>
+      Promise.all([
+        loadCatalog('catalog_cuisines'),
+        loadCatalog('catalog_outing_styles'),
+        loadSavedFood(),
+      ]),
+    apply: ([c, s, saved]) => {
+      setCuisineOptions(c);
+      setStyleOptions(s);
+      setCuisines(saved.cuisines);
+      setStyles(saved.outingStyles);
+      setPrice(saved.priceRange);
+      setIntent(saved.intent);
+    },
+    snapshot: ([, , saved]) => ({
+      c: [...saved.cuisines].sort(),
+      s: [...saved.outingStyles].sort(),
+      p: saved.priceRange,
+      i: saved.intent,
+    }),
+    current: { c: [...cuisines].sort(), s: [...styles].sort(), p: price, i: intent },
+  });
 
   const ready = foodComplete({ cuisines, outingStyles: styles, priceRange: price, intent });
 
   async function handleSave() {
     if (price === null || intent === null) return;
     setError(null);
-    setSaving(true);
     try {
-      await saveFood({ cuisines, outingStyles: styles, priceRange: price, intent });
+      const saved = await form.save(() =>
+        saveFood({ cuisines, outingStyles: styles, priceRange: price, intent }),
+      );
+      if (!saved) return;
       AccessibilityInfo.announceForAccessibility('Alterações salvas');
       router.back();
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -71,11 +76,16 @@ export default function EditFoodScreen() {
       title="Gostos gastronômicos"
       onBack={router.back}
       onSave={handleSave}
-      saveDisabled={!ready || loading}
-      saving={saving}
+      saveDisabled={!form.ready || !ready}
+      saving={form.saving}
     >
-      {loading ? <SkeletonGroup accessibilityLabel="Carregando seus gostos" /> : null}
-      {loading ? null : (
+      {form.status === 'loading' ? (
+        <SkeletonGroup accessibilityLabel="Carregando seus gostos" />
+      ) : null}
+      {form.status === 'error' ? (
+        <LoadError message="Não foi possível carregar seus gostos." onRetry={form.retry} />
+      ) : null}
+      {!form.ready ? null : (
         <>
           <Section
             label="Culinárias"

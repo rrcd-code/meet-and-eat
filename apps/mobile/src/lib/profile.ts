@@ -31,6 +31,8 @@ export function ageFromBirthDate(iso: string, today: Date = new Date()): number 
 export interface OwnSummary {
   profileId: string;
   displayName: string | null;
+  /** Bio já gravada (o app ainda não edita — UX3-OQ-05); `null` quando não há. */
+  bio: string | null;
   age: number | null;
   /** Caminhos no storage, na ordem em que os outros veem (posição). */
   photoPaths: string[];
@@ -40,7 +42,7 @@ export interface OwnSummary {
 export async function loadOwnSummary(): Promise<OwnSummary> {
   const profileId = await uid();
   const [profile, priv, photos] = await Promise.all([
-    supabase.from('profiles').select('display_name').eq('id', profileId).maybeSingle(),
+    supabase.from('profiles').select('display_name, bio').eq('id', profileId).maybeSingle(),
     supabase
       .from('profile_private')
       .select('birth_date, radius_km')
@@ -48,12 +50,13 @@ export async function loadOwnSummary(): Promise<OwnSummary> {
       .maybeSingle(),
     supabase.from('profile_photos').select('path, position').order('position'),
   ]);
-  const p = check(profile) as { display_name: string | null } | null;
+  const p = check(profile) as { display_name: string | null; bio: string | null } | null;
   const q = check(priv) as { birth_date: string | null; radius_km: number | null } | null;
   const ph = (check(photos) as { path: string }[] | null) ?? [];
   return {
     profileId,
     displayName: p?.display_name ?? null,
+    bio: p?.bio?.trim() ? p.bio : null,
     age: q?.birth_date ? ageFromBirthDate(q.birth_date) : null,
     photoPaths: ph.map((x) => x.path),
     radiusKm: q?.radius_km ?? null,
@@ -62,7 +65,7 @@ export async function loadOwnSummary(): Promise<OwnSummary> {
 
 /**
  * Monta o "cartão" do próprio perfil para a pré-visualização. Usa só o que o feed mostra a
- * quem vê: nome, idade e fotos. Motivos, distância e score dependem de quem vê, então ficam
+ * quem vê: nome, idade, bio (se houver) e fotos. Motivos, distância e score dependem de quem vê, então ficam
  * de fora (nada inventado).
  */
 export function previewCandidate(s: OwnSummary): Candidate {
@@ -70,7 +73,7 @@ export function previewCandidate(s: OwnSummary): Candidate {
     profile_id: s.profileId,
     display_name: s.displayName,
     age: s.age ?? 0,
-    bio: null,
+    bio: s.bio, // o feed mostra a bio; sem bio, o bloco "Sobre" some
     distance_km: null,
     score: 0,
     reasons: [],

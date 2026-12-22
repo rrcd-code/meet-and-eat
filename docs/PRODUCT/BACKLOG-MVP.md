@@ -134,7 +134,8 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 - UX3-OQ-02 (UX-3, OPEN QUESTION): lista de bloqueados e desbloquear — a RLS só deixa ler as próprias linhas de `blocks` (sem nome da outra pessoa) e não há RPC de desbloqueio. O app mostra só a contagem. Exige RPC nova + decisão de produto.
 - UX3-OQ-03 (UX-3, OPEN QUESTION, L-27): "Baixar meus dados" (portabilidade) — não há caminho no backend. Exige Edge Function/RPC + decisão jurídica de formato e prazo.
 - UX3-OQ-04 (UX-3, OPEN QUESTION, L-23/I-04): links para termos e política — não há URL publicada (rascunhos "não publicar"). A tela "Privacidade e dados" mostra data e versão do aceite, sem link.
-- UX3-OQ-05 (UX-3, OPEN QUESTION, I-11): editar bio — a coluna existe com grant de UPDATE, mas o app nunca coletou bio e a política não a lista; não incluído sem decisão.
+- QA27-6 (PR #27, P3, observação anterior ao PR): o servidor permite revogar `termos`/`privacidade` (`consents_revoke_own`); a UI não oferece (PROPOSTA L-23). Decidir com o jurídico se o banco deve recusar ou se revogar deve encerrar a conta. **PENDENTE**.
+- UX3-OQ-05 (UX-3, OPEN QUESTION, I-11): editar bio — a coluna existe com grant de UPDATE, mas o app nunca coletou bio e a política não a lista; não incluído sem decisão. A pré-visualização já mostra a bio gravada, se existir (QA27-5).
 - M6 jurídico (PR de rascunhos `docs/M6/loja-e-juridico/`): inconsistências entre textos de consentimento do app e a política (I-01..I-13 em `CHECKLIST-REVISAO-JURIDICA.md`) — corrigir o app **depois** da revisão jurídica (ex.: link para termos/política na tela de consentimento, tela de revogação, explicação do campo bairro). O UX-3 (`feat/ux-3-perfil-privacidade`) resolveu as de UI que não dependem do jurídico: I-01, I-02, I-06 (e GK16-2); I-08 parcial — status no `CHECKLIST-REVISAO-JURIDICA.md` §B.1.
 
 ## Could / Won't (MVP)

@@ -4,6 +4,7 @@ import ProfileScreen from '@/app/(tabs)/profile';
 import EditAboutScreen from '@/app/edit/about';
 import EditAvailabilityScreen from '@/app/edit/availability';
 import EditDietaryScreen from '@/app/edit/dietary';
+import EditFavoritesScreen from '@/app/edit/favorites';
 import EditFoodScreen from '@/app/edit/food';
 import EditPhotosScreen from '@/app/edit/photos';
 import PrivacyScreen from '@/app/privacy';
@@ -15,6 +16,9 @@ import { pickProfilePhoto } from '@/lib/photos';
 // Fixtures sintéticas: nomes, caminhos e datas fictícios.
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockDisable = jest.fn();
+type PreventCb = (o: { repeat: () => void }) => void;
+const mockPrevent: { active: boolean; cb?: PreventCb } = { active: false };
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
@@ -23,6 +27,11 @@ jest.mock('expo-router', () => {
       back: (...a: unknown[]) => mockBack(...a),
     },
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
+    usePreventRemove: (active: boolean, cb: PreventCb) => {
+      mockPrevent.active = active;
+      mockPrevent.cb = cb;
+      return mockDisable;
+    },
   };
 });
 jest.mock('@/lib/onboarding', () => ({
@@ -41,6 +50,9 @@ jest.mock('@/lib/onboarding', () => ({
   removePhoto: jest.fn(),
   signedPhotoUrl: jest.fn().mockResolvedValue('file:///sintetico.jpg'),
   uploadPhoto: jest.fn(),
+  loadRestaurants: jest.fn(),
+  loadSavedFavorites: jest.fn(),
+  saveFavorites: jest.fn(),
 }));
 jest.mock('@/lib/profile', () => ({
   ...jest.requireActual('@/lib/profile'),
@@ -73,7 +85,16 @@ function confirmNextAlert(label: string) {
 }
 
 beforeEach(() => {
+  // reset (não só clear): implementações de um teste não vazam para o próximo
   jest.clearAllMocks();
+  for (const fn of [...Object.values(ob), ...Object.values(pr)]) {
+    if (jest.isMockFunction(fn)) fn.mockReset();
+  }
+  jest.mocked(deleteAccount).mockReset();
+  jest.mocked(pickProfilePhoto).mockReset();
+  ob.signedPhotoUrl.mockResolvedValue('file:///sintetico.jpg');
+  mockPrevent.active = false;
+  mockPrevent.cb = undefined;
 });
 
 describe('Perfil próprio (UX-3)', () => {
@@ -81,6 +102,7 @@ describe('Perfil próprio (UX-3)', () => {
     pr.loadOwnSummary.mockResolvedValue({
       profileId: 'u-sintetico',
       displayName: 'Pessoa Teste',
+      bio: null,
       age: 29,
       photoPaths: ['u-sintetico/1.jpg', 'u-sintetico/2.jpg'],
       radiusKm: 10,
@@ -119,7 +141,7 @@ describe('Privacidade e dados (UX-3)', () => {
       { type: 'genero_preferencia', version: 'v0-rascunho', grantedAt: '2026-12-01T12:00:00Z' },
     ]);
     pr.countBlocked.mockResolvedValue(2);
-    ob.revokeConsent.mockResolvedValue();
+    ob.revokeConsent.mockResolvedValue(1);
   });
 
   it('lista autorizações, aceites e bloqueios', async () => {
@@ -405,5 +427,238 @@ describe('Edição: disponibilidade e raio (destino do "Ampliar raio")', () => {
     });
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
     expect(screen.getByText('Marque pelo menos um horário para salvar.')).toBeTruthy();
+  });
+});
+
+describe('QA #27 P2-1: falha ao carregar nunca libera salvar', () => {
+  /** Cada tela: força a falha da carga, confere erro + "Tentar novamente", Salvar desativado e nenhuma gravação. */
+  it('favoritos: não chama set_favorites e "Tentar novamente" recarrega', async () => {
+    ob.loadRestaurants.mockResolvedValue([
+      { id: 'r1', name: 'Restaurante Fictício', neighborhood: 'Centro' },
+    ]);
+    ob.loadSavedFavorites.mockRejectedValueOnce(new Error('rede')).mockResolvedValue(['r1']);
+    await render(<EditFavoritesScreen />);
+    expect(await screen.findByText('Não foi possível carregar os restaurantes.')).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Salvar' });
+    expect(save).toBeDisabled();
+    await fireEvent.press(save);
+    expect(ob.saveFavorites).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByLabelText('Restaurante Fictício · Centro')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled();
+  });
+
+  it('sobre você: não grava nome/bairro nem consentimento', async () => {
+    ob.loadSavedBasics.mockRejectedValue(new Error('rede'));
+    ob.activeConsents.mockResolvedValue(['genero_preferencia']);
+    await render(<EditAboutScreen />);
+    expect(await screen.findByText('Não foi possível carregar seus dados.')).toBeTruthy();
+    expect(screen.queryByLabelText('Como quer ser chamado(a)')).toBeNull();
+    expect(screen.queryByText(/você não autorizou/i)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    expect(pr.saveAbout).not.toHaveBeenCalled();
+    expect(ob.grantConsents).not.toHaveBeenCalled();
+  });
+
+  it('disponibilidade: não sobrescreve horários nem raio', async () => {
+    ob.loadSavedAvailability.mockRejectedValue(new Error('rede'));
+    await render(<EditAvailabilityScreen />);
+    expect(await screen.findByText('Não foi possível carregar sua disponibilidade.')).toBeTruthy();
+    expect(screen.queryByLabelText('20 km')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    expect(ob.saveAvailability).not.toHaveBeenCalled();
+  });
+
+  it('gostos: não grava', async () => {
+    ob.loadCatalog.mockResolvedValue([]);
+    ob.loadSavedFood.mockRejectedValue(new Error('rede'));
+    await render(<EditFoodScreen />);
+    expect(await screen.findByText('Não foi possível carregar seus gostos.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    expect(ob.saveFood).not.toHaveBeenCalled();
+  });
+
+  it('restrições: não apaga nem revoga', async () => {
+    ob.loadCatalog.mockResolvedValue([{ key: 'vegetariano', label: 'Vegetariano' }]);
+    ob.loadSavedDietary.mockRejectedValue(new Error('rede'));
+    await render(<EditDietaryScreen />);
+    expect(await screen.findByText('Não foi possível carregar suas restrições.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    expect(ob.saveDietary).not.toHaveBeenCalled();
+  });
+
+  it('enquanto carrega, Salvar fica desativado', async () => {
+    ob.loadSavedAvailability.mockReturnValue(new Promise(() => undefined));
+    await render(<EditAvailabilityScreen />);
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    expect(screen.getByLabelText('Carregando sua disponibilidade')).toBeTruthy();
+  });
+
+  it('fotos: falha na carga mostra "Tentar novamente" e não oferece adicionar', async () => {
+    ob.listPhotos
+      .mockRejectedValueOnce(new Error('rede'))
+      .mockResolvedValue([{ id: 'p1', path: 'u-sintetico/1.jpg', position: 0 }]);
+    await render(<EditPhotosScreen />);
+    expect(await screen.findByText('Não foi possível carregar suas fotos.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Adicionar foto' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('button', { name: 'Remover foto principal' })).toBeTruthy();
+  });
+});
+
+describe('QA #27 P3', () => {
+  beforeEach(() => {
+    ob.loadSavedAvailability.mockResolvedValue({
+      slots: [{ weekday: 5, period: 'noite' }],
+      radiusKm: 10,
+    });
+  });
+
+  it('P3-1: só pede confirmação ao sair quando há alteração; "Descartar" continua a navegação', async () => {
+    await render(<EditAvailabilityScreen />);
+    await screen.findByLabelText('20 km');
+    expect(mockPrevent.active).toBe(false);
+    await fireEvent.press(screen.getByLabelText('20 km'));
+    expect(mockPrevent.active).toBe(true);
+    const repeat = jest.fn();
+    confirmNextAlert('Descartar');
+    mockPrevent.cb?.({ repeat });
+    expect(repeat).toHaveBeenCalled();
+    // voltar ao valor salvo deixa de ser alteração
+    await fireEvent.press(screen.getByLabelText('10 km'));
+    expect(mockPrevent.active).toBe(false);
+  });
+
+  it('P3-1: depois de salvar, sair não pede confirmação', async () => {
+    ob.saveAvailability.mockResolvedValue();
+    await render(<EditAvailabilityScreen />);
+    await fireEvent.press(await screen.findByLabelText('20 km'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(mockDisable).toHaveBeenCalled();
+    expect(mockPrevent.active).toBe(false);
+  });
+
+  it('P3-2: dois toques em Salvar no mesmo tick gravam uma vez (sem aceite duplicado)', async () => {
+    ob.loadSavedBasics.mockResolvedValue({
+      displayName: 'Pessoa Teste',
+      gender: null,
+      seeking: [],
+      neighborhood: '',
+    });
+    ob.activeConsents.mockResolvedValue([]);
+    let release: () => void = () => undefined;
+    ob.grantConsents.mockReturnValue(new Promise<void>((r) => (release = r)));
+    pr.saveAbout.mockResolvedValue();
+    await render(<EditAboutScreen />);
+    await fireEvent.press(
+      await screen.findByLabelText('Autorizo o uso do meu gênero e preferência'),
+    );
+    await fireEvent.press(screen.getByLabelText('Mulher'));
+    await fireEvent.press(screen.getByLabelText('Homens'));
+    const save = screen.getByRole('button', { name: 'Salvar' });
+    await act(async () => {
+      fireEvent.press(save);
+      fireEvent.press(save);
+    });
+    await act(async () => release());
+    await waitFor(() => expect(pr.saveAbout).toHaveBeenCalledTimes(1));
+    expect(ob.grantConsents).toHaveBeenCalledTimes(1);
+  });
+
+  it('P3-3: falha ao remover foto recarrega a lista do servidor', async () => {
+    ob.listPhotos
+      .mockResolvedValueOnce([
+        { id: 'p1', path: 'u-sintetico/1.jpg', position: 0 },
+        { id: 'p2', path: 'u-sintetico/2.jpg', position: 1 },
+      ])
+      // o registro saiu antes da falha no storage
+      .mockResolvedValueOnce([{ id: 'p2', path: 'u-sintetico/2.jpg', position: 1 }]);
+    ob.removePhoto.mockRejectedValue(new Error('storage'));
+    await render(<EditPhotosScreen />);
+    confirmNextAlert('Remover');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remover foto principal' }));
+    expect(
+      await screen.findByText(
+        'Não foi possível remover a foto. Confira a lista e tente novamente.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Remover foto 2' })).toBeNull(),
+    );
+    expect(ob.listPhotos).toHaveBeenCalledTimes(2);
+  });
+
+  it('P3-4: revogação que não altera nada não anuncia sucesso', async () => {
+    pr.loadActiveConsentRecords.mockResolvedValue([
+      { type: 'genero_preferencia', version: 'v0-rascunho', grantedAt: '2026-12-01T12:00:00Z' },
+    ]);
+    pr.countBlocked.mockResolvedValue(0);
+    ob.revokeConsent.mockResolvedValue(0);
+    const { AccessibilityInfo } = jest.requireActual('react-native');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await render(<PrivacyScreen />);
+    await screen.findByText('Autorizado em 01/12/2026');
+    confirmNextAlert('Revogar');
+    await fireEvent.press(screen.getByRole('button', { name: 'Revogar' }));
+    expect(
+      await screen.findByText('Esta autorização já não estava ativa. Nada foi alterado.'),
+    ).toBeTruthy();
+    expect(announce).not.toHaveBeenCalledWith('Autorização revogada');
+  });
+
+  it('P3-4: "Sair" fica desativado durante a exclusão', async () => {
+    pr.loadActiveConsentRecords.mockResolvedValue([]);
+    pr.countBlocked.mockResolvedValue(0);
+    jest.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined));
+    await render(<PrivacyScreen />);
+    await screen.findByText('Você bloqueou 0 pessoas.');
+    confirmNextAlert('Excluir');
+    await fireEvent.press(screen.getByRole('button', { name: 'Excluir minha conta' }));
+    expect(screen.getByRole('button', { name: 'Sair' })).toBeDisabled();
+  });
+
+  it('P3-5: pré-visualização mostra a bio real quando existe', async () => {
+    pr.loadOwnSummary.mockResolvedValue({
+      profileId: 'u-sintetico',
+      displayName: 'Pessoa Teste',
+      bio: 'Bio sintética de teste',
+      age: 29,
+      photoPaths: [],
+      radiusKm: 10,
+    });
+    await render(<ProfileScreen />);
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Ver como os outros me veem' }),
+    );
+    expect(screen.getByText('Bio sintética de teste')).toBeTruthy();
+  });
+});
+
+describe('Edição: favoritos', () => {
+  beforeEach(() => {
+    ob.loadRestaurants.mockResolvedValue([
+      { id: 'r1', name: 'Restaurante Fictício', neighborhood: 'Centro' },
+      { id: 'r2', name: 'Bistrô Sintético', neighborhood: 'Bairro Teste' },
+    ]);
+    ob.loadSavedFavorites.mockResolvedValue(['r1', 'r-removido']);
+  });
+
+  it('salva sem favoritos de restaurantes que saíram da lista', async () => {
+    ob.saveFavorites.mockResolvedValue();
+    await render(<EditFavoritesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Bistrô Sintético · Bairro Teste'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(ob.saveFavorites).toHaveBeenCalledWith(['r1', 'r2']));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('erro ao salvar fica na tela', async () => {
+    ob.saveFavorites.mockRejectedValue(new Error('rede'));
+    await render(<EditFavoritesScreen />);
+    await screen.findByLabelText('Bistrô Sintético · Bairro Teste');
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Não foi possível salvar. Tente novamente.')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 });

@@ -13,7 +13,7 @@ import {
 } from '@/lib/profile';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { Body, ErrorText, ScrollScreen } from '@/ui/components';
+import { Body, ErrorText, Notice, ScrollScreen } from '@/ui/components';
 import { Header } from '@/ui/Header';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { SkeletonGroup } from '@/ui/Skeleton';
@@ -50,6 +50,7 @@ export default function PrivacyScreen() {
   const [blocked, setBlocked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // recarrega ao voltar de "Autorizar" (Sobre você / Restrições)
   useFocusEffect(
@@ -86,9 +87,15 @@ export default function PrivacyScreen() {
     setBusy(t);
     setError(null);
     try {
-      await revokeConsent(t);
+      const revoked = await revokeConsent(t);
       setConsents((prev) => (prev ?? []).filter((c) => c.type !== t));
-      AccessibilityInfo.announceForAccessibility('Autorização revogada');
+      // QA #27 P3-4: 0 linhas = já não estava ativa; não anunciar sucesso
+      if (revoked > 0) {
+        setNotice(null);
+        AccessibilityInfo.announceForAccessibility('Autorização revogada');
+      } else {
+        setNotice('Esta autorização já não estava ativa. Nada foi alterado.');
+      }
     } catch {
       setError('Não foi possível revogar agora. Tente novamente.');
     } finally {
@@ -123,6 +130,7 @@ export default function PrivacyScreen() {
         <SkeletonGroup accessibilityLabel="Carregando autorizações" />
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
+      {notice ? <Notice>{notice}</Notice> : null}
 
       {consents !== null ? (
         <>
@@ -210,6 +218,7 @@ export default function PrivacyScreen() {
         variant="secondary"
         icon="log-out-outline"
         onPress={() => void signOut()}
+        disabled={busy === 'delete'}
       />
       <Button
         title={busy === 'delete' ? 'Excluindo…' : 'Excluir minha conta'}

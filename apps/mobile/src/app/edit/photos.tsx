@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MAX_PHOTOS } from '@/lib/onboarding-rules';
@@ -16,10 +16,16 @@ import { firstFreePosition } from '@/lib/profile';
 import { IconButton } from '@/ui/Button';
 import { Body, ErrorText, Notice } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
+import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { colors, fonts, radii, spacing, type } from '@/ui/theme';
 
 type Photo = PhotoRow & { url: string | null };
+
+async function fetchPhotos(): Promise<Photo[]> {
+  const rows = await listPhotos();
+  return Promise.all(rows.map(async (r) => ({ ...r, url: await signedPhotoUrl(r.path) })));
+}
 
 /**
  * Fotos do perfil (UX-3): adicionar e remover pelos mesmos fluxos do onboarding (storage +
@@ -30,21 +36,37 @@ export default function EditPhotosScreen() {
   const [photos, setPhotos] = useState<Photo[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // guarda síncrona: dois toques no mesmo tick não disparam duas ações (QA #27 P3-2)
+  const busyRef = useRef(false);
 
   useEffect(() => {
-    listPhotos()
-      .then(async (rows) =>
-        setPhotos(
-          await Promise.all(rows.map(async (r) => ({ ...r, url: await signedPhotoUrl(r.path) }))),
-        ),
-      )
-      .catch(() => setError('Não foi possível carregar suas fotos.'));
-  }, []);
+    let alive = true;
+    fetchPhotos()
+      .then((p) => {
+        if (!alive) return;
+        setPhotos(p);
+        setLoadFailed(false);
+      })
+      .catch(() => alive && setLoadFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  function retry() {
+    setLoadFailed(false);
+    setPhotos(null);
+    setAttempt((a) => a + 1);
+  }
 
   const list = [...(photos ?? [])].sort((a, b) => a.position - b.position);
   const onlyOne = list.length <= 1;
 
   async function addPhoto() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     try {
       const uri = await pickProfilePhoto();
@@ -60,11 +82,14 @@ export default function EditPhotosScreen() {
           : 'Não foi possível enviar a foto. Tente novamente.',
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function deletePhoto(photo: Photo) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     setBusy(true);
     try {
@@ -72,8 +97,14 @@ export default function EditPhotosScreen() {
       setPhotos((prev) => (prev ?? []).filter((p) => p.id !== photo.id));
       AccessibilityInfo.announceForAccessibility('Foto removida');
     } catch {
-      setError('Não foi possível remover a foto. Tente novamente.');
+      // QA #27 P3-3: o registro pode ter sido apagado antes da falha no storage; recarrega do
+      // servidor para a grade não mostrar uma foto que já saiu do perfil.
+      setError('Não foi possível remover a foto. Confira a lista e tente novamente.');
+      await fetchPhotos()
+        .then(setPhotos)
+        .catch(() => undefined);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -91,7 +122,12 @@ export default function EditPhotosScreen() {
         A primeira é a principal. Uma foto nova ocupa o primeiro lugar livre: para trocar a
         principal, remova-a e envie outra. A localização da foto é removida antes do envio.
       </Body>
-      {photos === null && !error ? <SkeletonGroup accessibilityLabel="Carregando fotos" /> : null}
+      {photos === null && !loadFailed ? (
+        <SkeletonGroup accessibilityLabel="Carregando fotos" />
+      ) : null}
+      {loadFailed ? (
+        <LoadError message="Não foi possível carregar suas fotos." onRetry={retry} />
+      ) : null}
       <View style={styles.grid}>
         {list.map((p, i) => (
           <View key={p.id} style={styles.tile}>

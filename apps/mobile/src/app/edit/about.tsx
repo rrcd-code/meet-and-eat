@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { activeConsents, grantConsents, loadSavedBasics } from '@/lib/onboarding';
 import { GENDER_LABEL, SEEKING_LABEL, toggleWithLimit, type Gender } from '@/lib/onboarding-rules';
 import { saveAbout } from '@/lib/profile';
 import { Body, Chip, ChipGroup, ErrorText, Field, Notice, Section } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
+import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
+import { useEditForm } from '@/ui/useEditForm';
 
 const GENDERS: Gender[] = ['mulher', 'homem', 'nao_binario'];
 
@@ -15,51 +17,57 @@ const GENDERS: Gender[] = ['mulher', 'homem', 'nao_binario'];
  * consentimento `genero_preferencia`; sem ele, a pessoa pode autorizar de novo aqui.
  */
 export default function EditAboutScreen() {
-  const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState('');
   const [gender, setGender] = useState<Gender | null>(null);
   const [seeking, setSeeking] = useState<Gender[]>([]);
   const [neighborhood, setNeighborhood] = useState('');
   const [consented, setConsented] = useState(false);
   const [authorize, setAuthorize] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    Promise.all([loadSavedBasics(), activeConsents()])
-      .then(([saved, consents]) => {
-        setDisplayName(saved.displayName);
-        setGender(saved.gender);
-        setSeeking(saved.seeking);
-        setNeighborhood(saved.neighborhood);
-        setConsented(consents.includes('genero_preferencia'));
-      })
-      .catch(() => setError('Não foi possível carregar seus dados.'))
-      .finally(() => setLoading(false));
-  }, []);
+  const form = useEditForm({
+    load: () => Promise.all([loadSavedBasics(), activeConsents()]),
+    apply: ([saved, consents]) => {
+      setDisplayName(saved.displayName);
+      setGender(saved.gender);
+      setSeeking(saved.seeking);
+      setNeighborhood(saved.neighborhood);
+      setConsented(consents.includes('genero_preferencia'));
+    },
+    snapshot: ([saved]) => ({
+      name: saved.displayName,
+      gender: saved.gender,
+      seeking: [...saved.seeking].sort(),
+      neighborhood: saved.neighborhood,
+      authorize: false,
+    }),
+    current: { name: displayName, gender, seeking: [...seeking].sort(), neighborhood, authorize },
+  });
 
   const name = displayName.trim();
   const genderAllowed = consented || authorize;
   const genderComplete = gender !== null && seeking.length >= 1;
   // com consentimento, gênero e "quero conhecer" seguem obrigatórios (descoberta depende deles)
-  const ready = name.length >= 1 && name.length <= 40 && (!genderAllowed || genderComplete);
+  const valid = name.length >= 1 && name.length <= 40 && (!genderAllowed || genderComplete);
 
   async function handleSave() {
     setError(null);
-    setSaving(true);
     try {
-      if (!consented && authorize) await grantConsents(['genero_preferencia']);
-      await saveAbout({
-        displayName,
-        neighborhood,
-        gender: genderAllowed && gender ? { gender, seeking } : null,
+      const saved = await form.save(async () => {
+        if (!consented && authorize) {
+          await grantConsents(['genero_preferencia']);
+          setConsented(true); // nova tentativa após falha não repete o aceite
+        }
+        await saveAbout({
+          displayName,
+          neighborhood,
+          gender: genderAllowed && gender ? { gender, seeking } : null,
+        });
       });
+      if (!saved) return;
       AccessibilityInfo.announceForAccessibility('Alterações salvas');
       router.back();
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -68,11 +76,16 @@ export default function EditAboutScreen() {
       title="Sobre você"
       onBack={router.back}
       onSave={handleSave}
-      saveDisabled={!ready || loading}
-      saving={saving}
+      saveDisabled={!form.ready || !valid}
+      saving={form.saving}
     >
-      {loading ? <SkeletonGroup accessibilityLabel="Carregando seus dados" /> : null}
-      {loading ? null : (
+      {form.status === 'loading' ? (
+        <SkeletonGroup accessibilityLabel="Carregando seus dados" />
+      ) : null}
+      {form.status === 'error' ? (
+        <LoadError message="Não foi possível carregar seus dados." onRetry={form.retry} />
+      ) : null}
+      {form.ready ? (
         <>
           <Field
             label="Como quer ser chamado(a)"
@@ -134,7 +147,7 @@ export default function EditAboutScreen() {
           />
           <Body>O bairro fica só no sistema e nunca aparece no seu perfil.</Body>
         </>
-      )}
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </EditScreen>
   );

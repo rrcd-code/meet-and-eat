@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { loadSavedAvailability, saveAvailability } from '@/lib/onboarding';
 import {
@@ -13,48 +13,45 @@ import {
 } from '@/lib/onboarding-rules';
 import { Body, Chip, ChipGroup, ErrorText, Notice, Section } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
+import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { colors, spacing, type } from '@/ui/theme';
+import { useEditForm } from '@/ui/useEditForm';
 
 const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
+const DEFAULT_RADIUS = 10;
+
+const validRadius = (km: number | null) =>
+  km !== null && (RADIUS_OPTIONS as readonly number[]).includes(km) ? km : DEFAULT_RADIUS;
+const sortedKeys = (slots: readonly Slot[]) => slots.map(slotKey).sort();
 
 /**
  * Disponibilidade e distância (UX-3). É o destino do "Ampliar raio" da Descobrir.
  * Grava com `set_availability` + `radius_km` (o mesmo caminho do onboarding).
  */
 export default function EditAvailabilityScreen() {
-  const [loading, setLoading] = useState(true);
   const [slots, setSlots] = useState<Slot[]>([]);
-  const [radius, setRadius] = useState<number>(10);
-  const [saving, setSaving] = useState(false);
+  const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
   const [error, setError] = useState<string | null>(null);
   const keys = new Set(slots.map(slotKey));
-
-  useEffect(() => {
-    loadSavedAvailability()
-      .then((saved) => {
-        setSlots(saved.slots);
-        if (
-          saved.radiusKm !== null &&
-          (RADIUS_OPTIONS as readonly number[]).includes(saved.radiusKm)
-        )
-          setRadius(saved.radiusKm);
-      })
-      .catch(() => setError('Não foi possível carregar sua disponibilidade.'))
-      .finally(() => setLoading(false));
-  }, []);
+  const form = useEditForm({
+    load: loadSavedAvailability,
+    apply: (saved) => {
+      setSlots(saved.slots);
+      setRadius(validRadius(saved.radiusKm));
+    },
+    snapshot: (saved) => ({ slots: sortedKeys(saved.slots), radius: validRadius(saved.radiusKm) }),
+    current: { slots: sortedKeys(slots), radius },
+  });
 
   async function handleSave() {
     setError(null);
-    setSaving(true);
     try {
-      await saveAvailability(slots, radius);
+      if (!(await form.save(() => saveAvailability(slots, radius)))) return;
       AccessibilityInfo.announceForAccessibility('Alterações salvas');
       router.back();
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -63,11 +60,16 @@ export default function EditAvailabilityScreen() {
       title="Disponibilidade e distância"
       onBack={router.back}
       onSave={handleSave}
-      saveDisabled={slots.length === 0 || loading}
-      saving={saving}
+      saveDisabled={!form.ready || slots.length === 0}
+      saving={form.saving}
     >
-      {loading ? <SkeletonGroup accessibilityLabel="Carregando sua disponibilidade" /> : null}
-      {loading ? null : (
+      {form.status === 'loading' ? (
+        <SkeletonGroup accessibilityLabel="Carregando sua disponibilidade" />
+      ) : null}
+      {form.status === 'error' ? (
+        <LoadError message="Não foi possível carregar sua disponibilidade." onRetry={form.retry} />
+      ) : null}
+      {form.ready ? (
         <>
           <Section
             label="Distância máxima para encontros"
@@ -103,7 +105,7 @@ export default function EditAvailabilityScreen() {
           </Section>
           {slots.length === 0 ? <Notice>Marque pelo menos um horário para salvar.</Notice> : null}
         </>
-      )}
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </EditScreen>
   );

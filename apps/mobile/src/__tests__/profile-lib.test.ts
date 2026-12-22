@@ -57,6 +57,15 @@ beforeEach(() => {
   mockCalls.length = 0;
 });
 
+const base = () => ({
+  profileId: 'u-sintetico',
+  displayName: 'Pessoa Teste',
+  bio: null,
+  age: 29,
+  photoPaths: [],
+  radiusKm: 10,
+});
+
 describe('regras puras do perfil próprio', () => {
   it('calcula a idade completa considerando o aniversário', () => {
     const today = new Date(2026, 11, 22); // 22/12/2026
@@ -75,6 +84,7 @@ describe('regras puras do perfil próprio', () => {
     const c = previewCandidate({
       profileId: 'u-sintetico',
       displayName: 'Pessoa Teste',
+      bio: null,
       age: 29,
       photoPaths: ['u-sintetico/a.jpg'],
       radiusKm: 10,
@@ -82,6 +92,7 @@ describe('regras puras do perfil próprio', () => {
     expect(c.reasons).toEqual([]);
     expect(c.distance_km).toBeNull();
     expect(c.bio).toBeNull();
+    expect(previewCandidate({ ...base(), bio: 'Bio sintética' }).bio).toBe('Bio sintética');
     expect(c.photo_paths).toEqual(['u-sintetico/a.jpg']);
   });
 
