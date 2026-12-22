@@ -94,5 +94,18 @@ describe('StepHeader', () => {
       now: 3,
       max: 5,
     });
+    // sem tela anterior, sem "Voltar"
+    expect(screen.queryByRole('button', { name: 'Voltar ao passo anterior' })).toBeNull();
+  });
+
+  it('UX-4: "Voltar" (48dp, rótulo pt-BR) antes da barra e subtítulo de apoio', async () => {
+    const onBack = jest.fn();
+    await render(
+      <StepHeader step={4} total={7} title="Restrições" subtitle="Opcional." onBack={onBack} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Voltar ao passo anterior' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Opcional.')).toBeTruthy();
+    expect(screen.getByRole('progressbar')).toHaveAccessibilityValue({ now: 4, max: 7 });
   });
 });

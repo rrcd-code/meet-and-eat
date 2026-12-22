@@ -219,3 +219,95 @@ export const SAFETY_TIPS: readonly string[] = [
   'Você pode ir embora quando quiser, sem precisar dar explicações.',
   'Se algo der errado, denuncie pelo app.',
 ];
+
+export type TimelineStatus = 'done' | 'current' | 'todo' | 'failed';
+export interface TimelineStep {
+  key: 'proposal' | 'answer' | 'restaurant';
+  label: string;
+  status: TimelineStatus;
+}
+
+const STATUS_WORD: Record<TimelineStatus, string> = {
+  done: 'concluído',
+  current: 'em andamento',
+  todo: 'ainda não',
+  failed: 'não aconteceu',
+};
+
+/** Nome acessível de um passo: "Passo 2 de 3, Aceita, concluído". */
+export function timelineStepLabel(step: TimelineStep, index: number, total: number): string {
+  return `Passo ${index + 1} de ${total}, ${step.label}, ${STATUS_WORD[step.status]}`;
+}
+
+/**
+ * Linha do tempo do encontro (UX-4): proposta → resposta da outra pessoa → restaurante.
+ * Só traduz os status existentes de `get_match_plans` (derivePlanState); não cria estados novos.
+ */
+export function planTimeline(state: PlanState): TimelineStep[] {
+  const plan = state.plan;
+  if (!plan) return [];
+  const mine = plan.proposed_by_me;
+  const proposal: TimelineStep = {
+    key: 'proposal',
+    label: mine ? 'Você propôs' : 'Proposta recebida',
+    status: 'done',
+  };
+  const answer = (label: string, status: TimelineStatus): TimelineStep => ({
+    key: 'answer',
+    label,
+    status,
+  });
+  const restaurant = (label: string, status: TimelineStatus): TimelineStep => ({
+    key: 'restaurant',
+    label,
+    status,
+  });
+  switch (state.kind) {
+    case 'none':
+      return [];
+    case 'waiting':
+      return [
+        proposal,
+        answer('Resposta pendente', 'current'),
+        restaurant('Restaurante confirma', 'todo'),
+      ];
+    case 'to_answer':
+      return [
+        proposal,
+        answer('Sua resposta', 'current'),
+        restaurant('Restaurante confirma', 'todo'),
+      ];
+    case 'proposal_declined':
+      return [proposal, answer('Recusada', 'failed')];
+    case 'withdrawn':
+      return [{ ...proposal, label: 'Proposta retirada', status: 'failed' }];
+    case 'expired':
+      return [proposal, answer('Venceu sem resposta', 'failed')];
+    case 'reservation_pending':
+      return [
+        proposal,
+        answer('Aceita', 'done'),
+        restaurant('Restaurante vai confirmar', 'current'),
+      ];
+    case 'confirmed':
+      return [proposal, answer('Aceita', 'done'), restaurant('Reserva confirmada', 'done')];
+    case 'restaurant_declined':
+      return [proposal, answer('Aceita', 'done'), restaurant('Restaurante recusou', 'failed')];
+    case 'cancelled':
+      return plan.reservation_id
+        ? [proposal, answer('Aceita', 'done'), restaurant('Reserva cancelada', 'failed')]
+        : [proposal, answer('Cancelada', 'failed')];
+    case 'past':
+      return plan.reservation_status === 'confirmed'
+        ? [proposal, answer('Aceita', 'done'), restaurant('Reserva confirmada', 'done')]
+        : [proposal, answer('Aceita', 'done'), restaurant('Sem confirmação a tempo', 'failed')];
+  }
+}
+
+/** Dia em duas linhas para o seletor ("Hoje" / "22/12"). */
+export function dayParts(day: DayOption): { top: string; bottom: string } {
+  const [, m, d] = day.date.split('-');
+  const short = `${d}/${m}`;
+  if (day.label === 'Hoje' || day.label === 'Amanhã') return { top: day.label, bottom: short };
+  return { top: day.label.split(',')[0] ?? day.label, bottom: short };
+}

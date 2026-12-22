@@ -29,6 +29,28 @@ export async function loadMessages(matchId: string): Promise<Message[]> {
   ).reverse();
 }
 
+/**
+ * Última mensagem de cada match (lista de conversas, UX-4). Lê a mesma tabela que o chat, sob a
+ * mesma RLS (só participantes), uma consulta por match em paralelo. Sem RPC nova nem migração:
+ * para muitos matches o ideal é uma RPC agregada (OPEN QUESTION UX4-OQ-02).
+ */
+export async function loadLastMessages(matchIds: readonly string[]) {
+  const pairs = await Promise.all(
+    matchIds.map(async (id) => {
+      const rows = check(
+        await supabase
+          .from('messages')
+          .select('id, match_id, sender_id, body, created_at')
+          .eq('match_id', id)
+          .order('id', { ascending: false })
+          .limit(1),
+      ) as Message[] | null;
+      return [id, rows?.[0] ?? null] as const;
+    }),
+  );
+  return new Map<string, Message | null>(pairs);
+}
+
 export async function sendMessage(matchId: string, body: string): Promise<void> {
   check(await supabase.rpc('send_message', { p_match: matchId, p_body: body }));
 }

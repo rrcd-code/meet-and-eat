@@ -13,7 +13,6 @@ import {
 } from '@/lib/onboarding';
 import { PhotoUnreadableError } from '@/lib/photo-bytes';
 import { PhotoTooLargeError, pickProfilePhoto } from '@/lib/photos';
-import { firstFreePosition } from '@/lib/profile';
 import { IconButton } from '@/ui/Button';
 import { Body, ErrorText, Notice } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
@@ -73,7 +72,7 @@ export default function EditPhotosScreen() {
       const uri = await pickProfilePhoto();
       if (!uri) return;
       setBusy(true);
-      const row = await uploadPhoto(uri, firstFreePosition(list));
+      const row = await uploadPhoto(uri);
       setPhotos((prev) => [...(prev ?? []), { ...row, url: uri }]);
       AccessibilityInfo.announceForAccessibility('Foto adicionada');
     } catch (e) {

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { submitBirthDate } from '@/lib/auth';
 import { checkBirthDate } from '@/lib/validation';
 import { useSession } from '@/providers/session';
-import { Body, ErrorText, Field, PrimaryButton, Screen, Title } from '@/ui/components';
+import { onboardingStep } from '@/lib/onboarding-rules';
+import { ErrorText, Field, PrimaryButton, ScrollScreen, StepHeader } from '@/ui/components';
 
 const MESSAGES = {
   formato: 'Use o formato dd/mm/aaaa com uma data válida.',
@@ -46,12 +47,21 @@ export default function BirthDateScreen() {
   }
 
   return (
-    <Screen>
-      <Title>Qual é a sua data de nascimento?</Title>
-      <Body>
-        Precisamos confirmar que você tem 18 anos ou mais. Ela não poderá ser alterada depois e
-        outras pessoas só verão sua idade.
-      </Body>
+    <ScrollScreen
+      footer={
+        <PrimaryButton
+          title="Continuar"
+          onPress={handleSave}
+          disabled={value.length !== 10}
+          loading={saving}
+        />
+      }
+    >
+      <StepHeader
+        {...onboardingStep('birth-date')}
+        title="Qual é a sua data de nascimento?"
+        subtitle="Precisamos confirmar que você tem 18 anos ou mais. Ela não poderá ser alterada depois e outras pessoas só verão sua idade."
+      />
       <Field
         label="Data de nascimento"
         value={value}
@@ -59,14 +69,12 @@ export default function BirthDateScreen() {
         keyboardType="number-pad"
         placeholder="dd/mm/aaaa"
         maxLength={10}
+        returnKeyType="done"
+        onSubmitEditing={() => {
+          if (value.length === 10 && !saving) void handleSave();
+        }}
       />
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <PrimaryButton
-        title="Continuar"
-        onPress={handleSave}
-        disabled={value.length !== 10}
-        loading={saving}
-      />
-    </Screen>
+    </ScrollScreen>
   );
 }
