@@ -27,6 +27,43 @@ export const CUISINE_EMOJI: Record<string, string> = {
   Petiscos: '🍢',
 };
 
+/** Rótulos conhecidos, do mais longo para o mais curto ("Café e doces" antes de "Café"). */
+const KNOWN_CUISINES = Object.keys(CUISINE_EMOJI).sort((a, b) => b.length - a.length);
+const SEP = ' e ';
+
+/**
+ * Separa "Japonesa e Nordestina" / "Café e doces e Petiscos" casando contra os rótulos do
+ * catálogo — nunca dividindo às cegas por " e " (QA #26 P2-2). Um rótulo desconhecido (culinária
+ * nova no catálogo) vai até o próximo " e " seguido de rótulo conhecido, ou até o fim.
+ */
+export function splitCuisineLabels(text: string): string[] {
+  const out: string[] = [];
+  let rest = text.trim();
+  while (rest) {
+    const known = KNOWN_CUISINES.find((l) => rest === l || rest.startsWith(l + SEP));
+    if (known) {
+      out.push(known);
+      rest = rest.slice(known.length + SEP.length);
+      continue;
+    }
+    let cut = -1;
+    for (let i = rest.indexOf(SEP); i !== -1; i = rest.indexOf(SEP, i + 1)) {
+      const after = rest.slice(i + SEP.length);
+      if (KNOWN_CUISINES.some((l) => after === l || after.startsWith(l + SEP))) {
+        cut = i;
+        break;
+      }
+    }
+    if (cut === -1) {
+      out.push(rest);
+      break;
+    }
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut + SEP.length);
+  }
+  return out.filter(Boolean);
+}
+
 const CUISINES_PREFIX = 'Vocês dois curtem ';
 const STYLE_PREFIX = 'Mesmo estilo de saída: ';
 const SLOT_PREFIX = 'Ambos livres ';
@@ -50,12 +87,10 @@ export function deriveProfileBlocks(reasons: string[], hasCommonSlot: boolean): 
   let commonSlot: string | null = null;
   for (const r of reasons) {
     if (r.startsWith(CUISINES_PREFIX)) {
-      commonCuisines = r
-        .slice(CUISINES_PREFIX.length)
-        .split(' e ')
-        .map((label) => label.trim())
-        .filter(Boolean)
-        .map((label) => ({ label, emoji: CUISINE_EMOJI[label] ?? '🍽️' }));
+      commonCuisines = splitCuisineLabels(r.slice(CUISINES_PREFIX.length)).map((label) => ({
+        label,
+        emoji: CUISINE_EMOJI[label] ?? '🍽️',
+      }));
     } else if (r.startsWith(STYLE_PREFIX)) {
       commonStyle = r.slice(STYLE_PREFIX.length).trim() || null;
     } else if (r.startsWith(SLOT_PREFIX)) {

@@ -1,5 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { deriveProfileBlocks, reasonIcon } from '@/lib/profile-blocks';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import {
+  CUISINE_EMOJI,
+  deriveProfileBlocks,
+  reasonIcon,
+  splitCuisineLabels,
+} from '@/lib/profile-blocks';
 import type { Candidate } from '@/lib/discovery';
 import { ProfileDetail } from '@/ui/ProfileDetail';
 
@@ -45,6 +52,34 @@ describe('deriveProfileBlocks (só o que o feed expõe)', () => {
     expect(f.commonFavorite).toBe(true);
     expect(f.samePrice).toBe(true);
     expect(f.commonCuisines).toEqual([]);
+  });
+
+  it('não quebra rótulos com " e " no meio (QA P2-2)', () => {
+    expect(
+      deriveProfileBlocks(['Vocês dois curtem Café e doces e Petiscos'], false).commonCuisines,
+    ).toEqual([
+      { label: 'Café e doces', emoji: '🍰' },
+      { label: 'Petiscos', emoji: '🍢' },
+    ]);
+    expect(splitCuisineLabels('Japonesa e Café e doces')).toEqual(['Japonesa', 'Café e doces']);
+    expect(splitCuisineLabels('Café e doces')).toEqual(['Café e doces']);
+    // rótulo novo no catálogo (desconhecido do app) não é picotado
+    expect(splitCuisineLabels('Comida de buteco e Japonesa')).toEqual([
+      'Comida de buteco',
+      'Japonesa',
+    ]);
+    expect(splitCuisineLabels('Pão e vinho')).toEqual(['Pão e vinho']);
+  });
+
+  it('o mapa de emojis cobre exatamente os rótulos do catálogo semeado no banco', () => {
+    const sql = readFileSync(
+      join(__dirname, '../../../../supabase/migrations/20261211010000_onboarding.sql'),
+      'utf8',
+    );
+    const block = sql.split('insert into public.catalog_cuisines')[1]!.split(';')[0]!;
+    const labels = [...block.matchAll(/\('[a-z_]+', '([^']+)', \d+\)/g)].map((m) => m[1]);
+    expect(labels.length).toBe(16);
+    expect(Object.keys(CUISINE_EMOJI).sort()).toEqual([...labels].sort());
   });
 
   it('culinária fora do mapa recebe emoji genérico; cada motivo tem ícone', () => {

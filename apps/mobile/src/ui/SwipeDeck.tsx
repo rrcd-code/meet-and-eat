@@ -129,6 +129,7 @@ const SwipeCard = forwardRef<SwipeDeckHandle, SwipeCardProps>(function SwipeCard
   };
 
   const pan = usePanGesture({
+    testID: 'swipe-pan',
     enabled,
     activeOffsetX: [-12, 12],
     failOffsetY: [-24, 24],

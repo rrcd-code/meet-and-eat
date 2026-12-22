@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { createGestureController } from 'react-native-gesture-handler/jest-utils';
 import DiscoverScreen from '@/app/(tabs)/index';
 import {
   interact,
@@ -63,6 +64,7 @@ const mocked = {
 const wrapper = ({ children }: { children: ReactNode }) => (
   <GestureHandlerRootView>{children}</GestureHandlerRootView>
 );
+const H = { includeHiddenElements: true } as const;
 const renderScreen = () => render(<DiscoverScreen />, { wrapper });
 
 describe('Descoberta (US-11, US-12, US-14)', () => {
@@ -141,16 +143,20 @@ describe('Descoberta (US-11, US-12, US-14)', () => {
     await waitFor(() => expect(mocked.interact).toHaveBeenCalledWith('c', 'pass'));
   });
 
-  it('tocar na direita/esquerda da foto troca a foto e os indicadores', async () => {
+  it('tocar na direita/esquerda da foto troca a foto, os indicadores e anuncia', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     await renderScreen();
     const card = await screen.findByTestId('candidate-card');
     expect(screen.getAllByTestId('photo-indicator')).toHaveLength(2);
-    await fireEvent.press(screen.getByTestId('photo-next'));
+    await fireEvent.press(screen.getByTestId('photo-next', H));
     expect(card.props.accessibilityLabel).toMatch(/foto 2 de 3/);
-    await fireEvent.press(screen.getByTestId('photo-next'));
-    await fireEvent.press(screen.getByTestId('photo-next'));
+    expect(announce).toHaveBeenLastCalledWith('Foto 2 de 3');
+    // zonas de toque ficam fora do TalkBack (a troca é pelas ações do cartão)
+    expect(screen.queryByTestId('photo-next')).toBeNull();
+    await fireEvent.press(screen.getByTestId('photo-next', H));
+    await fireEvent.press(screen.getByTestId('photo-next', H));
     expect(screen.getByTestId('candidate-card').props.accessibilityLabel).toMatch(/foto 3 de 3/);
-    await fireEvent.press(screen.getByTestId('photo-prev'));
+    await fireEvent.press(screen.getByTestId('photo-prev', H));
     expect(screen.getByTestId('candidate-card').props.accessibilityLabel).toMatch(/foto 2 de 3/);
     await fireEvent(screen.getByTestId('candidate-card'), 'accessibilityAction', {
       nativeEvent: { actionName: 'prevPhoto' },
@@ -202,5 +208,79 @@ describe('Descoberta (US-11, US-12, US-14)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
     await waitFor(() => expect(mocked.interact).toHaveBeenCalledWith('b', 'like'));
     expect(await screen.findByText(/Caio,/)).toBeTruthy();
+  });
+  it('toque duplo + ação de acessibilidade no mesmo tick registram UMA interação (QA P2-1)', async () => {
+    let resolve: (v: string | null) => void = () => undefined;
+    mocked.interact.mockImplementation(() => new Promise((r) => (resolve = r)));
+    await renderScreen();
+    const card = await screen.findByTestId('candidate-card');
+    const like = screen.getByRole('button', { name: 'Curtir' });
+    await act(async () => {
+      fireEvent.press(like);
+      fireEvent.press(like);
+      fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'like' } });
+      fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'pass' } });
+    });
+    expect(mocked.interact).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(null));
+    expect(await screen.findByText(/Caio,/)).toBeTruthy();
+    // handlers antigos do cartão da Bia não disparam de novo depois do sucesso
+    expect(mocked.interact).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('arrastar para a direita além do limiar curte (gesto)', async () => {
+    mocked.interact.mockResolvedValue(null);
+    await renderScreen();
+    await screen.findByText('87%');
+    const pan = createGestureController('swipe-pan');
+    await act(async () => {
+      pan.begin();
+      pan.activate({ translationX: 20, velocityX: 0 });
+      pan.update({ translationX: 300, velocityX: 0 });
+      pan.end({ translationX: 300, velocityX: 0 });
+    });
+    await waitFor(() => expect(mocked.interact).toHaveBeenCalledWith('b', 'like'));
+    expect(mocked.interact).toHaveBeenCalledTimes(1);
+  });
+
+  it('arrastar curto para a esquerda não registra nada', async () => {
+    await renderScreen();
+    await screen.findByText('87%');
+    const pan = createGestureController('swipe-pan');
+    await act(async () => {
+      pan.begin();
+      pan.activate({ translationX: -20, velocityX: 0 });
+      pan.end({ translationX: -40, velocityX: -100 });
+    });
+    expect(mocked.interact).not.toHaveBeenCalled();
+  });
+
+  it('se a RPC falha depois do gesto, o cartão volta e o erro aparece', async () => {
+    mocked.interact.mockRejectedValue(new Error('rede'));
+    await renderScreen();
+    await screen.findByText('87%');
+    const pan = createGestureController('swipe-pan');
+    await act(async () => {
+      pan.begin();
+      pan.activate({ translationX: -20, velocityX: 0 });
+      pan.end({ translationX: -320, velocityX: -1200 });
+    });
+    await waitFor(() => expect(mocked.interact).toHaveBeenCalledWith('b', 'pass'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Não foi possível registrar\./);
+    expect(screen.getByTestId('candidate-card').props.accessibilityLabel).toMatch(/^Bia/);
+  });
+
+  it('erro genérico ao curtir mantém a pessoa e mostra a mensagem', async () => {
+    mocked.interact.mockRejectedValue(new Error('500'));
+    await renderScreen();
+    await screen.findByText('87%');
+    await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Não foi possível registrar\./);
+    expect(screen.getByTestId('candidate-card').props.accessibilityLabel).toMatch(/^Bia/);
+    // e dá para tentar de novo
+    mocked.interact.mockResolvedValue(null);
+    await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
+    await waitFor(() => expect(mocked.interact).toHaveBeenCalledTimes(2));
   });
 });

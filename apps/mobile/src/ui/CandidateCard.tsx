@@ -2,7 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
+import {
+  AccessibilityInfo,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
 import { photoUrl, type Candidate } from '@/lib/discovery';
 import { reasonIcon } from '@/lib/profile-blocks';
 import { initials } from './Avatar';
@@ -59,8 +66,15 @@ export function CandidateCard({
   const name = candidate.display_name ?? 'Sem nome';
   const distance = distanceLabel(candidate.distance_km);
 
-  const prev = () => setIndex((i) => Math.max(0, i - 1));
-  const next = () => setIndex((i) => Math.min(total - 1, i + 1));
+  /** Troca a foto e anuncia "Foto N de T" ao leitor de tela (QA #26 P3-3). */
+  const go = (delta: number) => {
+    const target = Math.max(0, Math.min(total - 1, current + delta));
+    if (target === current) return;
+    setIndex(target);
+    AccessibilityInfo.announceForAccessibility(`Foto ${target + 1} de ${total}`);
+  };
+  const prev = () => go(-1);
+  const next = () => go(1);
 
   const summary = [
     `${name}, ${candidate.age} anos`,
@@ -133,10 +147,27 @@ export function CandidateCard({
 
       {behind ? null : (
         <>
-          {/* zonas de toque para trocar de foto (metade superior do cartão) */}
-          <View style={styles.tapZones}>
-            <Pressable testID="photo-prev" style={styles.zone} onPress={prev} />
-            <Pressable testID="photo-next" style={styles.zone} onPress={next} />
+          {/* zonas de toque para trocar de foto: só para quem enxerga; no leitor de tela a troca
+              é feita pelas ações "Próxima foto"/"Foto anterior" do cartão (QA #26 P3-2) */}
+          <View
+            style={styles.tapZones}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+          >
+            <Pressable
+              testID="photo-prev"
+              style={styles.zone}
+              onPress={prev}
+              accessible={false}
+              importantForAccessibility="no"
+            />
+            <Pressable
+              testID="photo-next"
+              style={styles.zone}
+              onPress={next}
+              accessible={false}
+              importantForAccessibility="no"
+            />
           </View>
 
           <View style={styles.top} pointerEvents="none">
@@ -156,7 +187,13 @@ export function CandidateCard({
             </View>
           </View>
 
-          <Pressable testID="card-info" onPress={onOpenProfile} style={styles.infoWrap}>
+          <Pressable
+            testID="card-info"
+            onPress={onOpenProfile}
+            style={styles.infoWrap}
+            accessible={false}
+            importantForAccessibility="no"
+          >
             <LinearGradient
               colors={['rgba(42,30,26,0)', 'rgba(42,30,26,0.72)', 'rgba(42,30,26,0.94)']}
               locations={[0, 0.35, 1]}

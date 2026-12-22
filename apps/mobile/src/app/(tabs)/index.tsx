@@ -59,6 +59,14 @@ export default function DiscoverScreen() {
   const [detail, setDetail] = useState<Candidate | null>(null);
   const [exitDir, setExitDir] = useState<SwipeDirection>('pass');
   const deck = useRef<SwipeDeckHandle>(null);
+  /**
+   * Guardas síncronas (QA #26 P2-1): botões, ações de acessibilidade, gesto e o perfil
+   * detalhado podem disparar no mesmo tick, antes de `busy` re-renderizar. `inFlight` guarda o
+   * id do cartão com RPC em andamento; `acted` guarda os ids já registrados com sucesso.
+   */
+  const inFlight = useRef<string | null>(null);
+  const acted = useRef(new Set<string>());
+  const undoing = useRef(false);
 
   const apply = useCallback((r: FeedResult) => {
     setFeed(r.feed);
@@ -99,16 +107,19 @@ export default function DiscoverScreen() {
 
   /** Mesmas RPCs de antes (interact / undo_last_pass); gesto e botões passam por aqui. */
   async function act(type: SwipeDirection, fromGesture = false) {
-    if (!current || busy) {
-      if (fromGesture) deck.current?.reset();
+    const target = current;
+    if (!target || inFlight.current !== null || acted.current.has(target.profile_id)) {
+      if (fromGesture && target && !acted.current.has(target.profile_id)) deck.current?.reset();
       return;
     }
+    inFlight.current = target.profile_id;
     setError(null);
     setBusy(true);
     setExitDir(type);
     try {
-      const matchId = await interact(current.profile_id, type);
-      setFeed((f) => f.slice(1));
+      const matchId = await interact(target.profile_id, type);
+      acted.current.add(target.profile_id);
+      setFeed((f) => f.filter((c) => c.profile_id !== target.profile_id));
       setCanUndo(type === 'pass');
       if (matchId) router.push({ pathname: '/match/[id]', params: { id: matchId, novo: '1' } });
     } catch (e) {
@@ -119,17 +130,24 @@ export default function DiscoverScreen() {
           : 'Não foi possível registrar.',
       );
     } finally {
+      inFlight.current = null;
       setBusy(false);
     }
   }
 
   async function undo() {
+    if (undoing.current || inFlight.current !== null) return;
+    undoing.current = true;
     try {
-      await undoLastPass();
+      const restored = await undoLastPass();
       setCanUndo(false);
+      // a pessoa devolvida pode ser avaliada de novo
+      acted.current.delete(restored);
       setFeed(await loadFeed());
     } catch {
       setCanUndo(false);
+    } finally {
+      undoing.current = false;
     }
   }
 
