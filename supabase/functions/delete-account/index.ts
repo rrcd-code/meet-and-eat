@@ -1,13 +1,15 @@
 // Edge Function: exclusão de conta (US-04).
 // 1. Identifica o usuário pelo JWT da requisição.
 // 2. Chama prepare_account_deletion() como o próprio usuário (apaga/anonimiza no banco, marca 'deleted').
-// 3. Com a service role (só no servidor), apaga os arquivos do storage e o usuário do Auth;
+// 3. Com a service role (só no servidor), apaga os arquivos do storage (fotos e áudio do perfil) e o usuário do Auth;
 //    o "on delete cascade" remove o restante. Nunca expor a service role ao app.
 // Todas as etapas são idempotentes: se algo falhar no meio, o app pode chamar de novo
 // (a conta fica 'deleted' e a tela de bloqueio oferece "Concluir exclusão").
 // Erros: JSON `{ error: <código> }` com status por código (QA20-2) — contrato em ./errors.ts.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { jsonResponse, preflight } from '../_shared/cors.ts';
+import { copyAndVerify } from '../_shared/janitor.ts';
+import { storageAdapter, type StorageClient } from '../_shared/storage-adapter.ts';
 import { errorReply, mapPrepareError, type DeleteErrorCode, type ErrorReply } from './errors.ts';
 
 Deno.serve(async (req) => {
@@ -46,6 +48,33 @@ Deno.serve(async (req) => {
   if (toRemove.size > 0) {
     const { error } = await admin.storage.from('profile-photos').remove([...toRemove]);
     if (error) return fail('internal');
+  }
+
+  // D-21 §5.1: áudio do perfil (staging/ e final/). Cópia de denúncia pendente tem UMA tentativa (falha →
+  // evidência indisponível, só metadados) e o original é apagado em qualquer caso; report-evidence fica (C-9).
+  const storage = storageAdapter(admin as unknown as StorageClient);
+  const { data: pending, error: pendingError } = await admin.rpc('storage_pending_copies_for_profile', { p_profile: userId });
+  if (pendingError) return fail('internal');
+  for (const p of (pending ?? []) as { job_id: number; bucket: string; path: string; dest_bucket: string; dest_path: string }[]) {
+    let ok = true;
+    let message: string | null = null;
+    try {
+      await copyAndVerify(storage, p, { bucket: p.dest_bucket, path: p.dest_path });
+    } catch (e) {
+      ok = false;
+      message = e instanceof Error ? e.message : 'copy_failed';
+    }
+    const { error } = await admin.rpc('storage_janitor_complete', { p_job_id: p.job_id, p_ok: ok, p_error: message, p_final: true });
+    if (error) return fail('internal');
+  }
+  for (const folder of [`staging/${userId}`, `final/${userId}`]) {
+    const { data: files, error } = await admin.storage.from('profile-audio').list(folder, { limit: 100 });
+    if (error) return fail('internal');
+    const audioPaths = (files ?? []).map((f) => `${folder}/${f.name}`);
+    if (audioPaths.length > 0) {
+      const { error: removeError } = await admin.storage.from('profile-audio').remove(audioPaths);
+      if (removeError) return fail('internal');
+    }
   }
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);

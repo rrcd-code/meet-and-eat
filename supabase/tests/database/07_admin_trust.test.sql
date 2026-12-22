@@ -670,7 +670,7 @@ insert into public.deleted_conversation_archive (remaining_user_id, snapshot, cr
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"90000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select is(public.admin_run_purge(),
-  '{"events": 1, "reservation_requests": 1, "reservation_status_history": 2, "deleted_conversation_archive": 1, "surprises": 0, "surprise_notes": 0}'::jsonb,
+  '{"events": 1, "reservation_requests": 1, "reservation_status_history": 2, "deleted_conversation_archive": 1, "surprises": 0, "surprise_notes": 0, "icebreaker_games_expired": 0, "storage": {"copies_failed": 0, "critical_alerts": 0, "evidence_deletes_enqueued": 0}}'::jsonb,
   'admin roda a limpeza: só o que passou do prazo, por tabela');
 reset role;
 select results_eq(
@@ -682,11 +682,11 @@ select results_eq(
 select results_eq(
   $$ select actor_id, metadata -> 'counts', metadata ->> 'origin' from public.audit_log where action = 'retention_purge' $$,
   $$ values ('90000000-0000-4000-8000-000000000001'::uuid,
-             '{"events": 1, "reservation_requests": 1, "reservation_status_history": 2, "deleted_conversation_archive": 1, "surprises": 0, "surprise_notes": 0}'::jsonb,
+             '{"events": 1, "reservation_requests": 1, "reservation_status_history": 2, "deleted_conversation_archive": 1, "surprises": 0, "surprise_notes": 0, "icebreaker_games_expired": 0, "storage": {"copies_failed": 0, "critical_alerts": 0, "evidence_deletes_enqueued": 0}}'::jsonb,
              'manual'::text) $$, 'limpeza manual auditada com as contagens');
 select set_config('request.jwt.claims', '', true);
 select is(private.purge_expired(),
-  '{"events": 0, "reservation_requests": 0, "reservation_status_history": 0, "deleted_conversation_archive": 0, "surprises": 0, "surprise_notes": 0}'::jsonb,
+  '{"events": 0, "reservation_requests": 0, "reservation_status_history": 0, "deleted_conversation_archive": 0, "surprises": 0, "surprise_notes": 0, "icebreaker_games_expired": 0, "storage": {"copies_failed": 0, "critical_alerts": 0, "evidence_deletes_enqueued": 0}}'::jsonb,
   'limpeza agendada (sem usuário) é idempotente');
 select is((select metadata ->> 'origin' from public.audit_log where action = 'retention_purge' and actor_id is null), 'scheduled',
   'limpeza agendada auditada');
