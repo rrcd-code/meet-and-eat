@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   basicsComplete,
@@ -33,6 +33,7 @@ import {
   Notice,
   StepHeader,
 } from '@/ui/components';
+import { onboardingStep } from '@/lib/onboarding-rules';
 import { colors, fonts, radii, spacing, type } from '@/ui/theme';
 
 const GENDERS: Gender[] = ['mulher', 'homem', 'nao_binario'];
@@ -62,14 +63,17 @@ export default function BasicsScreen() {
       .catch(() => setError('Não foi possível carregar suas fotos.'));
   }, []);
 
+  const adding = useRef(false);
+
   async function addPhoto() {
+    // dois toques seguidos não abrem dois envios (mesma guarda da edição de fotos)
+    if (adding.current) return;
+    adding.current = true;
     setError(null);
     try {
       const uri = await pickProfilePhoto();
       if (!uri) return;
-      const used = new Set(photos.map((p) => p.position));
-      const position = [0, 1, 2, 3, 4, 5].find((p) => !used.has(p)) ?? photos.length;
-      const row = await uploadPhoto(uri, position);
+      const row = await uploadPhoto(uri);
       setPhotos((prev) => [...prev, { ...row, url: uri }]);
     } catch (e) {
       setError(
@@ -79,6 +83,8 @@ export default function BasicsScreen() {
             ? e.message
             : 'Não foi possível enviar a foto. Tente novamente.',
       );
+    } finally {
+      adding.current = false;
     }
   }
 
@@ -125,7 +131,7 @@ export default function BasicsScreen() {
         />
       }
     >
-      <StepHeader step={1} total={5} title="Sobre você" />
+      <StepHeader {...onboardingStep('basics')} title="Sobre você" />
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}
       {draft.loading ? null : (
@@ -141,18 +147,20 @@ export default function BasicsScreen() {
         hint={`De 1 a ${MAX_PHOTOS}. A localização da foto é removida antes do envio.`}
       >
         <View style={styles.photos}>
-          {photos.map((p) => (
-            <Pressable
-              key={p.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Remover foto ${p.position + 1}`}
-              onPress={() => confirmDelete(p)}
-              style={styles.photo}
-            >
-              {p.url ? <Image source={{ uri: p.url }} style={styles.photoImage} /> : null}
-              <Text style={styles.remove}>Remover</Text>
-            </Pressable>
-          ))}
+          {[...photos]
+            .sort((a, b) => a.position - b.position)
+            .map((p, i) => (
+              <Pressable
+                key={p.id}
+                accessibilityRole="button"
+                accessibilityLabel={i === 0 ? 'Remover foto principal' : `Remover foto ${i + 1}`}
+                onPress={() => confirmDelete(p)}
+                style={styles.photo}
+              >
+                {p.url ? <Image source={{ uri: p.url }} style={styles.photoImage} /> : null}
+                <Text style={styles.remove}>Remover</Text>
+              </Pressable>
+            ))}
           {photos.length < MAX_PHOTOS ? (
             <Pressable
               accessibilityRole="button"

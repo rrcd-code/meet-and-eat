@@ -278,6 +278,11 @@ Convenções dos wireframes: `[ Botão ]` primário, `( Botão )` secundário, `
 
 - **UX-1 (feito):** linhas com `Avatar`, nome, "Ver restaurantes sugeridos", chevron; esqueleto de lista; vazio com EmptyState.
 - UX-4: hora e última mensagem dependem de dados já disponíveis via RPC existente (OPEN QUESTION se a RPC atual devolve a última mensagem; se não, não mudar o banco sem justificar).
+- **UX-4 (feito):** `get_my_matches` não traz a última mensagem; a tela lê a última de cada match em `messages` (mesma
+  RLS do chat; UX4-OQ-02). Sem mensagem → carrossel "Novos matches" (anel tomate, abre a tela do match); com mensagem →
+  "Conversas" (prévia "Você: …", hora curta de Recife: 14:05 / ontem / seg / 12/12; abre o chat). **Sem ponto de não
+  lida** — o banco não guarda leitura (UX4-OQ-01). Vazio: EmptyState com "Ir para Descobrir". Falha na prévia: lista
+  simples que abre o chat.
 
 ### 8.5 Chat — UX-4
 
@@ -298,6 +303,11 @@ Convenções dos wireframes: `[ Botão ]` primário, `( Botão )` secundário, `
 ```
 
 - **UX-1 (feito):** avatar no cabeçalho, bolhas com raio 20 e canto "rabicho", campo arredondado, tipografia.
+- **UX-4 (feito):** cabeçalho Voltar · avatar/nome · 📅 "Planejar encontro" · escudo "Segurança" (Sheet com Denunciar,
+  Desfazer match, Bloquear — confirmação igual à tela do match). Separadores de dia (Hoje/Ontem/dia da semana/data), hora
+  sob a última bolha de cada sequência, nome acessível "Você, 14:05: …". Quebra-gelos: os da RPC `get_icebreakers`; se
+  vier vazia, 3 perguntas genéricas sem dado de ninguém. Enviar = botão circular 48 dp. Teclado: `KeyboardAvoidingView`
+  com `padding` também no Android (edge-to-edge do SDK 58). Envio/erros inalterados.
 
 ### 8.6 Planejar encontro — UX-4 (padrão iFood de seleção)
 
@@ -322,6 +332,10 @@ Status: ●Proposta ─ ●Aceita ─ ○Restaurante ─ ○Confirmada   (timeli
 ```
 
 - **UX-1 (feito):** cartões com sombra e raio 20, motivo em manjericão, dicas de segurança em bloco basilSoft.
+- **UX-4 (feito):** `RestaurantCard` (radio, 220 dp) com capa ilustrada própria — gradiente da paleta + ícone + inicial,
+  escolhida pelo id (DS-03; foto real = UX4-OQ-04); dias em `DayChip` de duas linhas (64 dp); horários em chips com
+  relógio; resumo fixo no rodapé com o botão; `StatusTimeline` (proposta → resposta → restaurante) só com os status de
+  `get_match_plans` — estado por ícone + texto, não só cor. Faixa de preço/culinária não aparecem: a RPC não as devolve.
 
 ### 8.7 Perfil próprio — UX-3 (novo, obrigatório)
 
@@ -387,6 +401,10 @@ Status: ●Proposta ─ ●Aceita ─ ○Restaurante ─ ○Confirmada   (timeli
 
 - Passos: data de nascimento → consentimentos → (1) básicos e fotos → (2) gostos e estilo → (3) restrições (opcional) → (4) favoritos (opcional) → (5) disponibilidade e raio (OQ-05).
 - **UX-1 (feito):** StepHeader com ProgressBar segmentada, chips novos (✓, tomateSoft), campos, CTA fixo já existente reestilizado. Emojis nos chips de culinária entram no UX-4 (mapa culinária → emoji).
+- **UX-4 (feito):** a barra cobre os 7 passos (`ONBOARDING_STEPS`: nascimento, aceite, básicos, gostos, restrições,
+  favoritos, disponibilidade); "Voltar ao passo anterior" (48 dp) só quando há tela anterior; data de nascimento com
+  StepHeader e CTA fixo; `Screen`/`ScrollScreen` com `KeyboardAvoidingView` (`padding`) para o campo e o CTA não ficarem
+  sob o teclado. Navegação e RPCs inalteradas.
 
 ### 8.10 Estados globais
 
@@ -427,4 +445,4 @@ Status: ●Proposta ─ ●Aceita ─ ○Restaurante ─ ○Confirmada   (timeli
 
 - **DS-01:** ícone do app (launcher) e splash ainda são os genéricos do template; trocar pela marca coração-garfo exige gerar PNGs — proposto para o UX-4.
 - **DS-02:** modo escuro — fora do escopo; decidir após o beta.
-- **DS-03:** ilustrações por culinária nos cards de restaurante (sem fotos reais de restaurantes) — desenhar em SVG próprio no UX-4 ou usar emoji grande.
+- **DS-03 (UX-4: capa ilustrada genérica por id; por culinária exige o dado na RPC):** ilustrações por culinária nos cards de restaurante (sem fotos reais de restaurantes) — desenhar em SVG próprio no UX-4 ou usar emoji grande.

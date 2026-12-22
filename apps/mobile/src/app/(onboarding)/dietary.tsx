@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { loadCatalog, loadSavedDietary, saveDietary, type CatalogItem } from '@/lib/onboarding';
 import { useSavedDraft } from '@/lib/use-saved-draft';
-import { toggleWithLimit } from '@/lib/onboarding-rules';
+import { toggleWithLimit, onboardingStep } from '@/lib/onboarding-rules';
 import {
   Body,
   Chip,
@@ -15,6 +15,7 @@ import {
   SecondaryButton,
   StepHeader,
 } from '@/ui/components';
+import { stepBack } from '@/ui/stepBack';
 
 export default function DietaryScreen() {
   const [options, setOptions] = useState<CatalogItem[]>([]);
@@ -62,7 +63,11 @@ export default function DietaryScreen() {
         </>
       }
     >
-      <StepHeader step={3} total={5} title="Restrições alimentares" />
+      <StepHeader
+        {...onboardingStep('dietary')}
+        onBack={stepBack()}
+        title="Restrições alimentares"
+      />
       <Body>
         Opcional. Usamos só para filtrar restaurantes — nunca para escolher pessoas, e ninguém mais
         vê. Você pode revogar quando quiser, e as restrições são apagadas.

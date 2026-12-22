@@ -150,8 +150,5 @@ export function formatDate(iso: string): string {
   return `${dd}/${mm}/${d.getFullYear()}`;
 }
 
-/** Primeira posição livre (0–5): a foto nova entra ali, como no onboarding. */
-export function firstFreePosition(photos: readonly { position: number }[]): number {
-  const used = new Set(photos.map((p) => p.position));
-  return [0, 1, 2, 3, 4, 5].find((p) => !used.has(p)) ?? photos.length;
-}
+// Movida para onboarding-rules (UX-4): o envio calcula a posição a partir da lista do servidor.
+export { firstFreePosition } from './onboarding-rules';

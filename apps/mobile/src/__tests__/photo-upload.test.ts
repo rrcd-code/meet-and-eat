@@ -10,6 +10,10 @@ const mockFiles = new Map<string, Uint8Array>();
 const mockUpload = jest.fn();
 const mockRemove = jest.fn();
 const mockInsert = jest.fn();
+/** Fotos já gravadas (o que `listPhotos` devolve do servidor). */
+let mockExisting: { id: string; path: string; position: number }[] = [];
+/** Erros a devolver nos próximos inserts (fila); vazio = sucesso. */
+let mockInsertErrors: ({ code: string; message: string } | null)[] = [];
 const globalFetch = jest.fn();
 
 jest.mock('expo-file-system', () => ({
@@ -39,14 +43,17 @@ jest.mock('@/lib/supabase', () => ({
       }),
     },
     from: () => ({
+      select: () => ({ order: async () => ({ data: mockExisting, error: null }) }),
       insert: (payload: unknown) => {
         mockInsert(payload);
+        const error = mockInsertErrors.shift() ?? null;
+        const p = payload as { path: string; position: number };
         return {
           select: () => ({
-            single: async () => ({
-              data: { id: 'p1', path: (payload as { path: string }).path, position: 0 },
-              error: null,
-            }),
+            single: async () =>
+              error
+                ? { data: null, error }
+                : { data: { id: 'p1', path: p.path, position: p.position }, error: null },
           }),
         };
       },
@@ -86,6 +93,8 @@ beforeEach(() => {
   mockUpload.mockReset().mockResolvedValue({ data: {}, error: null });
   mockRemove.mockReset().mockResolvedValue({ data: [], error: null });
   mockInsert.mockReset();
+  mockExisting = [];
+  mockInsertErrors = [];
   mockSaveAsync.mockReset();
   globalFetch.mockReset();
 });
@@ -95,7 +104,7 @@ describe('uploadPhoto', () => {
     const bytes = jpeg(50_000);
     mockFiles.set('file:///cache/foto.jpg', bytes);
 
-    const row = await uploadPhoto('file:///cache/foto.jpg', 0);
+    const row = await uploadPhoto('file:///cache/foto.jpg');
 
     expect(mockUpload).toHaveBeenCalledTimes(1);
     const [path, body, options] = mockUpload.mock.calls[0];
@@ -111,7 +120,7 @@ describe('uploadPhoto', () => {
   it('recusa arquivo minúsculo (ex.: 14 bytes) com erro em pt-BR e não chama o storage', async () => {
     mockFiles.set('file:///cache/quebrada.jpg', new Uint8Array(14));
 
-    const promise = uploadPhoto('file:///cache/quebrada.jpg', 1);
+    const promise = uploadPhoto('file:///cache/quebrada.jpg');
     await expect(promise).rejects.toBeInstanceOf(PhotoUnreadableError);
     await expect(promise).rejects.toThrow('Não foi possível ler a foto escolhida');
     expect(mockUpload).not.toHaveBeenCalled();
@@ -122,14 +131,71 @@ describe('uploadPhoto', () => {
     mockFiles.set('file:///limite.jpg', jpeg(MIN_PHOTO_BYTES));
     mockFiles.set('file:///abaixo.jpg', jpeg(MIN_PHOTO_BYTES - 1));
 
-    await expect(uploadPhoto('file:///limite.jpg', 0)).resolves.toBeDefined();
-    await expect(uploadPhoto('file:///abaixo.jpg', 1)).rejects.toBeInstanceOf(PhotoUnreadableError);
+    await expect(uploadPhoto('file:///limite.jpg')).resolves.toBeDefined();
+    await expect(uploadPhoto('file:///abaixo.jpg')).rejects.toBeInstanceOf(PhotoUnreadableError);
     expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
   it('converte falha de leitura do arquivo em PhotoUnreadableError', async () => {
-    await expect(uploadPhoto('file:///sumiu.jpg', 0)).rejects.toBeInstanceOf(PhotoUnreadableError);
+    await expect(uploadPhoto('file:///sumiu.jpg')).rejects.toBeInstanceOf(PhotoUnreadableError);
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploadPhoto — posição e falhas (UX-4, GK28-2)', () => {
+  beforeEach(() => mockFiles.set('file:///nova.jpg', jpeg(20_000)));
+
+  it('bug do aparelho: com só a foto da posição 2, a nova entra na posição 0', async () => {
+    mockExisting = [{ id: 'a', path: 'u-sintetico/a.jpg', position: 2 }];
+    const row = await uploadPhoto('file:///nova.jpg');
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ position: 0 }));
+    expect(mockUpload.mock.calls[0][0]).toMatch(/-0\.jpg$/);
+    expect(row.position).toBe(0);
+  });
+
+  it('usa o primeiro buraco da lista do servidor (0 e 2 ocupadas → 1)', async () => {
+    mockExisting = [
+      { id: 'a', path: 'u-sintetico/a.jpg', position: 0 },
+      { id: 'b', path: 'u-sintetico/b.jpg', position: 2 },
+    ];
+    await uploadPhoto('file:///nova.jpg');
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ position: 1 }));
+  });
+
+  it('erro do storage → nenhum insert', async () => {
+    mockUpload.mockResolvedValue({ data: null, error: { message: 'storage fora' } });
+    await expect(uploadPhoto('file:///nova.jpg')).rejects.toEqual({ message: 'storage fora' });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockRemove).not.toHaveBeenCalled();
+  });
+
+  it('erro no insert → remove o arquivo enviado e propaga o erro', async () => {
+    mockInsertErrors = [{ code: '42501', message: 'rls' }];
+    await expect(uploadPhoto('file:///nova.jpg')).rejects.toEqual({
+      code: '42501',
+      message: 'rls',
+    });
+    const path = mockUpload.mock.calls[0][0];
+    expect(mockRemove).toHaveBeenCalledWith([path]);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('posição tomada no meio do caminho (23505) → limpa e tenta uma vez com a lista nova', async () => {
+    mockInsertErrors = [{ code: '23505', message: 'duplicate key' }];
+    const row = await uploadPhoto('file:///nova.jpg');
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+    expect(mockRemove).toHaveBeenCalledTimes(1);
+    expect(row.path).toBe(mockUpload.mock.calls[1][0]);
+  });
+
+  it('conflito repetido não entra em laço: desiste na segunda tentativa', async () => {
+    mockInsertErrors = [
+      { code: '23505', message: 'duplicate key' },
+      { code: '23505', message: 'duplicate key' },
+    ];
+    await expect(uploadPhoto('file:///nova.jpg')).rejects.toMatchObject({ code: '23505' });
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+    expect(mockRemove).toHaveBeenCalledTimes(2);
   });
 });
 

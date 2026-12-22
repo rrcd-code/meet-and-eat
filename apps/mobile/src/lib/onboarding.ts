@@ -2,6 +2,7 @@ import { readPhotoBytes } from './photo-bytes';
 import { supabase } from './supabase';
 import {
   CONSENT_VERSION,
+  firstFreePosition,
   type Gender,
   type Intent,
   type Period,
@@ -133,27 +134,37 @@ export async function listPhotos(): Promise<PhotoRow[]> {
   ) as PhotoRow[];
 }
 
-/** Envia JPEG já redimensionado e sem metadados (ver lib/photos.ts). */
-export async function uploadPhoto(localUri: string, position: number): Promise<PhotoRow> {
+/** Código do Postgres para violação de unicidade (`unique (profile_id, position)`). */
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * Envia JPEG já redimensionado e sem metadados (ver lib/photos.ts) para a primeira posição livre.
+ * A posição é calculada a partir da lista atual do servidor, não do estado da tela (bug do
+ * aparelho, UX-4: a foto nova não entrava no primeiro lugar livre). Se outra aba/aparelho ocupar a
+ * posição entre a leitura e o insert, tenta de novo uma vez com a lista atualizada.
+ */
+export async function uploadPhoto(localUri: string): Promise<PhotoRow> {
   const profileId = await uid();
-  const path = `${profileId}/${Date.now()}-${position}.jpg`;
   // bytes reais do arquivo local; recusa arquivos vazios/minúsculos antes do envio
   const body = await readPhotoBytes(localUri);
-  const { error } = await supabase.storage
-    .from('profile-photos')
-    .upload(path, body, { contentType: 'image/jpeg', upsert: false });
-  if (error) throw error;
-  const inserted = await supabase
-    .from('profile_photos')
-    .insert({ profile_id: profileId, path, position })
-    .select('id, path, position')
-    .single();
-  if (inserted.error) {
+  for (let attempt = 0; ; attempt++) {
+    const position = firstFreePosition(await listPhotos());
+    const path = `${profileId}/${Date.now()}-${position}.jpg`;
+    const { error } = await supabase.storage
+      .from('profile-photos')
+      .upload(path, body, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw error;
+    const inserted = await supabase
+      .from('profile_photos')
+      .insert({ profile_id: profileId, path, position })
+      .select('id, path, position')
+      .single();
+    if (!inserted.error) return inserted.data as PhotoRow;
     // não deixa arquivo órfão no storage se o registro falhar
     await supabase.storage.from('profile-photos').remove([path]);
-    throw inserted.error;
+    const code = (inserted.error as { code?: string }).code;
+    if (code !== UNIQUE_VIOLATION || attempt >= 1) throw inserted.error;
   }
-  return inserted.data as PhotoRow;
 }
 
 export async function removePhoto(photo: PhotoRow): Promise<void> {

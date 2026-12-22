@@ -22,6 +22,8 @@ import {
   Notice,
   StepHeader,
 } from '@/ui/components';
+import { onboardingStep } from '@/lib/onboarding-rules';
+import { stepBack } from '@/ui/stepBack';
 
 const INTENTS: Intent[] = ['relacionamento_serio', 'conhecer_pessoas', 'ainda_decidindo'];
 const PRICES = [1, 2, 3, 4] as const;
@@ -78,7 +80,7 @@ export default function FoodScreen() {
         />
       }
     >
-      <StepHeader step={2} total={5} title="O que você ama comer?" />
+      <StepHeader {...onboardingStep('food')} onBack={stepBack()} title="O que você ama comer?" />
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}
       {draft.loading ? null : (

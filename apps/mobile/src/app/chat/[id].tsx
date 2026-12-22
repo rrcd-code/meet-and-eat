@@ -1,14 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
+  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   loadIcebreakers,
@@ -19,22 +23,30 @@ import {
   subscribeMessages,
   type Message,
 } from '@/lib/chat';
-import { isRateLimited } from '@/lib/discovery';
+import { chatItems, clockTime, icebreakerChips, type ChatItem } from '@/lib/chat-format';
+import { blockUser, isRateLimited, unmatch } from '@/lib/discovery';
 import { useSession } from '@/providers/session';
-import { Chip, ErrorText, PrimaryButton, SecondaryButton } from '@/ui/components';
 import { Avatar } from '@/ui/Avatar';
-import { colors, radii, shadows, spacing, type } from '@/ui/theme';
+import { Button, IconButton, pressedStyle } from '@/ui/Button';
+import { Chip, ErrorText } from '@/ui/components';
+import { Sheet } from '@/ui/Sheet';
+import { colors, radii, shadows, spacing, touch, type } from '@/ui/theme';
+import { useReducedMotion } from '@/ui/useReducedMotion';
 
 export default function ChatScreen() {
   const { id, name, other } = useLocalSearchParams<{ id: string; name?: string; other?: string }>();
   const { session } = useSession();
   const me = session?.user.id;
+  const reduced = useReducedMotion();
   const [messages, setMessages] = useState<Message[]>([]);
   const [icebreakers, setIcebreakers] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const list = useRef<FlatList<Message>>(null);
+  const [menu, setMenu] = useState(false);
+  const list = useRef<FlatList<ChatItem>>(null);
+  const person = name || 'Outra pessoa';
 
   useEffect(() => {
     if (!id) return;
@@ -44,6 +56,7 @@ export default function ChatScreen() {
         if (!active) return;
         setMessages(msgs);
         setIcebreakers(ice);
+        setLoaded(true);
       })
       .catch(() => active && setError('Esta conversa não está mais disponível.'));
     const unsubscribe = subscribeMessages(id, (m) =>
@@ -75,68 +88,148 @@ export default function ChatScreen() {
     }
   }
 
+  function confirm(title: string, message: string, action: () => Promise<void>) {
+    setMenu(false);
+    Alert.alert(title, message, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Confirmar',
+        style: 'destructive',
+        onPress: () =>
+          void action()
+            .then(() => router.back())
+            .catch(() => setError('Não foi possível concluir.')),
+      },
+    ]);
+  }
+
+  const items = useMemo(() => chatItems(messages, me, new Date()), [messages, me]);
+  const chips = icebreakerChips(icebreakers);
+  const canSend = !!text.trim() && !sending;
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      {/* edge-to-edge (SDK 58): no Android a janela não encolhe com o teclado; o padding resolve */}
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <View style={styles.header}>
+          <IconButton
+            icon="chevron-back"
+            accessibilityLabel="Voltar"
+            onPress={() => router.back()}
+          />
           <View style={styles.who}>
-            <Avatar name={name ?? null} size={40} />
+            <Avatar name={name || null} size={40} />
             <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
-              {name ?? 'Conversa'}
+              {name || 'Conversa'}
             </Text>
           </View>
-          <View style={styles.headerActions}>
-            {id ? (
-              <SecondaryButton
-                title="Planejar encontro"
-                onPress={() =>
-                  router.push({
-                    pathname: '/plan/[matchId]',
-                    params: { matchId: id, name: name ?? '', other: other ?? '' },
-                  })
-                }
-              />
-            ) : null}
-            {other ? (
-              <SecondaryButton
-                title="Denunciar"
-                onPress={() =>
-                  router.push({ pathname: '/report', params: { target: other, context: 'chat' } })
-                }
-              />
-            ) : null}
-          </View>
+          {id ? (
+            <IconButton
+              icon="calendar-outline"
+              accessibilityLabel="Planejar encontro"
+              onPress={() =>
+                router.push({
+                  pathname: '/plan/[matchId]',
+                  params: { matchId: id, name: name ?? '', other: other ?? '' },
+                })
+              }
+            />
+          ) : null}
+          {id ? (
+            <IconButton
+              icon="shield-checkmark-outline"
+              accessibilityLabel="Segurança: denunciar, desfazer match ou bloquear"
+              onPress={() => setMenu(true)}
+            />
+          ) : null}
         </View>
+
         <FlatList
           ref={list}
-          data={messages}
-          keyExtractor={(m) => String(m.id)}
+          data={items}
+          keyExtractor={(it) => it.key}
           contentContainerStyle={styles.list}
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+          onContentSizeChange={() => list.current?.scrollToEnd({ animated: !reduced })}
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyText}>Comece pelo que vocês têm em comum:</Text>
-              {icebreakers.map((q) => (
-                <Chip key={q} label={q} selected={false} onPress={() => setText(q)} />
-              ))}
-            </View>
+            loaded ? (
+              <View style={styles.empty}>
+                <Ionicons
+                  name="restaurant-outline"
+                  size={40}
+                  color={colors.brand}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.emptyTitle}>Vocês deram match!</Text>
+                <Text style={styles.emptyText}>
+                  Comece pelo que vocês têm em comum. Toque em uma sugestão para usar no campo de
+                  mensagem.
+                </Text>
+              </View>
+            ) : error ? undefined : (
+              <ActivityIndicator
+                color={colors.primary}
+                accessibilityLabel="Carregando conversa"
+                style={styles.loading}
+              />
+            )
           }
           renderItem={({ item }) => {
-            const mine = item.sender_id === me;
+            if (item.kind === 'day') {
+              return (
+                <View style={styles.day} accessibilityRole="header">
+                  <Text style={styles.dayText}>{item.label}</Text>
+                </View>
+              );
+            }
+            const { message, mine, lastOfGroup } = item;
+            const time = clockTime(message.created_at);
             return (
               <View
-                style={[styles.bubble, mine ? styles.mine : styles.theirs]}
-                accessibilityLabel={`${mine ? 'Você' : (name ?? 'Outra pessoa')}: ${item.body}`}
+                accessible
+                accessibilityLabel={`${mine ? 'Você' : person}, ${time}: ${message.body}`}
+                style={[styles.bubbleWrap, mine ? styles.wrapMine : styles.wrapTheirs]}
               >
-                <Text style={mine ? styles.mineText : styles.theirsText}>{item.body}</Text>
+                <View
+                  style={[
+                    styles.bubble,
+                    mine ? styles.mine : styles.theirs,
+                    lastOfGroup && (mine ? styles.tailMine : styles.tailTheirs),
+                  ]}
+                >
+                  <Text style={mine ? styles.mineText : styles.theirsText}>{message.body}</Text>
+                </View>
+                {lastOfGroup ? <Text style={styles.time}>{time}</Text> : null}
               </View>
             );
           }}
         />
-        {error ? <ErrorText>{error}</ErrorText> : null}
+
+        {loaded && messages.length === 0 && chips.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            accessibilityLabel="Sugestões para puxar assunto"
+          >
+            {chips.map((q) => (
+              <Chip
+                key={q}
+                label={q}
+                icon="sparkles-outline"
+                selected={text === q}
+                single
+                onPress={() => setText(q)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+
+        {error ? (
+          <View style={styles.error}>
+            <ErrorText>{error}</ErrorText>
+          </View>
+        ) : null}
         <View style={styles.composer}>
           <TextInput
             accessibilityLabel="Mensagem"
@@ -148,14 +241,62 @@ export default function ChatScreen() {
             placeholderTextColor={colors.muted}
             style={styles.input}
           />
-          <PrimaryButton
-            title="Enviar"
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Enviar"
+            accessibilityState={{ disabled: !canSend, busy: sending }}
+            disabled={!canSend}
             onPress={() => void send(text)}
-            disabled={!text.trim()}
-            loading={sending}
-          />
+            style={({ pressed }) => [
+              styles.send,
+              !canSend && styles.sendOff,
+              pressed && pressedStyle(reduced),
+            ]}
+          >
+            {sending ? (
+              <ActivityIndicator color={colors.primaryText} accessibilityElementsHidden />
+            ) : (
+              <Ionicons name="send" size={20} color={colors.primaryText} />
+            )}
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {id ? (
+        <Sheet visible={menu} onClose={() => setMenu(false)} title="Segurança">
+          {other ? (
+            <Button
+              title="Denunciar"
+              variant="ghost"
+              icon="flag-outline"
+              onPress={() => {
+                setMenu(false);
+                router.push({ pathname: '/report', params: { target: other, context: 'chat' } });
+              }}
+            />
+          ) : null}
+          <Button
+            title="Desfazer match"
+            variant="ghost"
+            icon="heart-dislike-outline"
+            onPress={() =>
+              confirm('Desfazer match?', 'Vocês deixam de se ver nos matches.', () => unmatch(id))
+            }
+          />
+          {other ? (
+            <Button
+              title="Bloquear"
+              variant="danger"
+              icon="ban-outline"
+              onPress={() =>
+                confirm('Bloquear?', `${person} não verá mais você e não será avisado(a).`, () =>
+                  blockUser(other),
+                )
+              }
+            />
+          ) : null}
+        </Sheet>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -165,57 +306,75 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  headerActions: { flexDirection: 'row', gap: spacing.xs },
-  who: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
-  title: {
-    flexShrink: 1,
-    ...type.heading,
-    color: colors.text,
-    paddingVertical: spacing.md,
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { flexShrink: 1, ...type.subheading, color: colors.text },
+  list: { padding: spacing.md, gap: spacing.xs, flexGrow: 1 },
+  loading: { marginTop: spacing.xl },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  emptyTitle: { ...type.heading, color: colors.text, textAlign: 'center' },
+  emptyText: { ...type.body, color: colors.muted, textAlign: 'center', maxWidth: 320 },
+  day: { alignItems: 'center', marginVertical: spacing.sm },
+  dayText: {
+    ...type.caption,
+    color: colors.muted,
+    backgroundColor: colors.skeleton,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.xxs,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
   },
-  list: { padding: spacing.md, gap: spacing.sm, flexGrow: 1 },
-  empty: { gap: spacing.sm },
-  emptyText: { ...type.small, color: colors.muted },
+  bubbleWrap: { maxWidth: '80%', gap: spacing.xxs },
+  wrapMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  wrapTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   bubble: {
-    maxWidth: '80%',
     paddingHorizontal: spacing.md - 2,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.lg,
   },
-  mine: {
-    alignSelf: 'flex-end',
-    backgroundColor: colors.primary,
-    borderBottomRightRadius: radii.sm,
-  },
-  theirs: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.surface,
-    borderBottomLeftRadius: radii.sm,
-    ...shadows.card,
-  },
+  mine: { backgroundColor: colors.primary },
+  theirs: { backgroundColor: colors.surface, ...shadows.card },
+  tailMine: { borderBottomRightRadius: radii.sm - 4 },
+  tailTheirs: { borderBottomLeftRadius: radii.sm - 4 },
   mineText: { ...type.body, color: colors.primaryText },
   theirsText: { ...type.body, color: colors.text },
+  time: { ...type.caption, color: colors.muted, marginBottom: spacing.xs },
+  chips: { gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  error: { paddingHorizontal: spacing.md },
   composer: {
-    padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    padding: spacing.sm + 4,
     gap: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
   input: {
-    minHeight: 48,
+    flex: 1,
+    minHeight: touch.min,
     maxHeight: 120,
     borderWidth: 1.5,
     borderColor: colors.controlBorder,
     borderRadius: radii.lg,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     ...type.body,
     color: colors.text,
     backgroundColor: colors.background,
   },
+  send: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+  },
+  sendOff: { opacity: 0.45 },
 });

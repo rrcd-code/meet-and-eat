@@ -171,6 +171,36 @@ describe('Planejar encontro (US-19, US-20, US-21, US-22, US-24)', () => {
     await waitFor(() => expect(m.withdraw).toHaveBeenCalledWith('p1'));
   });
 
+  it.each([
+    [
+      'pending',
+      'timeline-restaurant-current',
+      'Passo 3 de 3, Restaurante vai confirmar, em andamento',
+    ],
+    ['confirmed', 'timeline-restaurant-done', 'Passo 3 de 3, Reserva confirmada, concluído'],
+    ['declined', 'timeline-restaurant-failed', 'Passo 3 de 3, Restaurante recusou, não aconteceu'],
+  ] as const)('UX-4: linha do tempo com reserva %s', async (status, testId, label) => {
+    m.plans.mockResolvedValue([
+      plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: status }),
+    ]);
+    await render(<PlanScreen />);
+    expect(await screen.findByTestId(testId)).toBeTruthy();
+    expect(screen.getByLabelText('Passo 2 de 3, Aceita, concluído')).toBeTruthy();
+    expect(screen.getByLabelText(label)).toBeTruthy();
+  });
+
+  it('UX-4: restaurante em cartão (radio) e resumo fixo com a escolha', async () => {
+    await render(<PlanScreen />);
+    expect(await screen.findByText('Escolha restaurante, dia e horário.')).toBeTruthy();
+    const card = screen.getByRole('radio', { name: 'Cozinha Teste · Boa Viagem' });
+    expect(card.props.accessibilityHint).toBe('Vocês dois curtem Nordestina');
+    await fireEvent.press(card);
+    expect(screen.getByRole('radio', { name: 'Cozinha Teste · Boa Viagem' })).toBeSelected();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Amanhã' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: formatTime(SLOT) }));
+    expect(screen.getByText(/^Cozinha Teste · .* · 2 pessoas$/)).toBeTruthy();
+  });
+
   it('confirmada: mostra dicas de segurança e cancela com confirmação (US-21, US-22, US-24)', async () => {
     m.plans.mockResolvedValue([
       plan({ proposal_status: 'accepted', reservation_id: 'rq1', reservation_status: 'confirmed' }),

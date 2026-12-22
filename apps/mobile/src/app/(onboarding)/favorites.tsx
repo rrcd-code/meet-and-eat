@@ -7,7 +7,7 @@ import {
   type RestaurantOption,
 } from '@/lib/onboarding';
 import { useSavedDraft } from '@/lib/use-saved-draft';
-import { MAX_FAVORITES, toggleWithLimit } from '@/lib/onboarding-rules';
+import { MAX_FAVORITES, toggleWithLimit, onboardingStep } from '@/lib/onboarding-rules';
 import {
   Body,
   Chip,
@@ -19,6 +19,7 @@ import {
   SecondaryButton,
   StepHeader,
 } from '@/ui/components';
+import { stepBack } from '@/ui/stepBack';
 
 export default function FavoritesScreen() {
   const [options, setOptions] = useState<RestaurantOption[]>([]);
@@ -64,7 +65,11 @@ export default function FavoritesScreen() {
         </>
       }
     >
-      <StepHeader step={4} total={5} title="Restaurantes favoritos" />
+      <StepHeader
+        {...onboardingStep('favorites')}
+        onBack={stepBack()}
+        title="Restaurantes favoritos"
+      />
       <Body>{`Opcional, até ${MAX_FAVORITES}. Favoritos em comum aumentam a compatibilidade e rendem assunto.`}</Body>
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}

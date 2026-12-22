@@ -4,6 +4,7 @@
  */
 import { useState, type ReactElement, type ReactNode } from 'react';
 import {
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,7 +14,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button } from './Button';
+import { Button, IconButton } from './Button';
 import { ProgressBar } from './ProgressBar';
 import { colors, radii, spacing, touch, type } from './theme';
 
@@ -23,8 +24,10 @@ export { ErrorText } from './Toast';
 export function Screen({ children, header }: { children: ReactNode; header?: ReactNode }) {
   return (
     <SafeAreaView style={styles.screen}>
-      {header}
-      <View style={styles.content}>{children}</View>
+      <KeyboardSafe>
+        {header}
+        <View style={styles.content}>{children}</View>
+      </KeyboardSafe>
     </SafeAreaView>
   );
 }
@@ -44,29 +47,70 @@ export function ScrollScreen({
 }) {
   return (
     <SafeAreaView style={styles.screen}>
-      {header}
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={refreshControl}
-      >
-        {children}
-      </ScrollView>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      <KeyboardSafe>
+        {header}
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={refreshControl}
+        >
+          {children}
+        </ScrollView>
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </KeyboardSafe>
     </SafeAreaView>
   );
 }
 
-export function StepHeader({ step, total, title }: { step: number; total: number; title: string }) {
+/**
+ * Edge-to-edge (SDK 58): no Android a janela não encolhe com o teclado, então o conteúdo sobe
+ * com padding — o botão fixo do rodapé e o campo focado continuam visíveis (UX-4).
+ */
+function KeyboardSafe({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
+export function StepHeader({
+  step,
+  total,
+  title,
+  subtitle,
+  onBack,
+}: {
+  step: number;
+  total: number;
+  title: string;
+  /** Texto de apoio logo abaixo do título. */
+  subtitle?: string;
+  /** "Voltar" ao passo anterior (só quando há tela anterior). */
+  onBack?: () => void;
+}) {
   return (
     <View style={styles.stepHeader}>
-      <ProgressBar value={step} max={total} accessibilityLabel="Progresso do cadastro" />
+      <View style={styles.stepTop}>
+        {onBack ? (
+          <IconButton
+            icon="chevron-back"
+            accessibilityLabel="Voltar ao passo anterior"
+            onPress={onBack}
+          />
+        ) : null}
+        <View style={styles.flex}>
+          <ProgressBar value={step} max={total} accessibilityLabel="Progresso do cadastro" />
+        </View>
+      </View>
       <Text style={styles.stepCount} importantForAccessibility="no" accessibilityElementsHidden>
         Passo {step} de {total}
       </Text>
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>
+      {subtitle ? <Text style={styles.body}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -161,6 +205,7 @@ export function Field({ label, onFocus, onBlur, ...props }: TextInputProps & { l
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
   content: { flex: 1, padding: spacing.lg, gap: spacing.md, justifyContent: 'center' },
   title: { ...type.title, color: colors.text },
   body: { ...type.body, color: colors.muted },
@@ -195,6 +240,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   stepHeader: { gap: spacing.sm },
+  stepTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min },
   stepCount: { ...type.caption, color: colors.primary },
   section: { gap: spacing.sm },
   hint: { ...type.caption, color: colors.muted },

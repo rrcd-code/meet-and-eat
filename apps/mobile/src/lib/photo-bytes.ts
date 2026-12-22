@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 
 /**
  * Menor tamanho plausível para um JPEG de perfil. Abaixo disso o arquivo está vazio ou
- * corrompido (no aparelho, `fetch(file://)` devolvia 14 bytes em vez da imagem).
+ * corrompido (no aparelho, ler o arquivo com `fetch(file://)` gravava 14 bytes em vez da imagem).
  */
 export const MIN_PHOTO_BYTES = 1024;
 
@@ -20,8 +20,9 @@ export function localFileSize(uri: string): number {
 
 /**
  * Lê os bytes reais de um arquivo local (file://) com a API `File` do expo-file-system,
- * que funciona no Expo Go. Não usar `fetch(uri).arrayBuffer()`/`.blob()`: no Android o
- * fetch do React Native não entrega o conteúdo de arquivos locais.
+ * que funciona no Expo Go. Não usar `fetch(uri).arrayBuffer()`/`.blob()`: no SDK 58 o `fetch`
+ * global é o `expo/fetch`, e no aparelho Android ele não entregou o conteúdo do `file://` (o
+ * envio gravou 14 bytes). GK28-1: a falha observada é desse `fetch`, não do fetch antigo do RN.
  */
 export async function readPhotoBytes(uri: string): Promise<Uint8Array> {
   let bytes: Uint8Array;
