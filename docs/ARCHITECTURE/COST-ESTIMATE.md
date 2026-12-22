@@ -16,3 +16,7 @@ Alinhada com `docs/M6/PLAN.md`. D-16 (2026-12-17): só a preparação sem custo 
 | Revisão jurídica (termos/privacidade) | — | a orçar | Necessária antes do beta |
 
 Total até o fim do M5: **US$ 0**. Total previsto para o beta: US$ 25 uma vez + cerca de US$ 25/mês + domínio, mais a revisão jurídica. Preços conferidos em 2026-12-17 nas páginas oficiais; reconferir antes de contratar.
+
+## Atualização D-21/D-22 (Marco 9)
+
+Sem custo novo. Extensão `pg_net` (inclusa no Supabase local e no plano gratuito) para o pg_cron chamar a Edge Function `storage-janitor`; buckets `profile-audio` (≈ 240 KB por perfil com áudio) e `report-evidence` dentro do limite gratuito de Storage; Edge Functions `finalize-profile-audio` e `storage-janitor` dentro da cota gratuita de invocações (janitor a cada 5 min ≈ 8,6 mil/mês).
