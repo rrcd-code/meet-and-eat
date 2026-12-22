@@ -125,6 +125,7 @@ const CONTEXT_LABEL: Record<string, string> = {
   card: 'Cartão da descoberta',
   chat: 'Conversa',
   encontro: 'Encontro',
+  surpresa: 'Surpresa',
 };
 
 const ACCOUNT_STATUS_LABEL: Record<string, string> = {
