@@ -66,6 +66,30 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 
 | US-34 | Página web para pedir exclusão de conta (exigência da Google Play) | Página pública acessível sem o app; pedido gera exclusão pelo mesmo fluxo do US-04 |
 
+## Épico E10 — Cardápio e surpresa (D-18; Marco 8 aprovado em D-19 — começa após o UX-4)
+
+Detalhes, critérios Dado/Quando/Então, estados, prazos e OPEN QUESTIONS (OQ-D18-01..10) em `docs/PRODUCT/D18-CARDAPIO-E-SURPRESA.md`.
+
+| ID    | História | Status |
+| ----- | -------- | ------ |
+| US-35 | Ver o cardápio do restaurante ao propor/responder encontro e na reserva | aprovado no escopo do M8-B; detalhes PROPOSTA |
+| US-36 | Destacar itens compatíveis com as minhas restrições (com consentimento, nunca revelado ao outro) | aprovado no escopo do M8-B; detalhes PROPOSTA |
+| US-37 | ~~Selo "bom para os dois"~~ | rejeitado (D-19) |
+| US-38 | Dono/gerente criam/editam/reordenam/excluem categorias e itens (RBAC por restaurante, auditado) | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-39 | Foto opcional por item (JPEG/PNG/WebP, 1 KB–5 MB, sem EXIF, bucket `menu-photos`) | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-40 | Dono/gerente/funcionário marcam item indisponível (esgotado) | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-41 | Admin oculta item/foto impróprios | aprovado no escopo do M8-A; detalhes PROPOSTA |
+| US-42 | Criar surpresa só em reserva confirmada (uma por reserva — PROPOSTA; tipo em lista fechada + observação curta moderada) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-43 | Convidado sabe só que existe surpresa; aceita/recusa com limites | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-44 | Criador vê resposta/limites e ajusta | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-45 | Dono/gerente aceitam/recusam surpresa com motivo (funcionário só lê — PROPOSTA) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-46 | Restaurante vê só o necessário da surpresa, como "para o titular da reserva"/"para o acompanhante", sem nome novo (PROPOSTA) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-47 | Convidado revoga consentimento até 2 h antes (PROPOSTA, OQ-D18-05) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-48 | Criador cancela; cascata com a reserva | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-49 | Expiração automática por prazo | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-50 | Denunciar surpresa (contexto `surpresa`) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+| US-51 | Avisos só no app (sem push) | aprovado no escopo do M8-C; detalhes PROPOSTA |
+
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 
 - OQ-12: consentimentos duplicados (mesmo tipo/versão) — manter como log append-only?
@@ -152,7 +176,7 @@ Todos os critérios são verificáveis pelo QA. Limites numéricos ficam em `app
 ## Could / Won't (MVP)
 
 - Could: avaliação pós-encontro simples; aviso de mensagem ofensiva.
-- Won't: iOS, planos pagos, verificação documental, videochamada, SOS, mapa de mesas, gerente/funcionário, ocorrências completas, ML.
+- Won't: iOS, planos pagos, verificação documental, videochamada, SOS, mapa de mesas, gerente/funcionário (exceto no cardápio — D-19), ocorrências completas, ML.
 
 ## Cenários obrigatórios de QA (do módulo multiperfil, aplicáveis ao MVP)
 
