@@ -18,7 +18,7 @@ import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { useEditForm } from '@/ui/useEditForm';
 
-const INTENTS: Intent[] = ['relacionamento_serio', 'conhecer_pessoas', 'ainda_decidindo'];
+const INTENTS: Intent[] = ['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'];
 const PRICES = [1, 2, 3, 4] as const;
 
 /** Gostos gastronômicos (UX-3). As mesmas regras do onboarding: o servidor revalida. */

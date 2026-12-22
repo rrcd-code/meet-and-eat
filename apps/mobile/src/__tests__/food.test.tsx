@@ -47,7 +47,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
     await fireEvent.press(screen.getByLabelText('Nordestina'));
     await fireEvent.press(screen.getByLabelText('Boteco descontraído'));
     await fireEvent.press(screen.getByLabelText('$$ Moderado'));
-    await fireEvent.press(screen.getByLabelText('Relacionamento sério'));
+    await fireEvent.press(screen.getByLabelText('Namoro sério'));
     expect(next).toBeDisabled();
     await fireEvent.press(screen.getByLabelText('Italiana'));
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
@@ -57,7 +57,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
         cuisines: ['japonesa', 'nordestina', 'italiana'],
         outingStyles: ['boteco'],
         priceRange: 2,
-        intent: 'relacionamento_serio',
+        intent: 'namoro_serio',
       }),
     );
     expect(mockPush).toHaveBeenCalledWith('/dietary');
@@ -74,20 +74,20 @@ describe('Onboarding — passo 2 (US-06)', () => {
         cuisines: ['japonesa', 'nordestina', 'italiana'],
         outingStyles: ['boteco'],
         priceRange: 3,
-        intent: 'conhecer_pessoas',
+        intent: 'casual',
       }),
     );
     expect(await screen.findByLabelText('Japonesa')).toBeChecked();
     expect(screen.queryByText('Carregando o que você já salvou…')).toBeNull();
     expect(screen.getByLabelText('Boteco descontraído')).toBeChecked();
-    expect(screen.getByLabelText('Conhecer pessoas')).toBeSelected();
+    expect(screen.getByLabelText('Casual')).toBeSelected();
     await fireEvent.press(screen.getByRole('button', { name: 'Continuar' }));
     await waitFor(() =>
       expect(mockedSave).toHaveBeenCalledWith({
         cuisines: ['japonesa', 'nordestina', 'italiana'],
         outingStyles: ['boteco'],
         priceRange: 3,
-        intent: 'conhecer_pessoas',
+        intent: 'casual',
       }),
     );
   });

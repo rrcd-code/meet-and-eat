@@ -25,7 +25,7 @@ import {
 import { onboardingStep } from '@/lib/onboarding-rules';
 import { stepBack } from '@/ui/stepBack';
 
-const INTENTS: Intent[] = ['relacionamento_serio', 'conhecer_pessoas', 'ainda_decidindo'];
+const INTENTS: Intent[] = ['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'];
 const PRICES = [1, 2, 3, 4] as const;
 
 export default function FoodScreen() {

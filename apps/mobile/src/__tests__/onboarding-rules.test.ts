@@ -44,7 +44,7 @@ describe('foodComplete (US-06)', () => {
     cuisines: ['a', 'b', 'c'],
     outingStyles: ['boteco'],
     priceRange: 2,
-    intent: 'conhecer_pessoas' as const,
+    intent: 'casual' as const,
   };
   it('exige 3 culinárias, estilo, preço e intenção', () => {
     expect(foodComplete(ok)).toBe(true);

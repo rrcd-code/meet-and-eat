@@ -171,7 +171,7 @@ Migration `20261222040000_m8_d20_surprise_adjustments.sql`, testes `13_m8_d20_su
 
 ## D-21 — Perfis completos e quebra-gelo (usuário, 2026-12-22 17:40/17:44)
 
-Requisitos em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`; sem código ainda. Marco 9 aprovado em D-22.
+Requisitos em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`. Marco 9 aprovado em D-22. Backend em M9-A1 (perfis, curtidas, feed) e M9-A2 (áudio, janitor, jogo).
 
 | ID | Status | Decisão |
 | -- | ------ | ------- |
@@ -184,3 +184,4 @@ Requisitos em `docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md`; sem código ainda. Mar
 | D22-01 | CONFIRMADO (usuário, D-22) | Marco 9 aprovado, sem custo; 25 curtidas/dia; curtidas com comentário primeiro no feed de quem recebe, com o comentário, sem lista separada; cópia de áudio denunciado até resolver a denúncia, máx. 90 dias. |
 | D22-02 | CONFIRMADO (regra) + PROPOSTA (migração) | Intenção obrigatória e visível; `amizade` recíproca e isolada no feed e nas curtidas (`not_eligible`). Enum: `relacionamento_serio` → `namoro_serio`, `ainda_decidindo` → `ainda_descobrindo`, `conhecer_pessoas` → `ainda_descobrindo` (PROPOSTA, aguarda confirmação; ninguém vai para `amizade` sem escolher) + "Confirme sua intenção" uma vez. Só contas de teste existem. |
 | D22-03 | PROPOSTA (GK PR #38 P3-GK4) | Extensão **`pg_net`** passa a ser necessária (chamar a Edge Function `storage-janitor` pelo pg_cron). Disponível no Supabase local e no hospedado, sem custo adicional; ligar na migração do M9-A. |
+| M9A1-01 | PROPOSTA (implementação M9-A1) | Códigos de erro além da lista do doc: `answer_invalid` (tamanho da resposta 2–200), `answer_unavailable` (resposta inexistente/de outra pessoa), `comment_invalid` (comentário 1–140), `like_target_invalid` (alvo da curtida inexistente, oculto ou de outra pessoa), `profile_unavailable` (card não visível), `content_unavailable`/`user_unavailable` (moderação). Pergunta inativa reusa `question_unavailable`. `not_eligible` só quando a regra da amizade é o único impedimento; demais casos mantêm `target not available`. Comentário exige alvo. Onboarding: só faltando resposta → `prompt_required`; senão a lista antiga inclui `respostas`. `set_profile_details` substitui todos os campos (ausente = vazio). Valores em `app_config.profile_rules`. |

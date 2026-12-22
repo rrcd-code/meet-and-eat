@@ -10,7 +10,7 @@ export const CONSENT_VERSION = 'v0-rascunho';
 
 export type Gender = 'mulher' | 'homem' | 'nao_binario';
 export type Period = 'manha' | 'tarde' | 'noite';
-export type Intent = 'relacionamento_serio' | 'conhecer_pessoas' | 'ainda_decidindo';
+export type Intent = 'namoro_serio' | 'casual' | 'amizade' | 'ainda_descobrindo';
 
 export const GENDER_LABEL: Record<Gender, string> = {
   mulher: 'Mulher',
@@ -23,9 +23,10 @@ export const SEEKING_LABEL: Record<Gender, string> = {
   nao_binario: 'Pessoas não binárias',
 };
 export const INTENT_LABEL: Record<Intent, string> = {
-  relacionamento_serio: 'Relacionamento sério',
-  conhecer_pessoas: 'Conhecer pessoas',
-  ainda_decidindo: 'Ainda decidindo',
+  namoro_serio: 'Namoro sério',
+  casual: 'Casual',
+  amizade: 'Amizade',
+  ainda_descobrindo: 'Ainda descobrindo',
 };
 export const PRICE_LABEL: Record<1 | 2 | 3 | 4, string> = {
   1: '$ Econômico',

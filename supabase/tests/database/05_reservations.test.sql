@@ -42,7 +42,7 @@ insert into public.consents (profile_id, type, version) values ('70000000-0000-4
 update public.profile_private set birth_date = '1995-01-01', neighborhood = 'Boa Viagem'
   where profile_id = '70000000-0000-4000-8000-00000000000a';
 insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-  values ('70000000-0000-4000-8000-00000000000a', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'conhecer_pessoas');
+  values ('70000000-0000-4000-8000-00000000000a', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'casual');
 insert into public.dietary_private (profile_id, restrictions) values ('70000000-0000-4000-8000-00000000000a', '{vegano}');
 insert into storage.objects (bucket_id, name) values ('profile-photos', '70000000-0000-4000-8000-00000000000a/a.jpg');
 insert into public.profile_photos (profile_id, path, position)
