@@ -270,6 +270,20 @@ describe('Limite: botão indisponível com frase neutra visível (US-88, QA #54 
     expect(screen.queryByTestId('game-limit-note')).toBeNull();
   });
 
+  it('enquanto os jogos carregam, o botão fica desativado de verdade (QA #54 P3-2)', async () => {
+    let finish!: (g: Game[]) => void;
+    m.games.mockReturnValue(new Promise<Game[]>((r) => (finish = r)));
+    await render(<ChatScreen />);
+    const btn = await screen.findByTestId('composer-game');
+    expect(btn.props.accessibilityState).toEqual({ disabled: true });
+    await fireEvent.press(btn);
+    expect(screen.queryByText('Escolha uma pergunta')).toBeNull();
+    expect(screen.queryByTestId('game-limit-note')).toBeNull();
+    expect(m.catalog).not.toHaveBeenCalled();
+    await act(async () => finish([]));
+    await waitFor(() => expect(btn.props.accessibilityState).toEqual({ disabled: false }));
+  });
+
   it('o servidor recusa com game_limit: frase neutra, sem detalhe técnico', async () => {
     m.send.mockRejectedValue(biz('game_limit'));
     await openPicker();

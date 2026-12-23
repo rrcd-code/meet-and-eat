@@ -56,6 +56,7 @@ import {
   type GameQuestion,
 } from '@/lib/game-rules';
 import { resolveLikeTarget } from '@/lib/like-context';
+import { createScrollRetry } from '@/lib/scroll-retry';
 import { loadProfileCard } from '@/lib/profile-extras';
 import type { SignalKind } from '@/lib/realtime';
 import { useAppActive, useMatchSignals } from '@/lib/use-match-signals';
@@ -312,6 +313,24 @@ export default function ChatScreen() {
   const items = useMemo(() => chatItems(messages, me, new Date(), games), [messages, me, games]);
 
   const itemsRef = useRef(items);
+  // item ainda não medido: chega perto e tenta de novo uma vez por índice (sem laço, timer limpo)
+  // os refs só são lidos dentro dos callbacks (falha de rolagem / timer), nunca no render
+  // eslint-disable-next-line react-hooks/refs
+  const [retry] = useState(() =>
+    createScrollRetry(() => {
+      const l = list.current;
+      return l
+        ? {
+            scrollToOffset: (offset) => l.scrollToOffset({ offset, animated: false }),
+            scrollToIndex: (index) => {
+              if (index < itemsRef.current.length)
+                l.scrollToIndex({ index, viewPosition: 0.3, animated: false });
+            },
+          }
+        : null;
+    }),
+  );
+  useEffect(() => () => retry.cancel(), [retry]);
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
@@ -320,9 +339,10 @@ export default function ChatScreen() {
     (gameId: string) => {
       const index = itemsRef.current.findIndex((it) => it.key === gameItemKey(gameId));
       if (index < 0) return;
+      retry.reset();
       list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduced });
     },
-    [reduced],
+    [reduced, retry],
   );
 
   /**
@@ -432,14 +452,7 @@ export default function ChatScreen() {
           contentContainerStyle={styles.list}
           testID="chat-list"
           keyboardShouldPersistTaps="handled"
-          onScrollToIndexFailed={({ averageItemLength, index }) => {
-            // item fora da janela medida: chega perto e tenta de novo uma vez, já medido
-            list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-            setTimeout(() => {
-              if (index < itemsRef.current.length)
-                list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduced });
-            }, 120);
-          }}
+          onScrollToIndexFailed={retry.onFailed}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

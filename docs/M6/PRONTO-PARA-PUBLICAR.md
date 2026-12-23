@@ -76,6 +76,7 @@ Nenhum marco do app tem o gate fechado com evidência em aparelho. Todos são **
 1. Gates da seção 3 com evidência (pelo menos M3, M7 e M9 no aparelho).
 2. Controlador (L-01) e canal de suporte (L-02) definidos.
 3. Decisão sobre a revisão jurídica (D-16) — os textos legais seguem RASCUNHO, "não publicar".
+4. **M11-C1 + M11-C2 juntos (QA53-1):** a migração `20261223040000_m11c1_profile_food.sql` só vai ao ambiente hospedado com o M11-C2 (aviso no cadastro da D-28/D-29, "Mostrar no perfil" no app, política com L-40). Ver `docs/PRODUCT/M11-PLANO.md` §5.
 
 ## 5. Pedido de aprovação (quando o dono quiser avançar)
 

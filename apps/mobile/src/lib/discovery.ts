@@ -1,3 +1,4 @@
+import type { ProfileFood } from '@meet-and-eat/shared';
 import * as Location from 'expo-location';
 import type { Intent } from './onboarding-rules';
 import type { ProfileDetails } from './profile-extras-rules';
@@ -33,6 +34,8 @@ export interface Candidate {
   prompts?: PublicPrompt[] | null;
   photos?: PublicPhoto[] | null;
   liked_me?: LikedMe | null;
+  /** M11-C1: bloco gastronômico visível (mesmo do get_profile_card; a interface chega no M11-C2). */
+  food?: ProfileFood | null;
 }
 
 export interface MatchSummary {
