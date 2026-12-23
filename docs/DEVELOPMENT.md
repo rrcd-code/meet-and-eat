@@ -200,6 +200,35 @@ where rr.contact_first_name = 'Ana' and rr.status = 'confirmed' order by rr.crea
 
 **Testes.** Painel: `pnpm --filter @meet-and-eat/web test` (inclui `SurpriseBoard`, `SurpriseModeration`, `surprise-view` e a integração em `RestaurantPanel.test.tsx`). Banco: `pnpm db:test` (arquivo `12_m8c_panel_followups.test.sql`). Sem a CLI do Supabase, um Postgres 16 com o stub mínimo de `auth`/`storage` + shim do pgTAP roda as migrations e os testes em ordem (receita usada pelos agentes: `pg_ctl … start`, aplicar `supabase/migrations/*.sql` em ordem, rodar cada `supabase/tests/database/*.sql` sem a linha `create extension pgtap`, `pg_ctl … stop`).
 
+### Moderação de conteúdo no painel (Marco 9, painel admin)
+
+Aba **Moderação** da área admin (só admin: o `App.tsx` só abre a área admin para `platform_role = 'admin'` ativo e cada RPC chama `private.require_admin()`; outra conta recebe `not_allowed`). Mostra só o que as RPCs devolvem (sem nome da conta — o identificador aparece abreviado, completo no `title`):
+
+- **Conteúdo pendente** (`admin_list_review_queue`, leitura auditada `review_queue_viewed`): resposta do perfil, profissão, bio, comentário da curtida e resposta do jogo. **Liberar** (nota opcional) = `admin_moderate_content(kind, id, false)`; **Ocultar** (nota obrigatória) = `admin_moderate_content(kind, id, true, nota)`; a resposta do jogo envia `p_author`. 20 por página.
+- **Contas em revisão** (M9A1-03): última ocultação, "Revisão até", dias restantes e **Liberar** (`admin_clear_review`, nota opcional; o que já está pendente continua na fila).
+- **Ver conta** (`admin_get_profile_content`, auditado): conteúdo **atual** (bio, profissão, respostas em texto, comentários enviados) com Ocultar/Liberar. Áudio ADIADO (D-23): não aparece.
+- **Denúncias:** o detalhe mostra a **cópia do perfil** (contexto `card`) e a **cópia do jogo** (resposta não revelada do denunciado não é copiada) e o link **"Moderar conteúdo desta conta"**, que abre a aba Moderação já na conta. `OPEN QUESTION`: a cópia do jogo não traz o id do jogo, então ocultar o jogo inteiro (`'jogo'`) não tem botão no painel.
+
+**Receita local (dados fictícios).** Com uma conta de teste do app (ex.: `ana.teste@exemplo.com`, receita das Surpresas acima), rode no SQL Editor do Studio local:
+
+```sql
+-- põe a conta em revisão e edita a bio: a bio nasce oculta e entra na fila como pendente
+insert into private.moderation_review (profile_id, last_hide_at, review_until)
+select id, now(), now() + interval '30 days' from auth.users where email = 'ana.teste@exemplo.com'
+on conflict (profile_id) do update set last_hide_at = now(), review_until = now() + interval '30 days',
+  cleared_at = null, cleared_by = null;
+update public.profiles set bio = 'Bio fictícia para moderação ' || now()::text
+  where id = (select id from auth.users where email = 'ana.teste@exemplo.com');
+```
+
+1. `pnpm --filter @meet-and-eat/web dev`, entre com `admin@exemplo.com` → **Moderação**: a bio aparece em "Conteúdo pendente" e a conta em "Contas em revisão" (30 dias).
+2. **Ocultar** sem nota → aviso no campo; com nota → "Conteúdo ocultado.". Ou **Liberar** → sai da fila. Repetir a ação no mesmo item (outra aba) → `content_unavailable` com texto neutro, diálogo aberto.
+3. **Liberar** a conta em revisão → "Revisão encerrada"; nova edição da bio já não nasce oculta (a menos que o texto seja igual a um já ocultado).
+4. Teclado: Tab percorre os botões, Enter abre o diálogo (foco na nota), Esc fecha e devolve o foco.
+5. Auditoria: `select action, entity, entity_id from public.audit_log where action in ('review_queue_viewed', 'profile_content_viewed', 'content_hidden', 'content_unhidden', 'review_cleared') order by created_at desc;`.
+
+**Testes.** `pnpm --filter @meet-and-eat/web test` (`ModerationTab.test.tsx`, `moderation-view.test.ts`, `ReportsTab.test.tsx`, `AdminPanel.test.tsx`); o banco já tem pgTAP das RPCs (M9-A1/M9-A2).
+
 ## Verificações (as mesmas do CI)
 
 ```bash

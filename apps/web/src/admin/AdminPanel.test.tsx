@@ -3,10 +3,26 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./ReportsTab', () => ({
-  ReportsTab: ({ onOpenPhotos }: { onOpenPhotos: (id: string) => void }) => (
-    <button type="button" onClick={() => onOpenPhotos('conta-1')}>
-      abrir fotos
-    </button>
+  ReportsTab: ({
+    onOpenPhotos,
+    onOpenContent,
+  }: {
+    onOpenPhotos: (id: string) => void;
+    onOpenContent: (id: string) => void;
+  }) => (
+    <>
+      <button type="button" onClick={() => onOpenPhotos('conta-1')}>
+        abrir fotos
+      </button>
+      <button type="button" onClick={() => onOpenContent('conta-2')}>
+        abrir conteúdo
+      </button>
+    </>
+  ),
+}));
+vi.mock('./ModerationTab', () => ({
+  ModerationTab: ({ initialUserId }: { initialUserId: string | null }) => (
+    <p>moderação de {initialUserId ?? 'ninguém'}</p>
   ),
 }));
 vi.mock('./RestaurantsTab', () => ({ RestaurantsTab: () => <p>aba restaurantes</p> }));
@@ -33,7 +49,7 @@ describe('Área admin: navegação', () => {
       'aria-current',
       'page',
     );
-    expect(nav.querySelectorAll('button')).toHaveLength(6);
+    expect(nav.querySelectorAll('button')).toHaveLength(7);
 
     await user.click(screen.getByRole('button', { name: 'Restaurantes' }));
     expect(screen.getByText('aba restaurantes')).toBeInTheDocument();
@@ -52,5 +68,19 @@ describe('Área admin: navegação', () => {
     await user.click(screen.getByRole('button', { name: 'abrir fotos' }));
     expect(screen.getByText('fotos de conta-1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fotos' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('link da denúncia abre Moderação com a conta escolhida; aba direta abre a fila', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel onSignOut={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'abrir conteúdo' }));
+    expect(screen.getByText('moderação de conta-2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Moderação' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await user.click(screen.getByRole('button', { name: 'Denúncias' }));
+    await user.click(screen.getByRole('button', { name: 'Moderação' }));
+    expect(screen.getByText('moderação de conta-2')).toBeInTheDocument();
   });
 });

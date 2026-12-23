@@ -659,3 +659,13 @@ table.metrics caption {
 .report-surprise {
   margin-top: 16px;
 }
+
+/* Moderação de conteúdo (Marco 9) */
+.quote-cell {
+  white-space: pre-wrap;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.facts-row {
+  display: contents;
+}
