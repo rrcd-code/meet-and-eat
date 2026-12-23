@@ -10,11 +10,16 @@
 --       outing_styles ... "Mesmo estilo de saída: ..."
 --       common_slots .... "Ambos livres ..." e a coluna has_common_slot do feed
 --       price_range ..... "Mesma faixa de preço"
---       common_favorites  "Vocês têm restaurante favorito em comum" (oculto: cai para o motivo de cozinhas, se visível)
+--     Favoritos (D-33, substitui a D-31): o feed nunca usa favoritos, nem no motivo nem no score. O motivo
+--     "Vocês têm restaurante favorito em comum" e o bônus de +0,2 no componente gastronômico saíram, porque
+--     quem vê pode favoritar um restaurante por vez e reler o feed até descobrir quais são os do candidato
+--     (GK56-1). O feed só mostra quem ainda não deu match; favoritos em comum ficam no bloco food, com match
+--     ativo (D-26). Sem o bônus no score, o número e a ordem também deixam de revelar favoritos (M11C3-04).
 --     Intenção e distância não mudam: já aparecem no card para todos.
 --   * Sem linha em profile_food_visibility (contas anteriores ao M11-C1, D-26) = tudo oculto = sem esses motivos.
---   * O score e a ordem do feed continuam usando todos os dados (M11C3-02, PROPOSTA): o número e a posição
---     carregam um sinal agregado, sem dizer qual campo nem qual valor. Mudar isso exige decisão de produto.
+--   * Fora os favoritos, o score e a ordem do feed continuam usando cozinhas, estilos, preço e agenda, mesmo
+--     ocultos (M11C3-02, PROPOSTA, risco registrado): quem vê pode trocar os próprios gostos e comparar o score
+--     para inferir um campo oculto. OPEN QUESTION OQ-M11-15 para o dono.
 --   * Revogar vale na próxima leitura (o score é calculado a cada chamada, sem cache).
 --   * GK53-1: itens desativados no catálogo (catalog_cuisines/catalog_outing_styles.active = false) saem do bloco
 --     food e dos rótulos dos motivos.
@@ -22,7 +27,7 @@
 
 -- ---------------------------------------------------------------------------
 -- 1. Score: motivos condicionados ao "Mostrar no perfil" do candidato (D-30) e catálogo ativo (GK53-1).
---    Reescrita de 20261223000000_m9a1_profiles_likes.sql; pesos, componentes e score iguais.
+--    Reescrita de 20261223000000_m9a1_profiles_likes.sql; pesos e componentes iguais, menos o bônus de favorito (D-33).
 -- ---------------------------------------------------------------------------
 create or replace function private.compute_score(viewer uuid, candidate uuid)
 returns jsonb
@@ -35,14 +40,14 @@ declare
   w jsonb := (select value from public.app_config where key = 'score_weights');
   fa public.food_profiles; fb public.food_profiles;
   pa public.profile_private; pb public.profile_private;
-  v_fav_common int; v_cuisines text[]; v_styles text[]; v_slots int; v_slots_a int; v_slots_b int;
+  v_cuisines text[]; v_styles text[]; v_slots int; v_slots_a int; v_slots_b int;
   v_first_slot record; v_dist double precision; v_limit int;
   c_gas double precision; c_est double precision; c_int double precision; c_disp double precision;
   c_preco double precision; c_dist double precision; total double precision; score int;
   parts jsonb; reasons jsonb;
   -- M11-C3 (D-30): campos do bloco food que o candidato deixou visíveis (sem linha = nada visível)
   v_vis text[];
-  sh_cui boolean; sh_sty boolean; sh_slot boolean; sh_price boolean; sh_fav boolean;
+  sh_cui boolean; sh_sty boolean; sh_slot boolean; sh_price boolean;
 begin
   if not (select private.valid_score_weights(w)) then
     w := '{"gastronomia":35,"estilo_saida":20,"intencao":15,"disponibilidade":15,"preco":10,"distancia":5}';
@@ -56,11 +61,7 @@ begin
   sh_sty := 'outing_styles' = any (v_vis);
   sh_slot := 'common_slots' = any (v_vis);
   sh_price := 'price_range' = any (v_vis);
-  sh_fav := 'common_favorites' = any (v_vis);
 
-  select count(*) into v_fav_common from public.favorite_restaurants x
-    join public.favorite_restaurants y on y.restaurant_id = x.restaurant_id and y.profile_id = candidate
-    where x.profile_id = viewer;
   v_cuisines := array(select c from unnest(fa.cuisines) c where c = any (fb.cuisines) order by c);
   v_styles := array(select s from unnest(fa.outing_styles) s where s = any (fb.outing_styles) order by s);
   select count(*) into v_slots_a from public.availability where profile_id = viewer;
@@ -75,7 +76,8 @@ begin
   v_dist := private.distance_bucket(private.distance_km(pa.lat_rounded, pa.lng_rounded, pb.lat_rounded, pb.lng_rounded));
   v_limit := least(pa.radius_km, pb.radius_km);
 
-  c_gas := least(1, private.overlap_ratio(fa.cuisines, fb.cuisines) + case when v_fav_common > 0 then 0.2 else 0 end);
+  -- D-33 / M11C3-04: sem o bônus de favorito em comum (Pitch v3 previa +0,2); favoritos só depois do match
+  c_gas := least(1, private.overlap_ratio(fa.cuisines, fb.cuisines));
   c_est := private.overlap_ratio(fa.outing_styles, fb.outing_styles);
   c_int := case
     when fa.relationship_intent is null or fb.relationship_intent is null then 0
@@ -94,8 +96,7 @@ begin
 
   parts := jsonb_build_array(
     jsonb_build_object('k', 'gastronomia', 'p', c_gas * (w->>'gastronomia')::double precision * 100 / total,
-      't', case when sh_fav and v_fav_common > 0 then 'Vocês têm restaurante favorito em comum'
-        when sh_cui and cardinality(v_cuisines) > 0 then 'Vocês dois curtem ' || (
+      't', case when sh_cui and cardinality(v_cuisines) > 0 then 'Vocês dois curtem ' || (
           select string_agg(k.label, ' e ' order by k.position) from (
             select label, position from public.catalog_cuisines where key = any (v_cuisines) and active
             order by position limit 2

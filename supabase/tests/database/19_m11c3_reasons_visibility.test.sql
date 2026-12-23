@@ -2,16 +2,17 @@
 -- de um campo do bloco food só chega a quem vê se o candidato deixou o campo visível (M11C3-01, mesma regra do
 -- bloco: vale o controle do dono); a coluna has_common_slot acompanha a agenda; contas sem linha (anteriores ao
 -- M11-C1) não geram esses motivos; revogar vale na próxima leitura; o score não muda (M11C3-02, PROPOSTA);
--- itens desativados no catálogo saem do bloco e dos motivos (GK53-1). Dados sintéticos.
+-- itens desativados no catálogo saem do bloco e dos motivos (GK53-1); favoritos nunca entram no feed, nem no
+-- motivo nem no score, e sondar com os próprios favoritos não muda nada (D-33, GK56-1). Dados sintéticos.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(33);
+select plan(35);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro_serio (quem vê). Cada B divide com A só um campo, para isolar o motivo:
---   B1 cozinha · B2 estilo · B3 agenda · B4 preço · B5 favorito + cozinha · N "conta antiga" (sem linha) divide tudo
+--   B1 cozinha (+ favorito) · B2 estilo · B3 agenda · B4 preço · B5 só favorito · N "conta antiga" (sem linha) divide tudo
 insert into auth.users (id, email) values
   ('c3100000-0000-4000-8000-00000000000a', 'm11c3-a@example.test'),
   ('c3100000-0000-4000-8000-0000000000b1', 'm11c3-b1@example.test'),
@@ -35,7 +36,7 @@ insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ran
   ('c3100000-0000-4000-8000-0000000000b2', '{pizza}', '{boteco,cafe}', 4, 'casual'),
   ('c3100000-0000-4000-8000-0000000000b3', '{pizza}', '{brunch}', 4, 'casual'),
   ('c3100000-0000-4000-8000-0000000000b4', '{pizza}', '{brunch}', 2, 'casual'),
-  ('c3100000-0000-4000-8000-0000000000b5', '{japonesa}', '{brunch}', 4, 'casual'),
+  ('c3100000-0000-4000-8000-0000000000b5', '{pizza}', '{brunch}', 4, 'casual'),
   ('c3100000-0000-4000-8000-000000000011', '{japonesa}', '{boteco}', 2, 'namoro_serio');
 insert into public.availability (profile_id, weekday, period) values
   ('c3100000-0000-4000-8000-00000000000a', 5, 'noite'),
@@ -46,6 +47,7 @@ insert into public.restaurants (id, name, neighborhood, address, cuisines, price
   ('c3200000-0000-4000-8000-000000000001', 'Alfa M11C3', 'Boa Viagem', 'Rua de Teste, 1', '{japonesa}', 2, 'active');
 insert into public.favorite_restaurants (profile_id, restaurant_id) values
   ('c3100000-0000-4000-8000-00000000000a', 'c3200000-0000-4000-8000-000000000001'),
+  ('c3100000-0000-4000-8000-0000000000b1', 'c3200000-0000-4000-8000-000000000001'),
   ('c3100000-0000-4000-8000-0000000000b5', 'c3200000-0000-4000-8000-000000000001'),
   ('c3100000-0000-4000-8000-000000000011', 'c3200000-0000-4000-8000-000000000001');
 -- N vira "conta antiga": sem linha de visibilidade (D-26); os demais ficam com o padrão de conta nova (D-28/D-29)
@@ -65,15 +67,31 @@ select set_config('request.jwt.claims', '{"sub":"c3100000-0000-4000-8000-0000000
 insert into ref select 's0', jsonb_object_agg(profile_id, score) from public.get_discovery_feed(50) where profile_id::text like 'c3100000%';
 select is((select count(*)::int from jsonb_object_keys((select v from ref where k = 's0'))), 6, 'controle: os 6 candidatos estão no feed de A');
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b1'),
-  '["Vocês dois curtem Japonesa", "Vocês estão perto"]'::jsonb, 'cozinhas visíveis: "Vocês dois curtem" aparece');
+  '["Vocês dois curtem Japonesa", "Vocês estão perto"]'::jsonb, 'cozinhas visíveis: "Vocês dois curtem" aparece; o favorito em comum de B1 não vira motivo (D-33)');
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b2'),
   '["Mesmo estilo de saída: boteco descontraído", "Vocês estão perto"]'::jsonb, 'estilos visíveis: o motivo de estilo aparece');
 select ok((select reasons ? 'Ambos livres sexta à noite' and has_common_slot from public.get_discovery_feed(50)
            where profile_id = 'c3100000-0000-4000-8000-0000000000b3'), 'agenda em comum visível: "Ambos livres" e has_common_slot');
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b4'),
   '["Vocês estão perto"]'::jsonb, 'D-26: preço desligado por padrão, então "Mesma faixa de preço" não aparece');
-select ok((select reasons ? 'Vocês têm restaurante favorito em comum' from public.get_discovery_feed(50)
-           where profile_id = 'c3100000-0000-4000-8000-0000000000b5'), 'favoritos em comum visíveis: o motivo aparece');
+select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b5'),
+  '["Vocês estão perto"]'::jsonb,
+  'D-33: com favorito em comum e o campo visível, o motivo de favorito não aparece antes do match');
+
+-- GK56-1: sondagem. A tira e põe o próprio favorito (o mesmo de B5 e N), um por vez, e relê o feed
+insert into ref select 'p0', jsonb_object_agg(profile_id, jsonb_build_array(score, reasons, has_common_slot))
+  from public.get_discovery_feed(50) where profile_id::text like 'c3100000%';
+delete from public.favorite_restaurants where profile_id = 'c3100000-0000-4000-8000-00000000000a';
+insert into ref select 'p1', jsonb_object_agg(profile_id, jsonb_build_array(score, reasons, has_common_slot))
+  from public.get_discovery_feed(50) where profile_id::text like 'c3100000%';
+insert into public.favorite_restaurants (profile_id, restaurant_id)
+  values ('c3100000-0000-4000-8000-00000000000a', 'c3200000-0000-4000-8000-000000000001');
+insert into ref select 'p2', jsonb_object_agg(profile_id, jsonb_build_array(score, reasons, has_common_slot))
+  from public.get_discovery_feed(50) where profile_id::text like 'c3100000%';
+select ok((select v from ref where k = 'p0') = (select v from ref where k = 'p1')
+  and (select v from ref where k = 'p1') = (select v from ref where k = 'p2')
+  and (select count(*) from jsonb_object_keys((select v from ref where k = 'p0'))) = 6,
+  'GK56-1 / M11C3-04: tirar e pôr o próprio favorito não muda score, motivos nem selo de nenhum candidato (B5 só divide favorito)');
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-000000000011'),
   '["Buscam o mesmo tipo de relação", "Vocês estão perto"]'::jsonb,
   'conta antiga (sem linha): só intenção e distância, mesmo dividindo cozinha, estilo, agenda, preço e favorito');
@@ -108,8 +126,8 @@ select ok((select not (reasons::text ~ 'Ambos livres|sexta') and not has_common_
 select ok((select reasons ? 'Mesma faixa de preço' from public.get_discovery_feed(50)
            where profile_id = 'c3100000-0000-4000-8000-0000000000b4'), 'B4 ligou o preço: o motivo aparece');
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b5'),
-  '["Vocês dois curtem Japonesa", "Vocês estão perto"]'::jsonb,
-  'B5 ocultou favoritos: o motivo do favorito some e cai para o de cozinhas, que segue visível');
+  '["Vocês estão perto"]'::jsonb,
+  'B5 ocultou favoritos: os motivos seguem iguais (o favorito já não entrava no feed)');
 select ok((select bool_and(f.score = (r.v->>f.profile_id::text)::int) from public.get_discovery_feed(50) f, ref r
            where r.k = 's0' and f.profile_id::text like 'c3100000%'),
   'M11C3-02: o score (e a ordem) não muda quando o dono oculta campos');
@@ -119,6 +137,8 @@ select is(public.set_food_visibility('{}'), '{}'::text[], 'B5 oculta tudo');
 select set_config('request.jwt.claims', '{"sub":"c3100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b5'),
   '["Vocês estão perto"]'::jsonb, 'B5 sem nada visível: nem favorito nem cozinha');
+select ok((select not (reasons::text ~ 'favorito') from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-000000000011'),
+  'D-33: nenhum candidato recebe o motivo de favorito');
 
 -- ---------------------------------------------------------------- regra do dono (M11C3-01)
 select is(public.set_food_visibility('{}'), '{}'::text[], 'A oculta tudo');

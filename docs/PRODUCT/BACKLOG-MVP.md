@@ -323,6 +323,7 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 
 - GK53-1 ([GK #53](https://github.com/rrcd-code/meet-and-eat/pull/53#issuecomment-7997549715)): `private.profile_food_block` não filtra `catalog_cuisines.active` / `catalog_outing_styles.active`; um item desativado no catálogo continua aparecendo no card (só o rótulo, sem vazamento). Aceito no app (M11C2-03: o bloco não traz `active`); correção = migração nova filtrando `k.active`, candidata a entrar no M11-C3. **Corrigido no M11-C3** (PR #56: bloco food e rótulos dos motivos só com itens ativos).
 - GK55-1 ([GK #55](https://github.com/rrcd-code/meet-and-eat/pull/55#issuecomment-7999066176)): `VisibilityNotice` escolhe o texto "aparecem" só por `configured`, sem olhar `fields`. Se a linha existir e a pessoa já tiver desligado itens (ou ligado o preço), o aviso do cadastro fica impreciso. Improvável hoje (ajustes fora do onboarding). Correção (app): montar o texto a partir de `fields`, ou mostrar um texto neutro quando `fields` diferir do padrão D-28/D-29. Fica para o próximo PR de app do M11 (não entra no M11-C3, que é só banco).
+- M11C3-04 / D-33 ([GK #56](https://github.com/rrcd-code/meet-and-eat/pull/56#issuecomment-8011430100)): `packages/shared/src/score.ts` (espelho G-06) ainda soma o bônus de favorito e monta o motivo "Vocês têm restaurante favorito em comum"; o servidor não faz mais isso desde o M11-C3. Ajustar o espelho e os testes no próximo PR de app. GK56-2 fica sem objeto (o feed não conta mais favoritos).
 
 ### Fechados nos PRs seguintes (sem ação)
 

@@ -173,7 +173,8 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
 - ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
 - ~~OQ-M11-13~~ **Respondida (D-30):** "Sim, esconder também": com cozinhas ou horários ocultos, os motivos do score correspondentes ("Vocês dois curtem…", "Ambos livres…") também somem para quem vê. Servidor, no PR M11-C3.
-- ~~OQ-M11-14~~ **Respondida (D-31):** "Pode aparecer antes": o motivo "Vocês têm restaurante favorito em comum" aparece no Descobrir antes do match (só a existência, não qual), respeitando `common_favorites` do candidato (M11-C3). A lista continua só após o match (D-26).
+- ~~OQ-M11-14~~ **Respondida (D-33, substitui a D-31):** "Só depois do match". A primeira resposta (D-31, "pode aparecer antes") partiu da premissa errada de que o motivo não revela qual restaurante. Quem vê pode favoritar um por vez e reler o feed (GK56-1). Agora o feed não usa favoritos (nem motivo, nem score, M11-C3).
+- OPEN QUESTION **OQ-M11-15:** o score do Descobrir ainda usa cozinhas, estilos, preço e agenda ocultos pelo candidato (M11C3-02). Quem vê pode trocar os próprios gostos, reler o feed e comparar o número para adivinhar um campo oculto. Opções: manter (risco aceito); limitar trocas de gostos por dia; tirar do score os campos ocultos (muda a ordem do feed para todos); não mostrar o número do score.
 
 ---
 
