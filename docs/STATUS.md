@@ -15,6 +15,7 @@
 | M8 Cardápio e surpresa | Aprovado (D-19, D-20). Requisitos D-18 (PR #30). Mergeado: M8-A papéis e cardápio (PRs #31 banco, #32 painel), cardápio no app (#33), surpresa (#34 banco, #35 app, #36 painel), D-20 (#37 banco, #39 telas). **Gate aberto** — checklist no navegador real e no aparelho com TalkBack |
 | M9 Perfis e quebra-gelo | Aprovado (D-22). Requisitos D-21 (PR #38). Mergeado: M9-A1 (#40), M9-A2 jogo (#41), M9-D painel de moderação (#42), M9-B app perfil/curtidas (#43), correção de upgrade (#44), M9-E jogo no chat, comentário e filtro (#45). **M9-C áudio ADIADO (D-23).** **Gate aberto** — checklist Android + TalkBack (PRs #43, #45) |
 | M10 Preparação para publicação | **D-24 (2026-12-23): preparar sem gastar.** PR `docs/m10-preparar-publicacao`: política, termos, segurança dos dados, classificação e ficha atualizadas para M8/M9; checklist jurídico L-01..L-39 e I-01..I-19; `docs/M6/PRONTO-PARA-PUBLICAR.md`; P3 dos PRs #25–#45 no backlog. Aguarda QA/Gatekeeper. Nada criado, pago ou publicado |
+| M11 Push, perfil completo, aparelho, publicação paga | **Plano PENDENTE DE APROVAÇÃO** (D-25): `docs/PRODUCT/M11-PLANO.md` (branch `docs/m11-plano`, só docs). Nada implementado, criado ou pago |
 
 ## Decisões confirmadas
 
@@ -82,6 +83,8 @@ Notificações: sem push (US-14 depende de Firebase, aguardando aprovação); o 
 - Branch `fix/db-p3-m5` (endurecimento P3 parte 2): `delete-account` com códigos de erro distintos (QA20-2), `dietary_private` só lida com consentimento ativo, `send_message` apara invisíveis das bordas e recusa marca combinante solta. Pendente: mensagem por código na página/app (UI).
 
 ## Próximo passo
+
+**Marco 11 — plano (PENDENTE DE APROVAÇÃO)** (`docs/m11-plano`, só docs, D-25): push Android (PROPOSTA: FCM HTTP v1 direto da Edge Function `push-dispatch`, outbox sem conteúdo, tokens com RLS, texto genérico na tela bloqueada, opt-in; exige dev build — sai do "só Expo Go" da D-17 — e projeto Firebase gratuito criado pelo usuário), perfil completo do candidato (GK26-1a: cozinhas/estilos com visibilidade por campo, só a agenda em comum, favoritos só em comum e após o match, preço desligado por padrão), sessão no aparelho com TalkBack (T-01..T-19) e runbook da publicação paga (nada comprado). OPEN QUESTIONS OQ-M11-01..09. Aguarda QA, Gatekeeper e aprovação do dono.
 
 **M10-D acabamento — app e painel** (`fix/m10d-acabamento-app-painel`, D-24, sem migração e sem custo): Matches viva (sinais sem conteúdo de todos os matches da pessoa, só com a aba em foco, recarga de `get_my_matches` em 400 ms); chat não marca como lida com o app em segundo plano (GK49-2); teste da nova tentativa da capa agora pega a mutação (GK49-1/QA P3-R1); painel: uma nova tentativa da capa por caminho, não por URL (GK48-1); docs GK29-1 (GK45-2 já estava resolvido). Novo P3: M10D-1 (match novo/desfeito sem sinal). Jest 577, Vitest 385. Aguarda QA e Gatekeeper.
 
