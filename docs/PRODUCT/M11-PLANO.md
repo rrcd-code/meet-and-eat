@@ -173,6 +173,8 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
 - ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
 - ~~OQ-M11-13~~ **Respondida (D-30):** "Sim, esconder também": com cozinhas ou horários ocultos, os motivos do score correspondentes ("Vocês dois curtem…", "Ambos livres…") também somem para quem vê. Servidor, no PR M11-C3.
+- ~~OQ-M11-14~~ **Respondida (D-33, substitui a D-31):** "Só depois do match". A primeira resposta (D-31, "pode aparecer antes") partiu da premissa errada de que o motivo não revela qual restaurante. Quem vê pode favoritar um por vez e reler o feed (GK56-1). Agora o feed não usa favoritos, nem no motivo nem no score (M11-C3; a retirada do bônus do score, M11C3-04, está coberta pela D-33, porque a opção escolhida "fecha a brecha por completo", [comentário do orquestrador](https://github.com/rrcd-code/meet-and-eat/pull/56#issuecomment-8011748586)).
+- OPEN QUESTION **OQ-M11-15:** o score do Descobrir ainda usa cozinhas, estilos, preço e agenda ocultos pelo candidato (M11C3-02). Quem vê pode trocar os próprios gostos, reler o feed e comparar o número para adivinhar um campo oculto. Opções: manter (risco aceito); limitar trocas de gostos por dia; tirar do score os campos ocultos (muda a ordem do feed para todos); não mostrar o número do score.
 
 ---
 
@@ -246,7 +248,7 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
 | M11-J | Jogo dentro da conversa (D-27, seção 8): só app; o `get_icebreaker_games` já devolve `created_at`/`revealed_at`. Sem migração (D-28: o card fica no lugar) | M11-0 aprovado | QA + Gatekeeper; Jest de linha do tempo e vazamento; T-21 no aparelho |
 
-**Trava de implantação (QA53-1):** a migração do M11-C1 (`20261223040000_m11c1_profile_food.sql`) **não pode ser aplicada em nenhum ambiente hospedado** (Supabase Cloud ou outro com contas reais) antes de o M11-C2 estar pronto para sair junto, com o aviso do cadastro (D-28/D-29), o "Mostrar no perfil" no app e a política com a L-40. Sem isso, contas novas exporiam cozinhas, estilos e agenda em comum pela RPC sem aviso nem controle na tela. C1 e C2 sobem juntos (mesmo `supabase db push` e mesmo build).
+**Trava de implantação (QA53-1):** a migração do M11-C1 (`20261223040000_m11c1_profile_food.sql`) **não pode ser aplicada em nenhum ambiente hospedado** (Supabase Cloud ou outro com contas reais) antes de o M11-C2 e o M11-C3 estarem prontos para sair junto, com o aviso do cadastro (D-28/D-29), o "Mostrar no perfil" no app e a política com a L-40. Sem isso, contas novas exporiam cozinhas, estilos e agenda em comum pela RPC sem aviso nem controle na tela. Sem o M11-C3 (D-30), os motivos do score revelariam cozinha, estilo, preço e horário mesmo com o campo oculto. C1, C2 e C3 sobem juntos (mesmo `supabase db push` e mesmo build) (GK55-2).
 
 Cada PR segue o fluxo do CLAUDE.md: branch curta, QA, Gatekeeper independente, CI verde e merge com autorização (D-10). O push real só é testado ponta a ponta com o projeto hospedado (passo 3 da seção 4). Até lá, o gate do push é local.
 
