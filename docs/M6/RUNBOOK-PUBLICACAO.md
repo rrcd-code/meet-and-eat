@@ -26,6 +26,7 @@ Marque tudo antes de começar:
 - [ ] `.gitignore` cobre `apps/mobile/secrets/`, `play-service-account*.json`, `*.jks`, `*.keystore`, `google-services.json`, `.env*` (já coberto neste PR).
 - [ ] Termos de uso e política de privacidade revisados (hoje provisórios; OQ-11, OQ-16, OQ-17, OQ-18, M5-02).
 - [ ] Gerenciador de senhas pronto para guardar as chaves geradas abaixo.
+- [ ] **Trava M11-C1 (QA53-1):** se a `main` tiver `20261223040000_m11c1_profile_food.sql`, o M11-C2 (aviso no cadastro D-28/D-29, "Mostrar no perfil", política L-40) também precisa estar na `main` e no build. Senão, **não** rodar `supabase db push` (`docs/PRODUCT/M11-PLANO.md` §5).
 
 ---
 
