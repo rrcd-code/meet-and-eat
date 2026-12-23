@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
 import MatchesScreen from '@/app/(tabs)/matches';
 import { loadMatches, type MatchSummary } from '@/lib/discovery';
+import { settleReads, trackRead } from '@/lib/read-sync';
 
 let mockFocus: (() => void) | null = null;
 jest.mock('expo-router', () => {
@@ -114,6 +115,18 @@ describe('Matches (UX-4)', () => {
 });
 
 describe('M10-B: não lidas e jogo pendente na lista', () => {
+  it('QA #49 P3-4: espera a marca de leitura em andamento antes de recarregar', async () => {
+    let done!: () => void;
+    trackRead(new Promise<void>((r) => (done = r)));
+    matches.mockResolvedValue([m('m2', 'Bia Teste', said('Oi', false, 0))]);
+    await render(<MatchesScreen />);
+    await act(async () => {});
+    expect(matches).not.toHaveBeenCalled();
+    await act(async () => done());
+    expect(await screen.findByText('Oi')).toBeTruthy();
+    expect(matches).toHaveBeenCalledTimes(1);
+  });
+
   it('contador de não lidas no visual e no nome acessível; jogo pendente anunciado', async () => {
     matches.mockResolvedValue([
       m('m2', 'Bia Teste', { ...said('Chegou?', false, 3), game_pending_for_me: true }),
@@ -175,5 +188,18 @@ describe('M10-B: não lidas e jogo pendente na lista', () => {
     });
     expect(screen.queryByText(/Não foi possível atualizar seus matches/)).toBeNull();
     expect(screen.queryByTestId('unread-m2', { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe('read-sync', () => {
+  it('settleReads: resolve na hora sem nada pendente, espera falhas e respeita o teto', async () => {
+    await expect(settleReads()).resolves.toBeUndefined();
+    const failing = trackRead(Promise.reject(new Error('rede')));
+    failing.catch(() => undefined);
+    await expect(settleReads()).resolves.toBeUndefined();
+    trackRead(new Promise(() => undefined)); // nunca termina
+    const t0 = Date.now();
+    await settleReads(50);
+    expect(Date.now() - t0).toBeLessThan(1000);
   });
 });

@@ -14,6 +14,8 @@ export const COVER_BUCKET = 'restaurant-covers';
 export const COVER_URL_TTL_S = 60;
 /** Renova um pouco antes de vencer, para a imagem nunca ficar com link vencido. */
 export const COVER_REFRESH_MARGIN_MS = 5_000;
+/** QA #49 P3-2: primeira assinatura recusada (talvez rede) tenta de novo uma vez depois disso. */
+export const COVER_SIGN_RETRY_MS = 15_000;
 
 export interface SignedCover {
   url: string;

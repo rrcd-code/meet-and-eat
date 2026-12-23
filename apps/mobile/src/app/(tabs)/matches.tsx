@@ -11,6 +11,7 @@ import {
   unreadBadge,
 } from '@/lib/chat-format';
 import { loadMatches, photoUrl, type MatchSummary } from '@/lib/discovery';
+import { settleReads } from '@/lib/read-sync';
 import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
 import { pressedStyle } from '@/ui/Button';
@@ -46,6 +47,8 @@ export default function MatchesScreen() {
   const load = useCallback(async (isAlive: () => boolean = () => true) => {
     try {
       // M10-A: get_my_matches já traz última mensagem, não lidas e jogo pendente (uma chamada só)
+      // QA #49 P3-4: espera a marca de leitura do chat que acabou de fechar (com teto)
+      await settleReads();
       const matches = await loadMatches();
       const urls = await Promise.all(matches.map((m) => photoUrl(m.photo_path).catch(() => null)));
       if (!isAlive()) return;

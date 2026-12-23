@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { coverRefreshDelay, signCover } from '@/lib/covers';
+import { COVER_SIGN_RETRY_MS, coverRefreshDelay, signCover } from '@/lib/covers';
 
 /**
  * Link assinado curto da capa (M10-B). Assina ao montar/trocar de caminho, renova antes de vencer
  * enquanto a tela está montada e, se a imagem falhar, tenta assinar de novo UMA vez; depois disso
  * (ou se a capa não for mais assinável: oculta, trocada, sem rede) devolve null e a tela mostra a
- * capa ilustrada.
+ * capa ilustrada. Assinatura recusada (rede?) tenta de novo uma vez depois de COVER_SIGN_RETRY_MS.
  */
 export function useCoverUrl(path: string | null | undefined): {
   uri: string | null;
@@ -21,13 +21,18 @@ export function useCoverUrl(path: string | null | undefined): {
     if (!path) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
     const run = () => {
       void signCover(path).then((signed) => {
         if (!alive) return;
         if (!signed) {
           setState(null);
+          // QA #49 P3-2: pode ter sido a rede; uma nova tentativa depois. Capa oculta/trocada
+          // continua recusada e fica na ilustrada (sem laço).
+          if (failures++ === 0) timer = setTimeout(run, COVER_SIGN_RETRY_MS);
           return;
         }
+        failures = 0;
         setState({ path, uri: signed.url });
         timer = setTimeout(run, coverRefreshDelay(signed.expiresAt, Date.now()));
       });

@@ -34,8 +34,10 @@ export function RestaurantCover({ id, coverPath, style, children, testID }: Rest
     >
       {uri ? (
         <Image
-          // cacheKey pelo caminho: renovar o link não baixa a imagem de novo
+          // cacheKey pelo caminho: renovar o link não baixa a imagem de novo. Só em memória
+          // (QA #49 P3-3): capa ocultada pelo admin não fica gravada em disco no aparelho
           source={{ uri, cacheKey: `restaurant-cover:${coverPath}` }}
+          cachePolicy="memory"
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           onError={onError}

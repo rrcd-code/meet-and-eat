@@ -12,9 +12,24 @@ jest.mock('expo-router', () => {
   return {
     router: { push: jest.fn(), back: jest.fn() },
     useLocalSearchParams: () => ({ id: 'm1', name: 'Bia Teste', other: 'u2' }),
-    useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
+    // foco no mount; `mockBlurAll` simula a tela empilhada perder o foco (QA #49 P3-1)
+    useFocusEffect: (cb: () => void | (() => void)) =>
+      useEffect(() => {
+        const cleanup = cb();
+        if (typeof cleanup === 'function') mockBlurs.add(cleanup);
+        return () => {
+          if (typeof cleanup === 'function' && mockBlurs.delete(cleanup)) cleanup();
+        };
+      }, [cb]),
   };
 });
+const mockBlurs = new Set<() => void>();
+function blurAll() {
+  for (const b of [...mockBlurs]) {
+    mockBlurs.delete(b);
+    b();
+  }
+}
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/chat', () => {
   const actual = jest.requireActual('@/lib/chat');
@@ -73,6 +88,7 @@ const unsubscribe = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockBlurs.clear();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   jest.mocked(loadIcebreakers).mockResolvedValue([]);
   jest.mocked(loadMatchLikeComments).mockResolvedValue([]);
@@ -93,6 +109,23 @@ describe('lidas (M10-A mark_match_read), sem confirmação de leitura', () => {
     expect(m.mark).toHaveBeenCalledTimes(1);
     // nada de "visto"/"lida" mostrado na tela (a outra pessoa também não recebe nada)
     expect(screen.queryByText(/visto|lida/i)).toBeNull();
+  });
+
+  it('QA #49 P3-1: recarga que termina com a tela sem foco não marca como lida', async () => {
+    m.messages.mockResolvedValue([msg(1, 'u2')]);
+    await render(<ChatScreen />);
+    await waitFor(() => expect(m.mark).toHaveBeenCalledWith('m1', 1));
+    let finish!: (v: Message[]) => void;
+    m.messages.mockReturnValue(new Promise<Message[]>((r) => (finish = r)));
+    const loads = m.messages.mock.calls.length;
+    await act(async () => signal('mensagem'));
+    await waitFor(() => expect(m.messages.mock.calls.length).toBe(loads + 1));
+    // a pessoa abriu outra tela por cima do chat (blur) antes da leitura terminar
+    await act(async () => blurAll());
+    expect(unsubscribe).toHaveBeenCalled();
+    await act(async () => finish([msg(1, 'u2'), msg(2, 'u2', 'Chegou no blur')]));
+    expect(await screen.findByLabelText(/: Chegou no blur$/)).toBeTruthy();
+    expect(m.mark).toHaveBeenCalledTimes(1); // nada marcado sem a pessoa ver
   });
 
   it('conversa só com mensagens minhas: nada a marcar', async () => {

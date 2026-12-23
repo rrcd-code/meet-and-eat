@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
+  COVER_SIGN_RETRY_MS,
   COVER_URL_TTL_S,
   coverRefreshDelay,
   loadRestaurantCovers,
@@ -54,6 +55,32 @@ describe('link assinado curto (GK #47 P3-3)', () => {
     expect(await screen.findByTestId('c-photo', H)).toBeTruthy();
     expect(mockSign).toHaveBeenCalledWith('restaurant-covers', PATH, 60);
     expect(mockPublic).not.toHaveBeenCalled();
+    // QA #49 P3-3: só cache em memória (capa ocultada não fica gravada em disco)
+    expect(photo()?.props.cachePolicy).toBe('memory');
+  });
+
+  it('QA #49 P3-2: 1ª assinatura falha (rede): tenta de novo uma vez e mostra a foto', async () => {
+    jest.useFakeTimers();
+    mockSign.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce(signed(1));
+    await render(<RestaurantCover id="r1" coverPath={PATH} testID="c" />);
+    await act(async () => {});
+    expect(photo()).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(COVER_SIGN_RETRY_MS);
+    });
+    expect(mockSign).toHaveBeenCalledTimes(2);
+    expect(photo()?.props.source[0].uri).toBe('https://signed.invalid/1');
+  });
+
+  it('capa oculta (sempre recusada): uma nova tentativa só, sem laço', async () => {
+    jest.useFakeTimers();
+    mockSign.mockResolvedValue({ data: null, error: new Error('Object not found') });
+    await render(<RestaurantCover id="r1" coverPath={PATH} testID="c" />);
+    await act(async () => {
+      jest.advanceTimersByTime(COVER_SIGN_RETRY_MS * 10);
+    });
+    expect(mockSign).toHaveBeenCalledTimes(2);
+    expect(photo()).toBeNull();
   });
 
   it('renova o link antes de vencer enquanto montado; oculta no meio → volta à ilustrada', async () => {

@@ -1,3 +1,4 @@
+import { trackRead } from './read-sync';
 import { supabase } from './supabase';
 
 export interface Message {
@@ -34,10 +35,13 @@ export async function loadMessages(matchId: string): Promise<Message[]> {
  * `mark_match_read`: nunca volta atrás, não emite sinal e a marca nunca chega à outra pessoa
  * (sem confirmação de leitura, M10A-01).
  */
-export async function markMatchRead(matchId: string, upTo: number): Promise<number> {
-  return check(
-    await supabase.rpc('mark_match_read', { p_match: matchId, p_up_to: upTo }),
-  ) as number;
+export function markMatchRead(matchId: string, upTo: number): Promise<number> {
+  return trackRead(
+    (async () =>
+      check(
+        await supabase.rpc('mark_match_read', { p_match: matchId, p_up_to: upTo }),
+      ) as number)(),
+  );
 }
 
 export async function sendMessage(matchId: string, body: string): Promise<void> {

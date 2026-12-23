@@ -269,6 +269,9 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - ~~GK45-3~~ ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): recarga da cota no `resets_at` sem nova tentativa se falhar (só UX; o servidor protege o limite). **Corrigido no M10-B: novas tentativas em 5 s, 30 s e 2 min.**
 - ~~GK45-4~~ ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): `projectFor` (teste) duplica a projeção SQL de `get_icebreaker_games` — comentar apontando `20261223010000_m9a2_icebreaker_game.sql`. **Conferido no M10-B: o comentário já existia em `chat-game.test.tsx`.**
 
+- M10B-QA-5 ([QA #49](https://github.com/rrcd-code/meet-and-eat/pull/49#issuecomment-7992773862)): conferir no aparelho o Realtime do chat/jogo (sinal, aviso offline, reconexão) e o TalkBack (contador de não lidas, "Atualizar", rádio `checked`, cards da surpresa do GK35-4). Gate de aparelho do M10.
+- QA #49 P3-1..P3-4: corrigidos no próprio PR #49 (teste da guarda de foco do mark-read, nova tentativa da assinatura da capa, cache só em memória, Matches espera a marca de leitura em andamento).
+
 ### Painel web
 
 - GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.
