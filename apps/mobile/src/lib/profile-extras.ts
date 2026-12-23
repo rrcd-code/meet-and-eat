@@ -66,7 +66,7 @@ export interface PublicCard {
   details: ProfileDetails;
   prompts: PublicPrompt[];
   photos: PublicPhoto[];
-  /** M11-C1: bloco gastronômico visível (a interface do app chega no M11-C2). */
+  /** M11-C1/C2: bloco gastronômico visível a quem pede o card (chave ausente = oculto). */
   food?: ProfileFood;
 }
 
@@ -151,6 +151,8 @@ export async function loadProfileCard(profileId: string): Promise<PublicCard> {
     details: raw.details ?? {},
     prompts: raw.prompts ?? [],
     photos: raw.photos ?? [],
+    // servidor anterior ao M11-C1 não manda a chave: fica ausente (o app cai nos motivos)
+    ...(raw.food && typeof raw.food === 'object' ? { food: raw.food } : {}),
   };
 }
 

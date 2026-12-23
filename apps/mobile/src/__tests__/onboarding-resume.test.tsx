@@ -33,6 +33,9 @@ jest.mock('@/lib/photos', () => ({
 jest.mock('@/providers/session', () => ({
   useSession: () => ({ refreshAccount: jest.fn() }),
 }));
+jest.mock('@/lib/profile-food', () => ({
+  loadFoodVisibility: jest.fn().mockResolvedValue({ fields: [], configured: true }),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };

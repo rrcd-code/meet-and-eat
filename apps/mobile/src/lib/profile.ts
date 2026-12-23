@@ -77,6 +77,8 @@ export function previewCandidate(s: OwnSummary, card?: PublicCard | null): Candi
     details: card?.details ?? null,
     prompts: card?.prompts ?? null,
     photos: card?.photos ?? null,
+    // M11-C2: bloco food do próprio card (sem "em comum", sem horários e sem favoritos)
+    food: card?.food ?? null,
     profile_id: s.profileId,
     display_name: s.displayName,
     age: s.age ?? 0,

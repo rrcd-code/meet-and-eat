@@ -204,6 +204,21 @@ export default function PrivacyScreen() {
             </Text>
           </Card>
 
+          <SectionTitle title="O que aparece no perfil" />
+          <Card tone="flat">
+            <Text style={styles.muted}>
+              Cozinhas, estilo de saída, faixa de preço, horários em comum e restaurantes favoritos
+              em comum (só depois do match). Cada um tem “Mostrar no perfil”.
+            </Text>
+            <Button
+              title="Escolher o que aparece"
+              variant="ghost"
+              icon="eye-outline"
+              onPress={() => router.push('/edit/food-visibility')}
+              accessibilityHint="Abre a tela para mostrar ou ocultar cada gosto no seu perfil"
+            />
+          </Card>
+
           <SectionTitle title="Seus dados" />
           <Body>
             Você pode ver e corrigir seu perfil na aba Perfil. Uma cópia dos seus dados ainda não

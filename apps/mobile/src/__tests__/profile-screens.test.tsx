@@ -132,6 +132,9 @@ describe('Perfil próprio (UX-3)', () => {
       screen.getByRole('button', { name: 'Disponibilidade e distância. Raio de 10 km' }),
     );
     expect(mockPush).toHaveBeenCalledWith('/edit/availability');
+    // M11-C2: atalho para o "Mostrar no perfil" do bloco gastronômico
+    await fireEvent.press(screen.getByRole('button', { name: /^O que aparece no perfil\./ }));
+    expect(mockPush).toHaveBeenCalledWith('/edit/food-visibility');
     await fireEvent.press(screen.getByRole('button', { name: 'Ver como os outros me veem' }));
     expect(await screen.findByText(/Assim as pessoas veem seu perfil/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Curtir' })).toBeNull();
@@ -204,6 +207,13 @@ describe('Privacidade e dados (UX-3)', () => {
     await screen.findByText('Não autorizado');
     await fireEvent.press(screen.getByRole('button', { name: 'Autorizar' }));
     expect(mockPush).toHaveBeenCalledWith('/edit/dietary');
+  });
+
+  it('M11-C2: "Escolher o que aparece" leva ao "Mostrar no perfil" dos gostos', async () => {
+    await render(<PrivacyScreen />);
+    await screen.findByText('Não autorizado');
+    await fireEvent.press(screen.getByRole('button', { name: 'Escolher o que aparece' }));
+    expect(mockPush).toHaveBeenCalledWith('/edit/food-visibility');
   });
 
   it('erro ao carregar não mostra autorizações falsas', async () => {

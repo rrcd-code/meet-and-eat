@@ -27,6 +27,8 @@ import {
 } from '@/ui/components';
 import { onboardingStep } from '@/lib/onboarding-rules';
 import { stepBack } from '@/ui/stepBack';
+import { VisibilityNotice } from '@/ui/VisibilityNotice';
+import { SIGNUP_SLOTS_NOTICE } from '@/lib/profile-food-rules';
 import { colors, spacing, type } from '@/ui/theme';
 
 const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
@@ -82,6 +84,7 @@ export default function AvailabilityScreen() {
         title="Disponibilidade e distância"
       />
       <Body>Marque os dias e períodos em que topa um encontro. Isso conta na compatibilidade.</Body>
+      <VisibilityNotice text={SIGNUP_SLOTS_NOTICE} />
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}
       {draft.loading ? null : (

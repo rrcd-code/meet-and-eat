@@ -9,6 +9,9 @@ jest.mock('@/lib/onboarding', () => ({
   saveFood: jest.fn(),
   loadSavedFood: jest.fn(),
 }));
+jest.mock('@/lib/profile-food', () => ({
+  loadFoodVisibility: jest.fn().mockResolvedValue({ fields: [], configured: true }),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };

@@ -319,6 +319,11 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - ~~GK45-2~~ ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): `D21-PERFIS-E-QUEBRA-GELO.md` — o parágrafo "Nomenclatura dos PRs…" quebra a tabela de OPEN QUESTIONs antes de `~~OQ-D21-13~~`; mover para depois da tabela. **Conferido no M10-D (`main` 300a377): o parágrafo já está depois da tabela (§12); sem ação.**
 - GK38-5/6 ([GK #38](https://github.com/rrcd-code/meet-and-eat/pull/38#issuecomment-7968519486)): §10 do D21 ainda diz "89/90 dias" e o risco do Storage fora do ar nos dias 85–90 — **ADIADO** junto com o áudio (D-23).
 
+### M11 (PRs #53 e #55, P3)
+
+- GK53-1 ([GK #53](https://github.com/rrcd-code/meet-and-eat/pull/53#issuecomment-7997549715)): `private.profile_food_block` não filtra `catalog_cuisines.active` / `catalog_outing_styles.active`; um item desativado no catálogo continua aparecendo no card (só o rótulo, sem vazamento). Aceito no app (M11C2-03: o bloco não traz `active`); correção = migração nova filtrando `k.active`, candidata a entrar no M11-C3. **Corrigido no M11-C3** (PR #56: bloco food e rótulos dos motivos só com itens ativos).
+- GK55-1 ([GK #55](https://github.com/rrcd-code/meet-and-eat/pull/55#issuecomment-7999066176)): `VisibilityNotice` escolhe o texto "aparecem" só por `configured`, sem olhar `fields`. Se a linha existir e a pessoa já tiver desligado itens (ou ligado o preço), o aviso do cadastro fica impreciso. Improvável hoje (ajustes fora do onboarding). Correção (app): montar o texto a partir de `fields`, ou mostrar um texto neutro quando `fields` diferir do padrão D-28/D-29. Fica para o próximo PR de app do M11 (não entra no M11-C3, que é só banco).
+
 ### Fechados nos PRs seguintes (sem ação)
 
 GK25 escala com "reduzir movimento" (UX-2) · GK34 P3-1/P3-2 (PR #36) · GK36 P3-1 marca do pedido e P3-2 prazo do restaurante (PR #39, `latestSurpriseFor`, `decide_until`) · GK35 itens 1 e 3 (M8C-12 atualizado; trava de push duplo no PR #39) · PR #43 P2-1, P3-1..P3-5 e GK-P3-1 (PR #45) · GK31 item 5 (telas no PR #32) · GK30 P3-3 / OQ-D18-10 (respondida).
