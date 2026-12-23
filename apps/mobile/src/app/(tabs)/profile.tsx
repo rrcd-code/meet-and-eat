@@ -145,6 +145,12 @@ export default function ProfileScreen() {
         href="/edit/food"
       />
       <EditRow
+        icon="eye-outline"
+        title="O que aparece no perfil"
+        subtitle="Cozinhas, estilo, preço, horários e favoritos em comum"
+        href="/edit/food-visibility"
+      />
+      <EditRow
         icon="chatbubble-ellipses-outline"
         title="Respostas do perfil"
         subtitle={

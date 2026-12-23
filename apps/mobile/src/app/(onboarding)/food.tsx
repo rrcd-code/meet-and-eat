@@ -24,6 +24,8 @@ import {
 } from '@/ui/components';
 import { onboardingStep } from '@/lib/onboarding-rules';
 import { stepBack } from '@/ui/stepBack';
+import { VisibilityNotice } from '@/ui/VisibilityNotice';
+import { SIGNUP_VISIBILITY_NOTICE } from '@/lib/profile-food-rules';
 
 const INTENTS: Intent[] = ['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'];
 const PRICES = [1, 2, 3, 4] as const;
@@ -81,6 +83,7 @@ export default function FoodScreen() {
       }
     >
       <StepHeader {...onboardingStep('food')} onBack={stepBack()} title="O que você ama comer?" />
+      <VisibilityNotice text={SIGNUP_VISIBILITY_NOTICE} />
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}
       {draft.loading ? null : (

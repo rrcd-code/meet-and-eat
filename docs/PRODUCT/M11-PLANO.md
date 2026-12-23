@@ -172,6 +172,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-09~~ **Respondida (D-26):** só depois do match.
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
 - ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
+- **OQ-M11-13 (OPEN QUESTION, M11-C2):** os 3 motivos do score ("Vocês dois curtem Japonesa", "Ambos livres sexta à noite", desde o M3) continuam aparecendo mesmo quando a pessoa oculta cozinhas ou horários no "Mostrar no perfil". O "Mostrar no perfil" deve também esconder o motivo correspondente? PROPOSTA: manter os motivos como estão (são a explicação da compatibilidade, pilar do produto) e dizer isso na tela de ajustes; mudar exige alterar `compute_score` (banco).
 
 ---
 

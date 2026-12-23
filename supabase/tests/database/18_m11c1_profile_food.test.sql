@@ -1,6 +1,6 @@
 -- Testes do M11-C1 (pgTAP): perfil completo do candidato — bloco food no card e no feed, visibilidade por
--- campo (D-26: contas antigas ocultas, preço desligado, favoritos só após o match; D-28: conta nova com
--- cozinhas e estilos visíveis), interseções calculadas no servidor, bloqueio, match desfeito, amizade isolada,
+-- campo (D-26: contas antigas ocultas, preço desligado, favoritos só após o match; D-28/D-29: conta nova com
+-- cozinhas, estilos, horários em comum e favoritos em comum visíveis), interseções calculadas no servidor, bloqueio, match desfeito, amizade isolada,
 -- operador/admin sem acesso, revogação na próxima leitura e cópia na denúncia. US-83..US-87. Dados sintéticos.
 begin;
 create extension if not exists pgtap with schema extensions;

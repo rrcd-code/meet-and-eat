@@ -35,10 +35,10 @@ Só listamos aqui dados que o app realmente coleta hoje (conferido nas migraçõ
 | Fotos do perfil (1 a 6) | Galeria do aparelho; o app **remove os metadados (EXIF, inclusive localização GPS)** e reduz a foto antes do envio | Pessoas do app | `onboarding`, ADR-008 |
 | Gênero e "quero conhecer" | Cadastro, com autorização específica | **Só o sistema**: nunca aparece no perfil, não é mostrado à administração como rótulo e nunca vai para restaurantes | `onboarding` |
 | Bairro (opcional) | Cadastro | Só o sistema; nunca exibido a outras pessoas | `onboarding` |
-| Gostos culinários, estilo de saída, faixa de preço | Cadastro | Outras pessoas veem só os motivos da compatibilidade (ex.: "vocês gostam de comida japonesa") | `onboarding` |
+| Gostos culinários, estilo de saída, faixa de preço | Cadastro | Outras pessoas veem os motivos da compatibilidade (ex.: "vocês gostam de comida japonesa") e, com "Mostrar no perfil" ligado, a lista de cozinhas e estilos (com os em comum destacados) e a faixa de preço (desligada até você ligar). Ver seção 3.2 | `onboarding`, `m11c1_profile_food` **[LACUNA L-40]** |
 | Restrições alimentares (opcional; ex.: vegano, halal, kosher, alergias) | Cadastro, com autorização específica | **Só o sistema e você**; nunca outras pessoas nem restaurantes. Também servem, só para você, no filtro "Compatível comigo" do cardápio | `onboarding`, `p3_hardening_2`, US-36 |
-| Restaurantes favoritos (opcional, até 5) | Cadastro | Usados na compatibilidade | `onboarding` |
-| Disponibilidade semanal (dias e períodos) e distância máxima | Cadastro | Outras pessoas veem só coincidências (ex.: "ambos livres na sexta à noite") | `onboarding` |
+| Restaurantes favoritos (opcional, até 5) | Cadastro | Usados na compatibilidade. Depois de um match, e só com "Mostrar no perfil" ligado, a outra pessoa vê os favoritos que vocês dois marcaram (até 3). Ninguém vê a sua lista inteira | `onboarding`, `m11c1_profile_food` **[LACUNA L-40]** |
+| Disponibilidade semanal (dias e períodos) e distância máxima | Cadastro | Outras pessoas veem só coincidências (ex.: "ambos livres na sexta à noite"; com "Mostrar no perfil", até 3 dias e períodos em comum). Nunca a agenda inteira nem horário exato | `onboarding`, `m11c1_profile_food` **[LACUNA L-40]** |
 | Localização aproximada | Permissão de localização do Android, **só aproximada e só com o app em uso**; o servidor arredonda para cerca de 1 km e guarda só a última posição (sem histórico) | Outras pessoas veem só a distância arredondada (ex.: "a 3 km"); ninguém vê onde você está | `discovery_match`, ADR-007 |
 
 ### 3.2 Perfil completo (M9, D-21/D-22)
@@ -50,6 +50,7 @@ Só listamos aqui dados que o app realmente coleta hoje (conferido nas migraçõ
 | **Detalhes opcionais**: bebida, cigarro e atividade física (nunca / às vezes / frequente), altura, signo, se tem filhos e planos de ter filhos, profissão (texto livre de até 40 caracteres), escolaridade | Não | Pessoas que podem ver o seu perfil, **só os campos com "Mostrar no perfil" ligado**. Ao preencher, o campo começa visível; você pode escondê-lo a qualquer momento **[LACUNA L-31]** | `m9a1_profiles_likes` (`profile_details.hidden_fields`) |
 | Filtro de intenção da descoberta (opcional, desligado por padrão) | Não | **Só você** | `m9a1_profiles_likes` (`discovery_filters`) |
 | Contador de curtidas do dia (limite de 25 por dia, virada à meia-noite de Recife) | — | Só você e o sistema | `m9a1_profiles_likes` (`daily_like_counters`); só o dia atual é guardado (D-25, `m10e_db_hardening`) |
+| **Gostos no perfil** (M11, D-26/D-28/D-29): cozinhas, estilo de saída, faixa de preço, horários em comum e restaurantes favoritos em comum | Não (você escolhe em Perfil > "O que aparece no perfil") | Pessoas que podem ver o seu perfil, **só os itens com "Mostrar no perfil" ligado**. Contas criadas a partir desta versão começam com cozinhas, estilo, horários em comum e favoritos em comum visíveis (avisado no cadastro) e a **faixa de preço oculta**; contas anteriores começam com tudo oculto. Horários: só até 3 coincidências, por período. Favoritos: só depois do match e só os em comum (até 3). Desligar vale na próxima vez que alguém abrir o seu perfil. Restaurantes e a administração não recebem esses dados por esse caminho; uma cópia do que estava visível entra na denúncia do perfil (seção 3.6) | `m11c1_profile_food` (`profile_food_visibility`, `set_food_visibility`) **[LACUNA L-40]** |
 
 Não coletamos resposta em **áudio**: a função foi adiada (D-23) e a permissão de microfone continua bloqueada no app. Se voltar, esta política será atualizada antes **[LACUNA L-26]**.
 
@@ -135,6 +136,7 @@ Tratamos dados que a LGPD (art. 5º, II, e art. 11) considera sensíveis ou que 
 | Criar e manter sua conta, login | E-mail, registros de aceite | Execução de contrato (art. 7º, V) |
 | Confirmar maioridade e mostrar idade | Data de nascimento | Execução de contrato + proteção de menores **[LACUNA L-06]** |
 | Montar seu perfil | Nome, fotos, intenção, respostas, detalhes opcionais | Execução de contrato **[LACUNA L-31]** |
+| Mostrar seus gostos no perfil (finalidade nova, M11) | Cozinhas, estilo, faixa de preço (se ligada), horários em comum, favoritos em comum após o match | Execução de contrato, com controle por item e aviso no cadastro (PROPOSTA) **[LACUNA L-40]** |
 | Sugerir pessoas e explicar a compatibilidade | Gostos, estilo, faixa de preço, intenção, favoritos, disponibilidade, distância, filtro de intenção | Execução de contrato |
 | Mostrar só pessoas com interesse recíproco | Gênero e "quero conhecer" | Consentimento específico (art. 11, I) — **[LACUNA L-04 · OQ-11]** |
 | Filtrar restaurantes e destacar pratos compatíveis | Restrições alimentares | Consentimento específico (art. 11, I) — **[LACUNA L-05]** |

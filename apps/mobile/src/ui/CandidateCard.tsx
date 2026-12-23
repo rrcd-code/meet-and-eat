@@ -13,6 +13,7 @@ import {
 import { photoUrl, type Candidate } from '@/lib/discovery';
 import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { reasonIcon } from '@/lib/profile-blocks';
+import { cardCuisineLine } from '@/lib/profile-food-rules';
 import { INTENT_ICON, isIntent } from '@/lib/profile-extras-rules';
 import { initials } from './Avatar';
 import { LikedMeBanner, likedMeSummary } from './LikedMeBanner';
@@ -73,6 +74,8 @@ export function CandidateCard({
   const distance = distanceLabel(candidate.distance_km);
   const intent = isIntent(candidate.intent) ? candidate.intent : null;
   const likedMe = candidate.liked_me ?? null;
+  // M11-C2: até 3 cozinhas do bloco food (em comum primeiro); oculto pelo dono = sem linha
+  const cuisineLine = cardCuisineLine(candidate.food);
 
   /** Troca a foto e anuncia "Foto N de T" ao leitor de tela (QA #26 P3-3). */
   const go = (delta: number) => {
@@ -93,6 +96,7 @@ export function CandidateCard({
     distance,
     `compatibilidade ${candidate.score} por cento`,
     total > 1 ? `foto ${current + 1} de ${total}` : null,
+    cuisineLine?.a11y ?? null,
     ...candidate.reasons,
   ]
     .filter(Boolean)
@@ -243,6 +247,14 @@ export function CandidateCard({
                   ) : null}
                 </View>
               ) : null}
+              {cuisineLine ? (
+                <View style={styles.metaRow} testID="card-cuisines">
+                  <Ionicons name="restaurant-outline" size={16} color={palette.white} />
+                  <Text style={[styles.meta, styles.cuisines]} numberOfLines={1}>
+                    {cuisineLine.text}
+                  </Text>
+                </View>
+              ) : null}
               {candidate.reasons.length > 0 ? (
                 <View style={styles.reasons}>
                   {candidate.reasons.slice(0, 2).map((r) => (
@@ -325,6 +337,7 @@ const styles = StyleSheet.create({
   age: { fontFamily: fonts.displayBold },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   meta: { ...type.smallStrong, color: palette.white, marginRight: spacing.sm },
+  cuisines: { flexShrink: 1 },
   reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2 },
   reasonChip: {
     flexDirection: 'row',
