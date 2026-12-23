@@ -21,6 +21,7 @@ import {
 import { initials } from './Avatar';
 import { Button, IconButton } from './Button';
 import { ErrorText, Field } from './components';
+import { foodBlocks } from './FoodProfileBlocks';
 import { LikedMeBanner } from './LikedMeBanner';
 import { Sheet } from './Sheet';
 import { distanceLabel, usePhotoUrls } from './CandidateCard';
@@ -52,6 +53,13 @@ export interface ProfileDetailProps {
   likesExhausted?: boolean;
   /** Rótulo da minha resposta curtida (cartão de quem curtiu com comentário). */
   likedMeTargetLabel?: string | null;
+}
+
+/** Aviso da pré-visualização: com o bloco food (M11-C2) o que aparece segue o "Mostrar no perfil". */
+function previewText(hasFood: boolean): string {
+  return hasFood
+    ? 'Assim as pessoas veem seu perfil. Cozinhas, estilo e preço aparecem conforme "O que aparece no perfil". Horários em comum dependem de quem vê, e restaurantes favoritos em comum só aparecem depois do match.'
+    : 'Assim as pessoas veem seu perfil. Cozinhas, estilo, favoritos e horários aparecem só quando houver algo em comum com quem vê, junto com a compatibilidade.';
 }
 
 interface PendingLike {
@@ -255,7 +263,7 @@ export function ProfileDetail({
       <View key="preview" style={styles.previewNote}>
         <Ionicons name="eye-outline" size={18} color={colors.text} />
         <Text style={styles.whyText}>
-          {`Assim as pessoas veem seu perfil. Cozinhas, estilo, favoritos e horários aparecem só quando houver algo em comum com quem vê, junto com a compatibilidade.${previewHint ? ` ${previewHint}` : ''}`}
+          {`${previewText(!!candidate.food)}${previewHint ? ` ${previewHint}` : ''}`}
         </Text>
       </View>,
     );
@@ -348,50 +356,56 @@ export function ProfileDetail({
       </View>,
     );
   }
-  if (blocks.commonCuisines.length > 0) {
-    rest.push(
-      <Block key="cuisines" title="Cozinhas em comum" icon="restaurant-outline">
-        <View style={styles.tags}>
-          {blocks.commonCuisines.map((c) => (
-            <Tag key={c.label} label={c.label} emoji={c.emoji} />
-          ))}
-        </View>
-      </Block>,
-    );
+  if (candidate.food) {
+    // M11-C2: bloco food do servidor (M11-C1) — chave ausente = oculto pelo dono
+    foodBlocks(candidate.food, !!preview).forEach((b) => rest.push(b));
+  } else {
+    // servidor anterior ao M11-C1: só o que é em comum, deduzido dos motivos
+    if (blocks.commonCuisines.length > 0) {
+      rest.push(
+        <Block key="cuisines" title="Cozinhas em comum" icon="restaurant-outline">
+          <View style={styles.tags}>
+            {blocks.commonCuisines.map((c) => (
+              <Tag key={c.label} label={c.label} emoji={c.emoji} />
+            ))}
+          </View>
+        </Block>,
+      );
+    }
+    if (blocks.commonStyle || blocks.samePrice) {
+      rest.push(
+        <Block key="style" title="Jeito de sair" icon="sparkles-outline">
+          <View style={styles.tags}>
+            {blocks.commonStyle ? (
+              <Tag label={`Estilo: ${blocks.commonStyle}`} icon="wine-outline" />
+            ) : null}
+            {blocks.samePrice ? <Tag label="Mesma faixa de preço" icon="wallet-outline" /> : null}
+          </View>
+        </Block>,
+      );
+    }
+    if (blocks.commonFavorite) {
+      rest.push(
+        <Block key="fav" title="Restaurantes favoritos" icon="storefront-outline">
+          <Text style={styles.body}>Vocês têm pelo menos um restaurante favorito em comum.</Text>
+        </Block>,
+      );
+    }
+    if (!preview)
+      rest.push(
+        <Block key="slot" title="Disponibilidade em comum" icon="calendar-outline">
+          {blocks.hasCommonSlot ? (
+            <Text style={styles.body}>
+              {blocks.commonSlot
+                ? `Vocês dois estão livres ${blocks.commonSlot}.`
+                : 'Vocês têm horário livre em comum.'}
+            </Text>
+          ) : (
+            <Text style={styles.muted}>Ainda sem horário em comum.</Text>
+          )}
+        </Block>,
+      );
   }
-  if (blocks.commonStyle || blocks.samePrice) {
-    rest.push(
-      <Block key="style" title="Jeito de sair" icon="sparkles-outline">
-        <View style={styles.tags}>
-          {blocks.commonStyle ? (
-            <Tag label={`Estilo: ${blocks.commonStyle}`} icon="wine-outline" />
-          ) : null}
-          {blocks.samePrice ? <Tag label="Mesma faixa de preço" icon="wallet-outline" /> : null}
-        </View>
-      </Block>,
-    );
-  }
-  if (blocks.commonFavorite) {
-    rest.push(
-      <Block key="fav" title="Restaurantes favoritos" icon="storefront-outline">
-        <Text style={styles.body}>Vocês têm pelo menos um restaurante favorito em comum.</Text>
-      </Block>,
-    );
-  }
-  if (!preview)
-    rest.push(
-      <Block key="slot" title="Disponibilidade em comum" icon="calendar-outline">
-        {blocks.hasCommonSlot ? (
-          <Text style={styles.body}>
-            {blocks.commonSlot
-              ? `Vocês dois estão livres ${blocks.commonSlot}.`
-              : 'Vocês têm horário livre em comum.'}
-          </Text>
-        ) : (
-          <Text style={styles.muted}>Ainda sem horário em comum.</Text>
-        )}
-      </Block>,
-    );
 
   // fotos que sobraram: uma a cada dois blocos, depois o resto no fim
   rest.forEach((s, i) => {

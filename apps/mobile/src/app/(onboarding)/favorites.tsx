@@ -20,6 +20,8 @@ import {
   StepHeader,
 } from '@/ui/components';
 import { stepBack } from '@/ui/stepBack';
+import { VisibilityNotice } from '@/ui/VisibilityNotice';
+import { SIGNUP_FAVORITES_NOTICE } from '@/lib/profile-food-rules';
 
 export default function FavoritesScreen() {
   const [options, setOptions] = useState<RestaurantOption[]>([]);
@@ -71,6 +73,7 @@ export default function FavoritesScreen() {
         title="Restaurantes favoritos"
       />
       <Body>{`Opcional, até ${MAX_FAVORITES}. Favoritos em comum aumentam a compatibilidade e rendem assunto.`}</Body>
+      <VisibilityNotice text={SIGNUP_FAVORITES_NOTICE} />
       {draft.loading ? <Body>Carregando o que você já salvou…</Body> : null}
       {draft.error ? <Notice>{draft.error}</Notice> : null}
       {loading ? <Body>Carregando restaurantes…</Body> : null}

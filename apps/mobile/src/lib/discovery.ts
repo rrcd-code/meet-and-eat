@@ -34,7 +34,7 @@ export interface Candidate {
   prompts?: PublicPrompt[] | null;
   photos?: PublicPhoto[] | null;
   liked_me?: LikedMe | null;
-  /** M11-C1: bloco gastronômico visível (mesmo do get_profile_card; a interface chega no M11-C2). */
+  /** M11-C1/C2: bloco gastronômico visível (mesmo do get_profile_card). Ausente/null = servidor antigo. */
   food?: ProfileFood | null;
 }
 

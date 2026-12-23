@@ -172,6 +172,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-09~~ **Respondida (D-26):** só depois do match.
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
 - ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
+- ~~OQ-M11-13~~ **Respondida (D-30):** "Sim, esconder também": com cozinhas ou horários ocultos, os motivos do score correspondentes ("Vocês dois curtem…", "Ambos livres…") também somem para quem vê. Servidor, no PR M11-C3.
 
 ---
 
@@ -239,6 +240,7 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | M11-T | Sessão no aparelho + `docs/REPORTS/M11-APARELHO.md` (sem código) | M11-0 aprovado | Relatório PASS/FAIL; FAILs no backlog |
 | M11-C1 | Banco: bloco `food` no card + visibilidade + pgTAP (PR #53) | D-26, D-28, D-29 | QA + Gatekeeper, CI verde, teste de upgrade. **Merge na `main` permitido; implantação hospedada só junto com o C2** (trava abaixo) |
 | M11-C2 | App: seções do perfil, "Mostrar no perfil", TalkBack + política (L-40) | C1 | QA + Gatekeeper; item na sessão de aparelho |
+| M11-C3 | Banco: motivos do score respeitam o "Mostrar no perfil" de cozinhas e horários (D-30), pgTAP | C1, D-30 | QA + Gatekeeper, CI verde; sai junto com C1+C2 na implantação |
 | M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, OQ-M11-01, OQ-M11-05 | QA + Gatekeeper; nenhum segredo no diff |
 | M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, D-26, contas Firebase e Expo criadas pelo usuário | QA no dev build + TalkBack |
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
