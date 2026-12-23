@@ -1,0 +1,54 @@
+-- Verificações depois de aplicar o M11-C3 sobre pre_m11c3_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+begin;
+do $$
+declare
+  r record;
+begin
+  -- dados preservados; nenhuma linha de visibilidade criada ou alterada pela migração (D-26)
+  if (select count(*) from public.food_profiles where profile_id::text like '9c000000%') <> 3
+     or exists (select 1 from public.profile_food_visibility where profile_id = '9c000000-0000-4000-8000-000000000003')
+     or (select visible_fields from public.profile_food_visibility where profile_id = '9c000000-0000-4000-8000-000000000002')
+        is distinct from '{common_favorites,common_slots,cuisines,outing_styles}'::text[] then
+    raise exception 'upgrade M11-C3: dados ou visibilidade alterados pela migração';
+  end if;
+
+  perform set_config('request.jwt.claims', '{"sub":"9c000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  -- conta antiga: os motivos que vinham de campos ocultos somem, o selo também; o score é o mesmo (M11C3-02)
+  select f.reasons, f.has_common_slot, f.score = a.score as same_score into r
+    from public.get_discovery_feed(50) f join upgrade_m11c3.antes a using (profile_id)
+    where f.profile_id = '9c000000-0000-4000-8000-000000000003';
+  if r.reasons::text ~ 'curtem|estilo|Ambos livres|preço|favorito' or r.has_common_slot or not r.same_score then
+    raise exception 'upgrade M11-C3: conta antiga ainda gera motivo de campo oculto %', r;
+  end if;
+  -- conta nova (cozinhas, estilos e agenda visíveis): o motivo de favorito sai (D-33) e o de cozinhas entra no lugar;
+  -- o score é o mesmo (a cozinha em comum já levava o componente gastronômico ao teto)
+  select f.reasons = '["Vocês dois curtem Japonesa", "Mesmo estilo de saída: boteco descontraído", "Ambos livres sexta à noite"]'::jsonb
+         and f.has_common_slot and f.score = a.score as same into r
+    from public.get_discovery_feed(50) f join upgrade_m11c3.antes a using (profile_id)
+    where f.profile_id = '9c000000-0000-4000-8000-000000000002';
+  if not r.same then
+    raise exception 'upgrade M11-C3: conta nova com motivos inesperados';
+  end if;
+  if exists (select 1 from public.get_discovery_feed(50) where reasons::text ~ 'favorito') then
+    raise exception 'upgrade M11-C3: motivo de favorito antes do match (D-33)';
+  end if;
+  execute 'reset role';
+
+  -- a conta 2 oculta tudo: vale na próxima leitura de 1
+  perform set_config('request.jwt.claims', '{"sub":"9c000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  perform public.set_food_visibility('{}');
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"sub":"9c000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  if (select reasons::text ~ 'curtem|estilo|Ambos livres' or has_common_slot from public.get_discovery_feed(50)
+      where profile_id = '9c000000-0000-4000-8000-000000000002') then
+    raise exception 'upgrade M11-C3: revogação não valeu na próxima leitura';
+  end if;
+  execute 'reset role';
+end;
+$$;
+rollback;
+drop schema upgrade_m11c3 cascade;

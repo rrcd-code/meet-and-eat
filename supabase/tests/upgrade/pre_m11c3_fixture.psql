@@ -1,0 +1,58 @@
+-- Dados pré-M11-C3 (100% sintéticos) para o teste de upgrade do M11-C3: banco migrado até 20261223040000 (M11-C1),
+-- com uma conta que vê o Descobrir (1), uma conta nova com o padrão D-28/D-29 (2) e uma conta antiga sem linha de
+-- visibilidade (3). As três dividem cozinha, estilo e agenda; 1 e 2 dividem um restaurante favorito. Guarda os motivos e scores de antes em
+-- upgrade_m11c3.antes. Rodado por supabase/tests/upgrade/m11c3_upgrade.sh antes de aplicar o M11-C3.
+\set ON_ERROR_STOP 1
+begin;
+
+insert into auth.users (id, email) values
+  ('9c000000-0000-4000-8000-000000000001', 'm11c3u1@example.test'),
+  ('9c000000-0000-4000-8000-000000000002', 'm11c3u2@example.test'),
+  ('9c000000-0000-4000-8000-000000000003', 'm11c3u3@example.test');
+-- conta 3 "antiga": sem linha (D-26), como quem existia antes do M11-C1
+delete from public.profile_food_visibility where profile_id = '9c000000-0000-4000-8000-000000000003';
+update public.profiles set display_name = 'Pessoa ' || right(id::text, 1), status = 'active'
+  where id::text like '9c000000%';
+insert into public.consents (profile_id, type, version)
+select id, 'genero_preferencia', 'v1' from public.profiles where id::text like '9c000000%';
+update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat_rounded = -8.12, lng_rounded = -34.90,
+  gender = 'homem', seeking = '{mulher}' where profile_id::text like '9c000000%';
+update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = '9c000000-0000-4000-8000-000000000001';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
+  ('9c000000-0000-4000-8000-000000000001', '{japonesa}', '{boteco}', 2, 'namoro_serio'),
+  ('9c000000-0000-4000-8000-000000000002', '{japonesa}', '{boteco}', 4, 'casual'),
+  ('9c000000-0000-4000-8000-000000000003', '{japonesa}', '{boteco}', 4, 'casual');
+insert into public.availability (profile_id, weekday, period) values
+  ('9c000000-0000-4000-8000-000000000001', 5, 'noite'), ('9c000000-0000-4000-8000-000000000002', 5, 'noite'),
+  ('9c000000-0000-4000-8000-000000000003', 5, 'noite');
+insert into public.restaurants (id, name, neighborhood, address, cuisines, price_range, status) values
+  ('9e000000-0000-4000-8000-000000000001', 'Upgrade M11C3', 'Boa Viagem', 'Rua de Teste, 13', '{japonesa}', 2, 'active');
+insert into public.favorite_restaurants (profile_id, restaurant_id) values
+  ('9c000000-0000-4000-8000-000000000001', '9e000000-0000-4000-8000-000000000001'),
+  ('9c000000-0000-4000-8000-000000000002', '9e000000-0000-4000-8000-000000000001');
+
+create schema upgrade_m11c3;
+create table upgrade_m11c3.antes (profile_id uuid primary key, score int, reasons jsonb, has_common_slot boolean);
+grant usage on schema upgrade_m11c3 to authenticated;
+grant select, insert on upgrade_m11c3.antes to authenticated;
+select set_config('request.jwt.claims', '{"sub":"9c000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+set local role authenticated;
+insert into upgrade_m11c3.antes
+  select profile_id, score, reasons, has_common_slot from public.get_discovery_feed(50) where profile_id::text like '9c000000%';
+reset role;
+
+do $$
+begin
+  -- antes do M11-C3 a conta antiga (tudo oculto no bloco food) ainda aparecia nos motivos: é o que a D-30 corrige
+  if (select count(*) from upgrade_m11c3.antes) <> 2
+     or not (select reasons::text ~ 'curtem' and has_common_slot from upgrade_m11c3.antes
+             where profile_id = '9c000000-0000-4000-8000-000000000003')
+     -- e o motivo de favorito em comum aparecia antes do match (GK56-1, corrigido pela D-33)
+     or not (select reasons ? 'Vocês têm restaurante favorito em comum' from upgrade_m11c3.antes
+             where profile_id = '9c000000-0000-4000-8000-000000000002') then
+    raise exception 'upgrade M11-C3: cenário de antes inesperado %', (select jsonb_agg(a) from upgrade_m11c3.antes a);
+  end if;
+end;
+$$;
+
+commit;
