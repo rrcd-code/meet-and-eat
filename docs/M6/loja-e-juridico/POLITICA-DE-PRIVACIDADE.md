@@ -49,7 +49,7 @@ Só listamos aqui dados que o app realmente coleta hoje (conferido nas migraçõ
 | **Respostas do perfil** (1 a 3 perguntas escritas por nós; texto de até 200 caracteres) | Ao menos 1 resposta | Pessoas que podem ver o seu perfil | `m9a1_profiles_likes` (`profile_prompt_answers`, `profile_rules`) |
 | **Detalhes opcionais**: bebida, cigarro e atividade física (nunca / às vezes / frequente), altura, signo, se tem filhos e planos de ter filhos, profissão (texto livre de até 40 caracteres), escolaridade | Não | Pessoas que podem ver o seu perfil, **só os campos com "Mostrar no perfil" ligado**. Ao preencher, o campo começa visível; você pode escondê-lo a qualquer momento **[LACUNA L-31]** | `m9a1_profiles_likes` (`profile_details.hidden_fields`) |
 | Filtro de intenção da descoberta (opcional, desligado por padrão) | Não | **Só você** | `m9a1_profiles_likes` (`discovery_filters`) |
-| Contador de curtidas do dia (limite de 25 por dia, virada à meia-noite de Recife) | — | Só você e o sistema | `m9a1_profiles_likes` (`daily_like_counters`) **[LACUNA L-33]** |
+| Contador de curtidas do dia (limite de 25 por dia, virada à meia-noite de Recife) | — | Só você e o sistema | `m9a1_profiles_likes` (`daily_like_counters`); só o dia atual é guardado (D-25, `m10e_db_hardening`) |
 
 Não coletamos resposta em **áudio**: a função foi adiada (D-23) e a permissão de microfone continua bloqueada no app. Se voltar, esta política será atualizada antes **[LACUNA L-26]**.
 
@@ -107,7 +107,7 @@ Contas com papel de administração usam o painel web. Hoje o banco permite à a
 | Métricas agregadas (eventos pseudônimos, k = 5) | Medir o beta | `metrics_viewed` |
 | Status da conta (ativa, suspensa, banida), advertências e ações de moderação | Moderação | Auditadas |
 
-A administração **não** lê conversas do chat fora da cópia de denúncia e do arquivo de conta excluída, não vê gênero, "quero conhecer" nem restrições alimentares como rótulo, e não vê respostas do jogo não reveladas fora da fila de revisão e da denúncia. **OPEN QUESTION (L-39):** restringir o acesso ao conteúdo da conta e às surpresas a casos com denúncia ou item na fila? (Hoje não há essa restrição; mudar exige migração.)
+A administração **não** lê conversas do chat fora da cópia de denúncia e do arquivo de conta excluída, não vê gênero, "quero conhecer" nem restrições alimentares como rótulo, e não vê respostas do jogo não reveladas fora da fila de revisão e da denúncia. Decisão do controlador (D-25, 2026-12-23): o acesso ao conteúdo da conta e às surpresas **continua sem exigir denúncia**, e cada leitura fica registrada (auditoria). A avaliação de necessidade (art. 6º, III) segue com o jurídico (L-39).
 
 ### 3.7 Restaurantes parceiros (painel web)
 
@@ -139,7 +139,7 @@ Tratamos dados que a LGPD (art. 5º, II, e art. 11) considera sensíveis ou que 
 | Mostrar só pessoas com interesse recíproco | Gênero e "quero conhecer" | Consentimento específico (art. 11, I) — **[LACUNA L-04 · OQ-11]** |
 | Filtrar restaurantes e destacar pratos compatíveis | Restrições alimentares | Consentimento específico (art. 11, I) — **[LACUNA L-05]** |
 | Calcular distância e sugerir restaurantes | Localização aproximada, bairro | Consentimento (permissão do Android) — **[LACUNA L-07]** |
-| Limitar curtidas por dia | Contador diário | Execução de contrato **[LACUNA L-33]** |
+| Limitar curtidas por dia | Contador diário (só o dia atual, D-25) | Execução de contrato |
 | Curtida com comentário, chat, jogo de perguntas | Comentários, mensagens, respostas do jogo | Execução de contrato **[LACUNA L-34 · L-35]** |
 | Propostas, reservas, cardápio e surpresa | Propostas, pedidos, dados da surpresa | Execução de contrato; papel do restaurante a definir **[LACUNA L-20 · L-30]** |
 | Segurança, denúncias, moderação, revisão de 30 dias e prevenção a fraudes e a menores | Denúncias, evidências, arquivo de conversas de contas excluídas, advertências, impressões de texto ocultado, auditoria | Legítimo interesse e exercício regular de direitos **[LACUNA L-08 · L-32]** |
@@ -187,8 +187,8 @@ O banco de dados está planejado no Brasil (São Paulo). Alguns prestadores (e-m
 
 | Dado | Prazo implementado | Situação · origem |
 | --- | --- | --- |
-| Dados da conta e do perfil (inclui intenção, respostas, detalhes, filtro, contador diário) | Até a exclusão da conta; ao excluir, são apagados na hora | Implementado · `m9a1_profiles_likes` (`profiles_m9_scrub_on_deleted`) |
-| Contador diário de curtidas | Uma linha por dia de uso, guardada até a exclusão da conta (sem limpeza periódica) | **[LACUNA L-33]** |
+| Dados da conta e do perfil (inclui intenção, respostas, detalhes, filtro) | Até a exclusão da conta; ao excluir, são apagados na hora | Implementado · `m9a1_profiles_likes` (`profiles_m9_scrub_on_deleted`) |
+| Contador diário de curtidas | Só o dia atual (dia de Recife); os dias anteriores são apagados na limpeza diária automática (D-25) | Resolvido no app (L-33) |
 | Restrições alimentares | Até a exclusão da conta ou a retirada da autorização (são apagadas) | Implementado · `onboarding`, UX-3 |
 | Localização aproximada | Só a última posição; sem histórico | Implementado |
 | Curtidas com comentário | Somem junto com a curtida (desfazer), quando qualquer das duas pessoas bloqueia a outra (`blocks_remove_like_comments`) ou com a exclusão de qualquer das duas contas | Implementado · `like_comments` (cascata), `m9a1_profiles_likes` **[LACUNA L-34]** |
