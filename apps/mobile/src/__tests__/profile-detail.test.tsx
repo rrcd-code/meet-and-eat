@@ -107,8 +107,8 @@ describe('ProfileDetail', () => {
     expect(screen.queryByText('Por que combinam')).toBeNull();
     expect(screen.queryByText('Cozinhas em comum')).toBeNull();
     expect(screen.getByText('Ainda sem horário em comum.')).toBeTruthy();
-    // a 2ª foto entra no fim quando há poucos blocos
-    expect(screen.getByLabelText('Foto 2 de Bia')).toBeTruthy();
+    // D-34: todas as fotos ficam no carrossel horizontal
+    expect(screen.getByLabelText(/^Foto 2 de \d$/)).toBeTruthy();
   });
 
   it('ações: fechar, curtir, passar e denunciar', async () => {

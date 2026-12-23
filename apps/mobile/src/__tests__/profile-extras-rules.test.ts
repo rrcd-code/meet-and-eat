@@ -1,4 +1,9 @@
 import {
+  BIO_MAX,
+  bioText,
+  bioValid,
+  LIMIT_REACHED_TEXT,
+  LIMIT_REACHED_TITLE,
   availablePrompts,
   canDeletePrompt,
   consumeLike,
@@ -13,8 +18,6 @@ import {
   parseHeight,
   professionValid,
   promptAnswerError,
-  quotaA11y,
-  quotaLabel,
   UNAVAILABLE_MESSAGE,
 } from '@/lib/profile-extras-rules';
 import { draftErrors, detailsPayload, draftFromDetails } from '@/ui/DetailsForm';
@@ -125,16 +128,31 @@ describe('Campos do perfil (US-56..US-60)', () => {
 
 describe('Limite diário (US-63)', () => {
   const q = { limit: 25, used: 24, remaining: 1, resets_at: '2026-12-24T03:00:00Z' };
-  it('rótulo, leitor de tela e consumo', () => {
-    expect(quotaLabel({ ...q, used: 7, remaining: 18 })).toBe('18 curtidas hoje');
-    expect(quotaLabel(q)).toBe('1 curtida hoje');
-    expect(quotaA11y({ ...q, used: 7, remaining: 18 })).toBe(
-      'Restam 18 de 25 curtidas hoje. Passar não tem limite.',
-    );
+  it('consumo local (só para o estado de limite; o número nunca vai para a tela, D-34)', () => {
     const after = consumeLike(q);
     expect(after).toMatchObject({ used: 25, remaining: 0 });
-    expect(quotaLabel(after)).toBe('Sem curtidas hoje');
     expect(consumeLike(after)).toMatchObject({ used: 25, remaining: 0 });
+  });
+
+  it('D-34: aviso de limite neutro, sem número', () => {
+    expect(LIMIT_REACHED_TITLE).toBe('Você chegou ao limite de curtidas por hoje.');
+    expect(`${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`).not.toMatch(/\d/);
+    expect(errorMessage({ message: 'daily_like_limit' }, 'x')).not.toMatch(/\d/);
+  });
+});
+
+describe('Descrição pessoal (D-34)', () => {
+  it('normaliza espaços como o servidor e trata vazia como sem bio', () => {
+    expect(bioText('  Oi,   tudo\n bem? ')).toBe('Oi, tudo bem?');
+    expect(bioText('   ')).toBeNull();
+    expect(bioText(null)).toBeNull();
+  });
+
+  it('até 500 caracteres (contados depois de normalizar)', () => {
+    expect(BIO_MAX).toBe(500);
+    expect(bioValid('a'.repeat(500))).toBe(true);
+    expect(bioValid('a'.repeat(501))).toBe(false);
+    expect(bioValid(`${'a'.repeat(499)}     `)).toBe(true);
   });
 });
 

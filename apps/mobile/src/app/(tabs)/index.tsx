@@ -24,8 +24,6 @@ import {
   isUnavailable,
   LIMIT_REACHED_TEXT,
   LIMIT_REACHED_TITLE,
-  quotaA11y,
-  quotaLabel,
   QUOTA_RETRY_DELAYS_MS,
   quotaRefreshDelay,
   UNAVAILABLE_MESSAGE,
@@ -443,18 +441,7 @@ export default function DiscoverScreen() {
           <Text style={styles.limitText}>{LIMIT_REACHED_TEXT}</Text>
         </View>
       ) : null}
-      {quota && !exhausted ? (
-        <View style={styles.quotaRow}>
-          <Text
-            testID="like-quota"
-            style={styles.quota}
-            accessibilityLabel={quotaA11y(quota)}
-            accessibilityLiveRegion="polite"
-          >
-            {quotaLabel(quota)}
-          </Text>
-        </View>
-      ) : null}
+      {/* D-34: o número de curtidas do dia é métrica interna — nenhum contador na tela */}
       <View style={styles.actions}>
         <IconButton
           icon="arrow-undo"
@@ -513,16 +500,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   undoAlone: { alignItems: 'center' },
-  quotaRow: { alignItems: 'center', paddingTop: spacing.sm },
-  quota: {
-    ...typography.smallStrong,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.pill,
-    backgroundColor: colors.skeleton,
-    overflow: 'hidden',
-  },
   limit: {
     marginHorizontal: spacing.lg,
     marginTop: spacing.sm,

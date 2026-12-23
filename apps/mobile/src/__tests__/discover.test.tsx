@@ -177,7 +177,8 @@ describe('Descoberta (US-11, US-12, US-14)', () => {
     expect(screen.getByLabelText('Japonesa')).toBeTruthy();
     expect(screen.getByText('Vocês dois estão livres sexta à noite.')).toBeTruthy();
     expect(screen.getByText('Caço tapioca boa em Olinda.')).toBeTruthy();
-    expect(screen.getByLabelText('Foto 2 de Bia')).toBeTruthy();
+    // D-34: fotos no carrossel horizontal, "Foto N de T"
+    expect(screen.getByLabelText(/^Foto 2 de \d$/)).toBeTruthy();
   });
 
   it('avisa sobre limite de ações', async () => {
