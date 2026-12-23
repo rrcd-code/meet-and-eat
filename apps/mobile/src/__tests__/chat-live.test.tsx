@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 import ChatScreen from '@/app/chat/[id]';
 import { loadIcebreakers, loadMessages, markMatchRead, type Message } from '@/lib/chat';
 import { loadGames, loadMatchLikeComments } from '@/lib/game';
@@ -86,8 +86,18 @@ let signal: (kind: SignalKind) => void = () => undefined;
 let status: (s: SignalStatus) => void = () => undefined;
 const unsubscribe = jest.fn();
 
+// AppState falso: guarda os ouvintes para o teste simular segundo plano/volta (GK49-2)
+const mockAppListeners = new Set<(s: AppStateStatus) => void>();
+
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAppListeners.clear();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_t, l) => {
+    mockAppListeners.add(l);
+    return { remove: () => mockAppListeners.delete(l) } as ReturnType<
+      typeof AppState.addEventListener
+    >;
+  });
   mockBlurs.clear();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   jest.mocked(loadIcebreakers).mockResolvedValue([]);
@@ -126,6 +136,22 @@ describe('lidas (M10-A mark_match_read), sem confirmação de leitura', () => {
     await act(async () => finish([msg(1, 'u2'), msg(2, 'u2', 'Chegou no blur')]));
     expect(await screen.findByLabelText(/: Chegou no blur$/)).toBeTruthy();
     expect(m.mark).toHaveBeenCalledTimes(1); // nada marcado sem a pessoa ver
+  });
+
+  it('GK49-2: com o app em segundo plano não marca; ao voltar para o app, marca', async () => {
+    const emit = (s: AppStateStatus) => mockAppListeners.forEach((l) => l(s));
+    m.messages.mockResolvedValue([msg(1, 'u2')]);
+    await render(<ChatScreen />);
+    await waitFor(() => expect(m.mark).toHaveBeenCalledWith('m1', 1));
+    // a pessoa foi para outro app com o chat aberto; um sinal ainda chega
+    await act(async () => emit('background'));
+    m.messages.mockResolvedValue([msg(1, 'u2'), msg(2, 'u2', 'Chegou em segundo plano')]);
+    await act(async () => signal('mensagem'));
+    expect(await screen.findByLabelText(/: Chegou em segundo plano$/)).toBeTruthy();
+    expect(m.mark).toHaveBeenCalledTimes(1); // não zera o contador sem a pessoa ver
+    // voltou para o app: agora a mensagem está na tela e é marcada
+    await act(async () => emit('active'));
+    await waitFor(() => expect(m.mark).toHaveBeenLastCalledWith('m1', 2));
   });
 
   it('conversa só com mensagens minhas: nada a marcar', async () => {

@@ -12,6 +12,7 @@ import {
 } from '@/lib/chat-format';
 import { loadMatches, photoUrl, type MatchSummary } from '@/lib/discovery';
 import { settleReads } from '@/lib/read-sync';
+import { useMyMatchSignals } from '@/lib/use-match-signals';
 import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
 import { pressedStyle } from '@/ui/Button';
@@ -70,6 +71,14 @@ export default function MatchesScreen() {
       };
     }, [load]),
   );
+
+  /**
+   * M10-D: lista viva. Com a aba em foco, os sinais SEM conteúdo dos matches da pessoa (só o tipo)
+   * recarregam `get_my_matches` (agrupados em 400 ms); a assinatura sai no blur. Sem Realtime,
+   * segue como antes: foco e puxar para atualizar.
+   */
+  const onSignals = useCallback(() => void load(), [load]);
+  useMyMatchSignals(me, onSignals);
 
   const [refreshing, setRefreshing] = useState(false);
   async function refresh() {
