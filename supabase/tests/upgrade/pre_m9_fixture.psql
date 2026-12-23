@@ -1,0 +1,88 @@
+-- Dados pré-M9 (100% sintéticos) para o teste de upgrade: banco migrado até 20261222040000, com perfis ativos
+-- em cada valor antigo de relationship_intent, matches, curtidas, mensagens, cardápio, proposta, reserva e surpresa.
+-- Rodado por supabase/tests/upgrade/m9_upgrade.sh antes de aplicar as migrações do M9 (regressão do SQLSTATE 55006).
+\set ON_ERROR_STOP 1
+begin;
+
+insert into auth.users (id, email) values
+  ('7a000000-0000-4000-8000-000000000001', 'u1@example.test'),
+  ('7a000000-0000-4000-8000-000000000002', 'u2@example.test'),
+  ('7a000000-0000-4000-8000-000000000003', 'u3@example.test'),
+  ('7a000000-0000-4000-8000-000000000004', 'u4@example.test'),
+  ('7a000000-0000-4000-8000-000000000005', 'u5@example.test'),
+  ('7a000000-0000-4000-8000-000000000006', 'u6@example.test'),
+  ('7a000000-0000-4000-8000-000000000007', 'pendente@example.test'),
+  ('7a000000-0000-4000-8000-000000000008', 'operador@example.test'),
+  ('7a000000-0000-4000-8000-000000000009', 'admin@example.test');
+
+update public.profiles set display_name = 'Pessoa ' || right(id::text, 1), bio = 'Gosto de comer bem'
+  where id::text like '7a000000%';
+update public.profiles set platform_role = 'restaurant_operator' where id = '7a000000-0000-4000-8000-000000000008';
+update public.profiles set platform_role = 'admin' where id = '7a000000-0000-4000-8000-000000000009';
+
+-- perfil completo para os ativos (foto, disponibilidade, perfil gastronômico) — cada intenção antiga aparece
+insert into storage.objects (bucket_id, name)
+  select 'profile-photos', id::text || '/p.jpg' from public.profiles where id::text like '7a000000-0000-4000-8000-00000000000%'
+    and id::text <= '7a000000-0000-4000-8000-000000000007';
+insert into public.profile_photos (profile_id, path, position)
+  select id, id::text || '/p.jpg', 0 from public.profiles where id::text like '7a000000%'
+    and id::text <= '7a000000-0000-4000-8000-000000000007';
+insert into public.availability (profile_id, weekday, period)
+  select id, 5, 'noite' from public.profiles where id::text like '7a000000%'
+    and id::text <= '7a000000-0000-4000-8000-000000000007';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
+  ('7a000000-0000-4000-8000-000000000001', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'relacionamento_serio'),
+  ('7a000000-0000-4000-8000-000000000002', '{japonesa,italiana,pizza}', '{boteco}', 2, 'conhecer_pessoas'),
+  ('7a000000-0000-4000-8000-000000000003', '{nordestina,italiana,pizza}', '{boteco}', 3, 'ainda_decidindo'),
+  ('7a000000-0000-4000-8000-000000000004', '{japonesa,nordestina,italiana}', '{boteco}', 1, 'conhecer_pessoas'),
+  ('7a000000-0000-4000-8000-000000000005', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'relacionamento_serio'),
+  ('7a000000-0000-4000-8000-000000000006', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'ainda_decidindo'),
+  ('7a000000-0000-4000-8000-000000000007', '{japonesa}', '{}', null, null);
+update public.profiles set status = 'active' where id::text like '7a000000%'
+  and id::text <= '7a000000-0000-4000-8000-000000000006';
+
+-- restaurante com operador e cardápio
+insert into public.restaurants (id, name, neighborhood, address, cuisines, price_range, status) values
+  ('7b000000-0000-4000-8000-000000000001', 'Upgrade Teste', 'Boa Viagem', 'Rua de Teste, 1', '{japonesa}', 2, 'active');
+insert into public.restaurant_hours (restaurant_id, weekday, opens, closes)
+  select '7b000000-0000-4000-8000-000000000001', d, '00:00', '24:00' from generate_series(0, 6) d;
+insert into public.restaurant_members (restaurant_id, user_id)
+  values ('7b000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000008');
+insert into public.menu_categories (id, restaurant_id, name, position)
+  values ('7c000000-0000-4000-8000-000000000001', '7b000000-0000-4000-8000-000000000001', 'Entradas', 0);
+insert into public.menu_items (id, restaurant_id, category_id, name, price_cents, position)
+  values ('7c000000-0000-4000-8000-000000000002', '7b000000-0000-4000-8000-000000000001',
+          '7c000000-0000-4000-8000-000000000001', 'Bolinho de bacalhau', 2900, 0);
+
+-- curtidas, matches e conversa
+insert into public.interactions (actor_id, target_id, type) values
+  ('7a000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000002', 'like'),
+  ('7a000000-0000-4000-8000-000000000002', '7a000000-0000-4000-8000-000000000001', 'like'),
+  ('7a000000-0000-4000-8000-000000000003', '7a000000-0000-4000-8000-000000000004', 'like'),
+  ('7a000000-0000-4000-8000-000000000004', '7a000000-0000-4000-8000-000000000003', 'like'),
+  ('7a000000-0000-4000-8000-000000000005', '7a000000-0000-4000-8000-000000000001', 'like'),
+  ('7a000000-0000-4000-8000-000000000006', '7a000000-0000-4000-8000-000000000001', 'pass');
+insert into public.matches (id, user_a, user_b) values
+  ('7d000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000002'),
+  ('7d000000-0000-4000-8000-000000000002', '7a000000-0000-4000-8000-000000000003', '7a000000-0000-4000-8000-000000000004');
+insert into public.messages (match_id, sender_id, body) values
+  ('7d000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000001', 'Oi! Bora num japonês?'),
+  ('7d000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000002', 'Bora!');
+
+-- proposta aceita, reserva confirmada e surpresa
+insert into public.date_proposals (id, match_id, proposer_id, restaurant_id, starts_at, status)
+  values ('7e000000-0000-4000-8000-000000000001', '7d000000-0000-4000-8000-000000000001',
+          '7a000000-0000-4000-8000-000000000001', '7b000000-0000-4000-8000-000000000001',
+          date_trunc('hour', now()) + interval '5 days', 'accepted');
+insert into public.reservation_requests (id, proposal_id, match_id, proposer_id, restaurant_id, starts_at, contact_first_name)
+  values ('7e000000-0000-4000-8000-000000000002', '7e000000-0000-4000-8000-000000000001',
+          '7d000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000001',
+          '7b000000-0000-4000-8000-000000000001', date_trunc('hour', now()) + interval '5 days', 'Pessoa');
+insert into public.surprises (reservation_id, restaurant_id, starts_at, creator_id, invitee_id, invitee_is_holder,
+    surprise_type, menu_item_id, creator_note, invitee_deadline)
+  values ('7e000000-0000-4000-8000-000000000002', '7b000000-0000-4000-8000-000000000001',
+          date_trunc('hour', now()) + interval '5 days', '7a000000-0000-4000-8000-000000000002',
+          '7a000000-0000-4000-8000-000000000001', true, 'comida_especifica', '7c000000-0000-4000-8000-000000000002',
+          'Sobremesa especial', now() + interval '2 days');
+
+commit;

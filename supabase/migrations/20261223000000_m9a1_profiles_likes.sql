@@ -13,8 +13,14 @@
 -- ---------------------------------------------------------------------------
 create type public.relationship_intent_v2 as enum ('namoro_serio', 'casual', 'amizade', 'ainda_descobrindo');
 
+-- Sem UPDATE em food_profiles aqui (correção do upgrade, SQLSTATE 55006): um UPDATE enfileira eventos do gatilho
+-- de restrição adiado food_profiles_active_check (deferrable initially deferred) e o ALTER TABLE seguinte falha
+-- com "pending trigger events" em bancos com dados. A marca é calculada pela própria reescrita da tabela
+-- (ALTER ... TYPE ... USING lê a intenção antiga da linha), que não dispara gatilhos de linha.
 alter table public.food_profiles add column intent_confirm_needed boolean not null default false;
-update public.food_profiles set intent_confirm_needed = true where relationship_intent = 'conhecer_pessoas';
+alter table public.food_profiles
+  alter column intent_confirm_needed type boolean
+  using (relationship_intent is not distinct from 'conhecer_pessoas'::public.relationship_intent);
 
 alter table public.food_profiles
   alter column relationship_intent type public.relationship_intent_v2

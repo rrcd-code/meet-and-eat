@@ -1,0 +1,43 @@
+-- Verificações depois de aplicar o M9 sobre pre_m9_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+do $$
+declare
+  v_bad int;
+begin
+  -- mapeamento OQ-D21-01 e marca "Confirme sua intenção" só para quem era conhecer_pessoas
+  select count(*) into v_bad from (values
+    ('7a000000-0000-4000-8000-000000000001'::uuid, 'namoro_serio', false),
+    ('7a000000-0000-4000-8000-000000000002'::uuid, 'ainda_descobrindo', true),
+    ('7a000000-0000-4000-8000-000000000003'::uuid, 'ainda_descobrindo', false),
+    ('7a000000-0000-4000-8000-000000000004'::uuid, 'ainda_descobrindo', true),
+    ('7a000000-0000-4000-8000-000000000005'::uuid, 'namoro_serio', false),
+    ('7a000000-0000-4000-8000-000000000006'::uuid, 'ainda_descobrindo', false)) e(id, intent, confirm)
+  left join public.food_profiles f on f.profile_id = e.id
+  where f.relationship_intent::text is distinct from e.intent or f.intent_confirm_needed is distinct from e.confirm;
+  if v_bad <> 0 then raise exception 'upgrade M9: % perfis com intenção/marca errada', v_bad; end if;
+
+  if (select relationship_intent is not null or intent_confirm_needed from public.food_profiles
+      where profile_id = '7a000000-0000-4000-8000-000000000007') then
+    raise exception 'upgrade M9: perfil incompleto alterado';
+  end if;
+  if (select count(*) from public.profiles where id::text like '7a000000%' and status = 'active') <> 6 then
+    raise exception 'upgrade M9: perfis ativos perdidos';
+  end if;
+  if (select count(*) from public.matches where id::text like '7d000000%') <> 2
+     or (select count(*) from public.messages m join public.matches x on x.id = m.match_id where x.id::text like '7d000000%') <> 2
+     or (select count(*) from public.interactions where actor_id::text like '7a000000%') <> 6
+     or not exists (select 1 from public.reservation_requests where id = '7e000000-0000-4000-8000-000000000002')
+     or not exists (select 1 from public.surprises where reservation_id = '7e000000-0000-4000-8000-000000000002')
+     or not exists (select 1 from public.menu_items where id = '7c000000-0000-4000-8000-000000000002') then
+    raise exception 'upgrade M9: dados pré-M9 perdidos';
+  end if;
+  -- tipo antigo removido e o novo com o nome original
+  if (select array_agg(e.enumlabel::text order by e.enumsortorder) from pg_enum e
+      join pg_type t on t.oid = e.enumtypid join pg_namespace n on n.oid = t.typnamespace
+      where n.nspname = 'public' and t.typname = 'relationship_intent')
+     is distinct from array['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'] then
+    raise exception 'upgrade M9: enum relationship_intent inesperado';
+  end if;
+  raise notice 'upgrade M9: ok';
+end;
+$$;
