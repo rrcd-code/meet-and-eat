@@ -41,11 +41,11 @@ Fatos externos conferidos em 2026-12-23 (reconferir antes de contratar):
 Desenho (PROPOSTA, vale para A e B):
 
 1. **`push_tokens`** (`profile_id`, `token`, `platform = 'android'`, `created_at`, `last_seen_at`). RLS: a pessoa insere e apaga só os próprios tokens e não faz `select` em tokens alheios. Gravação pela RPC `register_push_token(token)`, idempotente, com no máximo 5 aparelhos por pessoa. `on delete cascade` no perfil (a exclusão da conta apaga os tokens). Sair da conta apaga o token do aparelho. Token não renovado em 60 dias é apagado pela `private.purge_expired`.
-2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum` por padrão** | `tipo`) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
+2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum`**; a opção `tipo` é **PROPOSTA** do agente, GK52-3, e vai à aprovação no §7) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
 3. **`notification_outbox`** (`id`, `recipient`, `kind`, `ref` opaco, `created_at`, `sent_at`, `attempts`), **sem texto, nome ou conteúdo**. Gatilhos `after insert` nos eventos reais (match, mensagem, curtida com comentário, jogo, reserva, surpresa) só inserem uma linha. Nenhuma linha é criada se houver bloqueio ou match desfeito, se a conta estiver suspensa ou banida, ou se a pessoa desligou aquela categoria.
 4. **Edge Function `push-dispatch`**: chamada pelo Database Webhook (pg_net) no insert, mais uma varredura `pg_cron` a cada minuto para novas tentativas. Ela confere de novo a elegibilidade no momento do envio, agrupa por match (no máximo 1 aviso de mensagem por match a cada 5 min enquanto houver não lidas, `collapse_key`/`tag` por match), monta o texto **no servidor** a partir de modelos fixos, envia, apaga o token em `UNREGISTERED` e marca `sent_at`. As linhas enviadas são apagadas em 7 dias.
 5. **Payload**: `notification` com título e corpo genéricos; `data` só com `{ "route": "/matches" }` ou `"/plans"`. Nada de id de pessoa, mensagem, restaurante ou surpresa.
-6. **Canais Android** (um por categoria: Conversas, Matches e curtidas, Encontros), para a pessoa silenciar cada um nas configurações do sistema. `lockscreenVisibility = PRIVATE`: a tela bloqueada mostra só "Meet & Eat".
+6. **Canais Android** (um por categoria: Conversas, Matches e curtidas, Encontros), para a pessoa silenciar cada um nas configurações do sistema. `lockscreenVisibility = PRIVATE` **com uma versão pública da notificação** (`publicVersion`) cujo texto é "Novidade no Meet & Eat": sem ela, o Android mostra só "conteúdo oculto" (GK52-3; definir no M11-P2).
 7. **Permissão**: Android 13+ pede `POST_NOTIFICATIONS` em tempo de execução. O app só pede depois de uma tela própria ("Quer receber avisos?"), nunca na abertura, e funciona igual com a resposta "não".
 
 Textos padrão (PROPOSTA, sem nome e sem conteúdo):
@@ -171,6 +171,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-08~~ **Respondida (D-26):** contas antigas começam ocultas.
 - ~~OQ-M11-09~~ **Respondida (D-26):** só depois do match.
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
+- **OQ-M11-12 (OPEN QUESTION, M11-C1):** em contas novas, a agenda em comum (`common_slots`) e os favoritos em comum (`common_favorites`) começam ligados? A D-28 só fala de cozinhas e estilos; até a resposta, começam **desligados** (DECISION-LOG M11C1-02).
 
 ---
 
@@ -264,8 +265,8 @@ Responda "aprovado" ou ajuste item por item:
 2. **Alternativa de push** (OQ-M11-01). Sair do "só Expo Go" já foi decidido (D-26).
 3. **Criar o projeto Firebase gratuito** (você, seção 1.3), conta externa com dados.
 4. **Criar a conta Expo gratuita** (você; D-26 escolheu o EAS gratuito).
-5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26).
-6. Campos do perfil já decididos (D-26, D-28).
+5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26). Aprovar também a PROPOSTA de a pessoa poder trocar a tela bloqueada para `tipo` (GK52-3), ou manter só "Novidade no Meet & Eat" sem opção.
+6. Campos do perfil já decididos (D-26, D-28). Falta a OQ-M11-12 (agenda e favoritos em comum ligados nas contas novas?); até lá, desligados.
 7. **Agendar a sessão de aparelho** (seção 3).
 8. **Jogo dentro da conversa** (seção 8, D-27): aprovar o desenho PROPOSTA (a posição do card já foi decidida na D-28).
 9. **Nenhum item pago da seção 4** é aprovado por este pedido. Cada um terá o próprio "aprovado".

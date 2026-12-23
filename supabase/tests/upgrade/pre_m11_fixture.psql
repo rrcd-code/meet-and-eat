@@ -1,0 +1,33 @@
+-- Dados pré-M11 (100% sintéticos) para o teste de upgrade do M11-C1: banco migrado até 20261223030000 (M10-E),
+-- com duas contas em match ativo que têm cozinhas, estilos, preço, agenda e favoritos em comum, e uma terceira
+-- conta visível no Descobrir. Rodado por supabase/tests/upgrade/m11_upgrade.sh antes de aplicar o M11-C1.
+\set ON_ERROR_STOP 1
+begin;
+
+insert into auth.users (id, email) values
+  ('9a000000-0000-4000-8000-000000000001', 'm11u1@example.test'),
+  ('9a000000-0000-4000-8000-000000000002', 'm11u2@example.test'),
+  ('9a000000-0000-4000-8000-000000000003', 'm11u3@example.test');
+update public.profiles set display_name = 'Pessoa ' || right(id::text, 1), status = 'active'
+  where id::text like '9a000000%';
+insert into public.consents (profile_id, type, version)
+select id, 'genero_preferencia', 'v1' from public.profiles where id::text like '9a000000%';
+update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat_rounded = -8.12, lng_rounded = -34.90,
+  gender = 'homem', seeking = '{mulher}' where profile_id::text like '9a000000%';
+update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = '9a000000-0000-4000-8000-000000000001';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
+  ('9a000000-0000-4000-8000-000000000001', '{japonesa,nordestina}', '{boteco}', 2, 'namoro_serio'),
+  ('9a000000-0000-4000-8000-000000000002', '{japonesa}', '{boteco}', 2, 'namoro_serio'),
+  ('9a000000-0000-4000-8000-000000000003', '{nordestina}', '{brunch}', 3, 'namoro_serio');
+insert into public.availability (profile_id, weekday, period) values
+  ('9a000000-0000-4000-8000-000000000001', 5, 'noite'), ('9a000000-0000-4000-8000-000000000002', 5, 'noite'),
+  ('9a000000-0000-4000-8000-000000000003', 5, 'noite');
+insert into public.restaurants (id, name, neighborhood, address, cuisines, price_range, status) values
+  ('9b000000-0000-4000-8000-000000000001', 'Upgrade M11', 'Boa Viagem', 'Rua de Teste, 11', '{japonesa}', 2, 'active');
+insert into public.favorite_restaurants (profile_id, restaurant_id) values
+  ('9a000000-0000-4000-8000-000000000001', '9b000000-0000-4000-8000-000000000001'),
+  ('9a000000-0000-4000-8000-000000000002', '9b000000-0000-4000-8000-000000000001');
+insert into public.matches (id, user_a, user_b) values
+  ('9d000000-0000-4000-8000-000000000001', '9a000000-0000-4000-8000-000000000001', '9a000000-0000-4000-8000-000000000002');
+
+commit;
