@@ -26,6 +26,7 @@ jest.mock('@/lib/profile-extras', () => ({
   reorderPrompts: jest.fn(),
   saveDetails: jest.fn(),
   confirmIntent: jest.fn(),
+  dismissIntentConfirm: jest.fn(),
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('react-native-safe-area-context', () => {
@@ -284,19 +285,41 @@ describe('Confirme sua intenção (US-55, uma vez)', () => {
     await waitFor(() => expect(screen.queryByText('Confirme sua intenção')).toBeNull());
   });
 
-  it('fechar sem confirmar não grava nada e a folha volta na próxima abertura (P3-5)', async () => {
+  it('D-24 "uma vez só": fechar no X conta como visto — apaga a marca sem mudar a intenção', async () => {
     ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: true }));
+    ex.dismissIntentConfirm.mockResolvedValue();
     const first = await render(<IntentConfirm />);
     expect(await screen.findByText('Confirme sua intenção')).toBeTruthy();
     const closes = screen.getAllByRole('button', { name: 'Fechar' });
     await fireEvent.press(closes[closes.length - 1]!);
     await waitFor(() => expect(screen.queryByText('Confirme sua intenção')).toBeNull());
+    expect(ex.dismissIntentConfirm).toHaveBeenCalledTimes(1);
     expect(ex.confirmIntent).not.toHaveBeenCalled();
-    // próxima abertura do app: o servidor ainda pede a confirmação
+    // próxima abertura do app: o servidor já não pede a confirmação
     await first.unmount();
+    ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: false }));
     await render(<IntentConfirm />);
-    expect(await screen.findByText('Confirme sua intenção')).toBeTruthy();
-    expect(ex.loadMyExtras).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(ex.loadMyExtras).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Confirme sua intenção')).toBeNull();
+  });
+
+  it('fechar com falha de rede: tenta apagar a marca mais uma vez e não reabre', async () => {
+    ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: true }));
+    ex.dismissIntentConfirm.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce();
+    await render(<IntentConfirm />);
+    const closes = await screen.findAllByRole('button', { name: 'Fechar' });
+    await fireEvent.press(closes[closes.length - 1]!);
+    await waitFor(() => expect(ex.dismissIntentConfirm).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Confirme sua intenção')).toBeNull();
+  });
+
+  it('confirmar não chama o "fechar" (a confirmação já apaga a marca)', async () => {
+    ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: true }));
+    ex.confirmIntent.mockResolvedValue();
+    await render(<IntentConfirm />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.queryByText('Confirme sua intenção')).toBeNull());
+    expect(ex.dismissIntentConfirm).not.toHaveBeenCalled();
   });
 
   it('com a confirmação em andamento, fechar não esconde a folha', async () => {

@@ -97,31 +97,80 @@ export function chatItems(messages: readonly Message[], me: string | undefined, 
 
 export interface Conversation {
   match: MatchSummary;
-  last: Message;
+  /** Última mensagem do match, do `get_my_matches` (M10-A; sem id: ordena pela hora). */
+  last: Pick<Message, 'body' | 'sender_id' | 'created_at'>;
 }
 
 /**
- * Separa os matches em "novos" (sem mensagens; carrossel) e conversas (com a última mensagem),
- * as conversas da mais recente para a mais antiga. Sem `last` (falha ao buscar), devolve null.
+ * Separa os matches em "novos" (sem mensagens; carrossel) e conversas, as conversas da mais
+ * recente para a mais antiga. Usa a última mensagem que o `get_my_matches` já devolve (M10-A,
+ * fecha a UX4-OQ-02: nada de uma consulta por match). `mine` vira o remetente para a prévia.
  */
 export function splitMatches(
   matches: readonly MatchSummary[],
-  last: ReadonlyMap<string, Message | null>,
+  me: string | undefined,
 ): { fresh: MatchSummary[]; conversations: Conversation[] } {
   const fresh: MatchSummary[] = [];
   const conversations: Conversation[] = [];
   for (const match of matches) {
-    const m = last.get(match.match_id);
-    if (m) conversations.push({ match, last: m });
-    else fresh.push(match);
+    if (match.last_message_at && match.last_message_body != null) {
+      conversations.push({
+        match,
+        last: {
+          body: match.last_message_body,
+          sender_id: match.last_message_mine ? (me ?? null) : match.other_id,
+          created_at: match.last_message_at,
+        },
+      });
+    } else fresh.push(match);
   }
   fresh.sort((a, b) => b.created_at.localeCompare(a.created_at));
-  conversations.sort((a, b) => b.last.id - a.last.id);
+  conversations.sort((a, b) => Date.parse(b.last.created_at) - Date.parse(a.last.created_at));
   return { fresh, conversations };
 }
 
+/** Teto do servidor para a contagem de não lidas (`get_my_matches`). */
+export const UNREAD_CAP = 99;
+
+/** Texto do contador: "3" ou "99+" no teto. Vazio sem não lidas. */
+export function unreadBadge(count: number | null | undefined): string {
+  const n = Math.max(0, Math.floor(count ?? 0));
+  if (n === 0) return '';
+  return n >= UNREAD_CAP ? `${UNREAD_CAP}+` : String(n);
+}
+
+/** Leitura para o TalkBack: "1 mensagem não lida", "3 mensagens não lidas", "mais de 99 …". */
+export function unreadA11y(count: number | null | undefined): string {
+  const n = Math.max(0, Math.floor(count ?? 0));
+  if (n === 0) return '';
+  if (n >= UNREAD_CAP) return `Mais de ${UNREAD_CAP} mensagens não lidas`;
+  return n === 1 ? '1 mensagem não lida' : `${n} mensagens não lidas`;
+}
+
+/**
+ * Até onde marcar como lida: o id da última mensagem mostrada, mas só se houver mensagem da OUTRA
+ * pessoa depois da marca atual (as minhas não contam como não lidas; evita RPC à toa). null = nada.
+ */
+export function readMarkFor(
+  messages: readonly Pick<Message, 'id' | 'sender_id'>[],
+  me: string | undefined,
+  marked: number,
+): number | null {
+  let max = 0;
+  let unread = false;
+  for (const m of messages) {
+    if (m.id > max) max = m.id;
+    if (m.id > marked && m.sender_id !== null && m.sender_id !== me) unread = true;
+  }
+  return unread ? max : null;
+}
+
 /** Prévia de uma linha: "Você: …" quando a última mensagem é minha. */
-export function previewText(last: Message, me: string | undefined, max = 60): string {
+export function previewText(
+  last: Pick<Message, 'body' | 'sender_id'>,
+  me: string | undefined,
+  max = 60,
+): string {
   const body = last.body.replace(/\s+/g, ' ').trim();
   const short = body.length > max ? `${body.slice(0, max - 1).trimEnd()}…` : body;
   return last.sender_id !== null && last.sender_id === me ? `Você: ${short}` : short;

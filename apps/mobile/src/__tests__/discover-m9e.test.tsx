@@ -11,7 +11,7 @@ import {
   saveIntentFilter,
   type MyProfileExtras,
 } from '@/lib/profile-extras';
-import { BUSY_MESSAGE, quotaRefreshDelay } from '@/lib/profile-extras-rules';
+import { BUSY_MESSAGE, QUOTA_RETRY_DELAYS_MS, quotaRefreshDelay } from '@/lib/profile-extras-rules';
 import { ProfileDetail } from '@/ui/ProfileDetail';
 
 // Follow-ups do M9-B (GK/QA PR #43: P3-2, P3-3, P3-4, P3-5) e US-62. Fixtures sintéticas (regra 9).
@@ -183,6 +183,43 @@ describe('P3-4: a ação vai para o perfil aberto, não para feed[0]', () => {
   });
 });
 
+describe('GK45-1: feed esvazia com o perfil aberto', () => {
+  it('o perfil segue aberto no ramo vazio; fechado, não reaparece sozinho na próxima carga', async () => {
+    m.interact.mockResolvedValue(null);
+    await renderScreen();
+    await screen.findByTestId('like-quota');
+    await fireEvent.press(screen.getByTestId('card-info'));
+    expect(await screen.findByRole('button', { name: 'Fechar perfil' })).toBeTruthy();
+    m.loadFeed.mockResolvedValue([]);
+    await refocus(); // 1º foco (ignorado)
+    await refocus(); // recarrega: feed vazio
+    expect(await screen.findByText('Ninguém por perto agora')).toBeTruthy();
+    // o perfil aberto continua visível e a ação vai para ele
+    expect(screen.getByRole('button', { name: 'Fechar perfil' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Fechar perfil' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Fechar perfil' })).toBeNull());
+    // nova carga com a mesma pessoa: o perfil NÃO abre sozinho
+    m.loadFeed.mockResolvedValue([bia]);
+    await refocus();
+    await waitFor(() => expect(screen.getByTestId('candidate-card')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Fechar perfil' })).toBeNull();
+  });
+
+  it('agir no perfil aberto com o feed vazio vai para quem estava aberto', async () => {
+    m.interact.mockResolvedValue(null);
+    await renderScreen();
+    await screen.findByTestId('like-quota');
+    await fireEvent.press(screen.getByTestId('card-info'));
+    await screen.findByRole('button', { name: 'Fechar perfil' });
+    m.loadFeed.mockResolvedValue([]);
+    await refocus();
+    await refocus();
+    await screen.findByText('Ninguém por perto agora');
+    await fireEvent.press(screen.getByRole('button', { name: 'Passar' }));
+    await waitFor(() => expect(m.interact).toHaveBeenCalledWith('b', 'pass'));
+  });
+});
+
 describe('P3-3/P3-5: folha "Curtir com comentário" com ação em voo', () => {
   async function openSheet() {
     await renderScreen();
@@ -276,6 +313,31 @@ describe('P3-2: a cota vira à meia-noite com a tela aberta', () => {
     expect(screen.getByRole('button', { name: 'Curtir' }).props.accessibilityState.disabled).toBe(
       false,
     );
+  });
+
+  it('GK45-3: recarga no resets_at falha → tenta de novo e libera curtir', async () => {
+    jest.useFakeTimers();
+    try {
+      const soon = new Date(Date.now() + 100).toISOString();
+      m.extras.mockResolvedValue(extras({ like_quota: quota(0, soon) }));
+      m.quota
+        .mockRejectedValueOnce(new Error('sem rede'))
+        .mockResolvedValueOnce(quota(25, '2026-12-25T03:00:00Z'));
+      await renderScreen();
+      await act(async () => {
+        jest.advanceTimersByTime(1_200); // resets_at + 1 s: 1ª tentativa falha
+      });
+      expect(m.quota).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('like-limit')).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(QUOTA_RETRY_DELAYS_MS[0]!);
+      });
+      expect(m.quota).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('like-quota')).toHaveTextContent('25 curtidas hoje');
+      expect(screen.queryByTestId('like-limit')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('voltar do segundo plano recarrega a cota', async () => {

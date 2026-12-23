@@ -426,6 +426,12 @@ export function quotaRefreshDelay(resetsAt: string | null | undefined, now: numb
   return delay;
 }
 
+/**
+ * GK45-3: se a recarga da cota no `resets_at` falhar (sem rede na virada do dia), tenta de novo
+ * nesses intervalos. Só UX: o servidor protege o limite de qualquer jeito.
+ */
+export const QUOTA_RETRY_DELAYS_MS: readonly number[] = [5_000, 30_000, 120_000];
+
 // ---------------------------------------------------------------------------
 // Filtro de intenção do Descobrir (US-62): opcional, desligado por padrão, só para quem não é amizade
 // ---------------------------------------------------------------------------

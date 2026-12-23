@@ -1,33 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { pressedStyle, type IconName } from './Button';
+import { pressedStyle } from './Button';
+import { coverFor } from './coverFor';
 import { haptic } from './haptics';
-import { colors, fonts, palette, radii, shadows, spacing, type } from './theme';
+import { colors, fonts, radii, shadows, spacing, type } from './theme';
+import { RestaurantCover } from './RestaurantCover';
 import { useReducedMotion } from './useReducedMotion';
 
-/**
- * Capas ilustradas (DS-03): os restaurantes não têm imagem nos dados atuais, então a capa é um
- * gradiente da paleta + ícone + inicial do nome. Nada de fotos de banco de imagens.
- */
-const COVERS: readonly { colors: [string, string]; icon: IconName }[] = [
-  { colors: [palette.tomatoSoft, '#F8C9B5'], icon: 'restaurant' },
-  { colors: [palette.basilSoft, '#BFDCC8'], icon: 'leaf' },
-  { colors: ['#FCEFD2', '#F6D88E'], icon: 'cafe' },
-  { colors: ['#F3E6DB', '#E2CDBB'], icon: 'wine' },
-];
-
-export function coverFor(id: string) {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return COVERS[h % COVERS.length]!;
-}
+export { coverFor } from './coverFor';
 
 export interface RestaurantCardProps {
   id: string;
   name: string;
   neighborhood: string;
   reason?: string;
+  /** M10-B: capa atual (bucket privado); sem ela, a ilustrada. */
+  coverPath?: string | null;
   selected: boolean;
   onPress: () => void;
 }
@@ -38,6 +26,7 @@ export function RestaurantCard({
   name,
   neighborhood,
   reason,
+  coverPath,
   selected,
   onPress,
 }: RestaurantCardProps) {
@@ -59,24 +48,29 @@ export function RestaurantCard({
         pressed && pressedStyle(reduced),
       ]}
     >
-      <LinearGradient
-        colors={cover.colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.cover}
-      >
-        <Text style={styles.initial} importantForAccessibility="no" accessibilityElementsHidden>
-          {name.trim()[0]?.toUpperCase() ?? '?'}
-        </Text>
-        <View style={styles.badge}>
-          <Ionicons name={cover.icon} size={18} color={colors.brand} />
-        </View>
-        {selected ? (
-          <View style={styles.check}>
-            <Ionicons name="checkmark" size={18} color={colors.primaryText} />
-          </View>
-        ) : null}
-      </LinearGradient>
+      <RestaurantCover id={id} coverPath={coverPath} style={styles.cover} testID={`cover-${id}`}>
+        {(hasPhoto) => (
+          <>
+            {hasPhoto ? null : (
+              <Text
+                style={styles.initial}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                {name.trim()[0]?.toUpperCase() ?? '?'}
+              </Text>
+            )}
+            <View style={styles.badge}>
+              <Ionicons name={cover.icon} size={18} color={colors.brand} />
+            </View>
+            {selected ? (
+              <View style={styles.check}>
+                <Ionicons name="checkmark" size={18} color={colors.primaryText} />
+              </View>
+            ) : null}
+          </>
+        )}
+      </RestaurantCover>
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {name}

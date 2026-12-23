@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { loadRestaurantHeader, type RestaurantHeaderInfo } from '@/lib/covers';
 import { loadMenuTags, loadMyDietaryFilter, loadRestaurantMenu, menuPhotoUrl } from '@/lib/menu';
 import {
   countItems,
@@ -26,6 +27,7 @@ import { EmptyState } from '@/ui/EmptyState';
 import { Header } from '@/ui/Header';
 import { LoadError } from '@/ui/LoadError';
 import { MenuItemRow } from '@/ui/MenuItemRow';
+import { RestaurantCover } from '@/ui/RestaurantCover';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { colors, radii, spacing, type } from '@/ui/theme';
 
@@ -57,7 +59,20 @@ async function fetchMenu(restaurantId: string): Promise<Fetched> {
  * da outra pessoa do match entra aqui (C-8: sem "bom para os dois").
  */
 export default function MenuScreen() {
-  const { restaurantId, name } = useLocalSearchParams<{ restaurantId: string; name?: string }>();
+  // GK33-1: o `name` da rota não entra mais na tela (deep link podia mostrar nome falso); o nome vem do servidor
+  const { restaurantId } = useLocalSearchParams<{ restaurantId: string }>();
+  /** Nome e capa do servidor (RLS: restaurante ativo); null = ainda carregando ou não achou. */
+  const [info, setInfo] = useState<RestaurantHeaderInfo | null>(null);
+  useEffect(() => {
+    if (!restaurantId) return;
+    let active = true;
+    loadRestaurantHeader(restaurantId)
+      .then((r) => active && setInfo(r))
+      .catch(() => undefined); // sem nome: cabeçalho só com "Cardápio"
+    return () => {
+      active = false;
+    };
+  }, [restaurantId]);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -127,7 +142,7 @@ export default function MenuScreen() {
   }, [filterOn]);
 
   const header = (
-    <Header title="Cardápio" subtitle={name || undefined} onBack={() => router.back()} />
+    <Header title="Cardápio" subtitle={info?.name || undefined} onBack={() => router.back()} />
   );
 
   if (!data) {
@@ -150,6 +165,15 @@ export default function MenuScreen() {
 
   const intro = (
     <View style={styles.intro}>
+      {/* M10-B: capa atual do restaurante (link assinado curto) ou a ilustrada */}
+      {restaurantId ? (
+        <RestaurantCover
+          id={restaurantId}
+          coverPath={info?.coverPath}
+          style={styles.cover}
+          testID="menu-cover"
+        />
+      ) : null}
       <View style={styles.notice} accessible accessibilityRole="text">
         <Text style={styles.noticeText}>
           Informações do restaurante. Confirme alergias com a equipe.
@@ -241,6 +265,7 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: spacing.lg, gap: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   intro: { gap: spacing.sm, paddingBottom: spacing.md },
+  cover: { height: 140, borderRadius: radii.lg, overflow: 'hidden' },
   notice: {
     padding: spacing.md,
     borderRadius: radii.md,

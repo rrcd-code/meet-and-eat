@@ -124,6 +124,14 @@ export async function confirmIntent(intent: Intent): Promise<void> {
   check(await supabase.rpc('confirm_relationship_intent', { p_intent: intent }));
 }
 
+/**
+ * "Confirme sua intenção" uma vez só (D-24, M10A-04): fechar no X apaga a marca no servidor sem
+ * mudar a intenção (idempotente).
+ */
+export async function dismissIntentConfirm(): Promise<void> {
+  check(await supabase.rpc('dismiss_intent_confirm'));
+}
+
 export async function loadLikeQuota(): Promise<LikeQuota> {
   return check(await supabase.rpc('get_like_quota')) as LikeQuota;
 }

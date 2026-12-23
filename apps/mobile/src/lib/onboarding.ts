@@ -299,18 +299,18 @@ export interface SavedDietary {
 }
 
 export async function loadSavedDietary(): Promise<SavedDietary> {
+  // GK33-2 (minimização): primeiro o consentimento; a restrição só é lida com ele ativo
+  const consents = await activeConsents();
+  if (!consents.includes('restricoes_alimentares')) return { restrictions: [], authorized: false };
   const profileId = await uid();
-  const [row, consents] = await Promise.all([
-    supabase
+  const r = check(
+    await supabase
       .from('dietary_private')
       .select('restrictions')
       .eq('profile_id', profileId)
       .maybeSingle(),
-    activeConsents(),
-  ]);
-  const r = check(row) as { restrictions: string[] | null } | null;
-  const authorized = consents.includes('restricoes_alimentares');
-  return { restrictions: authorized ? (r?.restrictions ?? []) : [], authorized };
+  ) as { restrictions: string[] | null } | null;
+  return { restrictions: r?.restrictions ?? [], authorized: true };
 }
 
 export async function loadSavedFavorites(): Promise<string[]> {

@@ -90,6 +90,18 @@ describe('carregamento do onboarding salvo (US-10)', () => {
     expect(await loadSavedDietary()).toEqual({ restrictions: [], authorized: false });
   });
 
+  it('dietary (GK33-2): consentimento primeiro; sem ele, dietary_private nem é lida', async () => {
+    mockRows.dietary_private = { data: { restrictions: ['vegetariano'] }, error: null };
+    mockRows.consents = { data: [{ type: 'termos' }], error: null };
+    await loadSavedDietary();
+    expect(mockQueries.map((q) => q.table)).toEqual(['consents']);
+    mockQueries.length = 0;
+    mockRows.consents = { data: [{ type: 'restricoes_alimentares' }], error: null };
+    await loadSavedDietary();
+    // em sequência: a leitura da restrição só começa depois da checagem
+    expect(mockQueries.map((q) => q.table)).toEqual(['consents', 'dietary_private']);
+  });
+
   it('favoritos e disponibilidade', async () => {
     mockRows.favorite_restaurants = { data: [{ restaurant_id: 'r1' }], error: null };
     mockRows.availability = { data: [{ weekday: 2, period: 'tarde' }], error: null };

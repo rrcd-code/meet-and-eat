@@ -5,9 +5,18 @@ import ChatScreen from '@/app/chat/[id]';
 import { loadIcebreakers, loadMessages, sendMessage } from '@/lib/chat';
 import { blockUser, unmatch } from '@/lib/discovery';
 
-jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn() },
-  useLocalSearchParams: () => ({ id: 'm1', name: 'Bia Teste', other: 'u2' }),
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    router: { push: jest.fn(), back: jest.fn() },
+    useLocalSearchParams: () => ({ id: 'm1', name: 'Bia Teste', other: 'u2' }),
+    useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
+  };
+});
+// tempo real fora deste arquivo (ver chat-live.test.tsx): canal que nunca confirma
+jest.mock('@/lib/realtime', () => ({
+  ...jest.requireActual('@/lib/realtime'),
+  subscribeMatchSignals: jest.fn(() => () => undefined),
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/chat', () => {
@@ -18,7 +27,7 @@ jest.mock('@/lib/chat', () => {
     loadMessages: jest.fn(),
     loadIcebreakers: jest.fn(),
     sendMessage: jest.fn(),
-    subscribeMessages: jest.fn(() => () => undefined),
+    markMatchRead: jest.fn().mockResolvedValue(0),
   };
 });
 jest.mock('@/lib/discovery', () => ({

@@ -7,7 +7,10 @@ import {
   icebreakerChips,
   listTime,
   previewText,
+  readMarkFor,
   splitMatches,
+  unreadA11y,
+  unreadBadge,
 } from '@/lib/chat-format';
 import type { MatchSummary } from '@/lib/discovery';
 
@@ -81,29 +84,54 @@ describe('chatItems', () => {
   });
 });
 
-describe('splitMatches', () => {
+describe('splitMatches (M10-B: última mensagem do get_my_matches)', () => {
+  const withLast = (id: string, at: string, mine = false, created?: string): MatchSummary => ({
+    ...match(id, created),
+    last_message_at: at,
+    last_message_body: `oi ${id}`,
+    last_message_mine: mine,
+  });
+
   it('sem mensagens vai para "novos" (mais recente primeiro); com mensagens vira conversa', () => {
-    const last = new Map<string, Message | null>([
-      ['a', null],
-      ['b', msg(10, 'x', '2026-12-21T12:00:00Z')],
-      ['c', msg(20, 'x', '2026-12-22T12:00:00Z')],
-      ['d', null],
-    ]);
     const { fresh, conversations } = splitMatches(
       [
         match('a', '2026-12-01T00:00:00Z'),
-        match('b'),
-        match('c'),
+        withLast('b', '2026-12-21T12:00:00Z'),
+        withLast('c', '2026-12-22T12:00:00Z', true),
         match('d', '2026-12-05T00:00:00Z'),
       ],
-      last,
+      'eu',
     );
     expect(fresh.map((m) => m.match_id)).toEqual(['d', 'a']);
     expect(conversations.map((c) => c.match.match_id)).toEqual(['c', 'b']);
+    // "minha" vira remetente = eu (prévia "Você: …"); a outra = id do outro
+    expect(previewText(conversations[0]!.last, 'eu')).toBe('Você: oi c');
+    expect(previewText(conversations[1]!.last, 'eu')).toBe('oi b');
   });
 
-  it('match ausente do mapa conta como novo', () => {
-    expect(splitMatches([match('z')], new Map()).fresh).toHaveLength(1);
+  it('match sem os campos de última mensagem conta como novo', () => {
+    expect(splitMatches([match('z')], 'eu').fresh).toHaveLength(1);
+  });
+});
+
+describe('não lidas (M10-B)', () => {
+  it('unreadBadge/unreadA11y: vazio no zero, singular/plural e teto 99+', () => {
+    expect(unreadBadge(0)).toBe('');
+    expect(unreadBadge(undefined)).toBe('');
+    expect(unreadBadge(3)).toBe('3');
+    expect(unreadBadge(99)).toBe('99+');
+    expect(unreadA11y(0)).toBe('');
+    expect(unreadA11y(1)).toBe('1 mensagem não lida');
+    expect(unreadA11y(4)).toBe('4 mensagens não lidas');
+    expect(unreadA11y(99)).toBe('Mais de 99 mensagens não lidas');
+  });
+
+  it('readMarkFor: só marca se houver mensagem da outra pessoa depois da marca', () => {
+    const list = [msg(1, 'outra', NOW.toISOString()), msg(2, 'eu', NOW.toISOString())];
+    expect(readMarkFor(list, 'eu', 0)).toBe(2);
+    expect(readMarkFor(list, 'eu', 1)).toBeNull(); // depois da marca, só a minha
+    expect(readMarkFor([], 'eu', 0)).toBeNull();
+    expect(readMarkFor([msg(5, null, NOW.toISOString())], 'eu', 0)).toBeNull(); // conta excluída
   });
 });
 

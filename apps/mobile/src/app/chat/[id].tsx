@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -7,6 +7,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,13 +19,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   loadIcebreakers,
   loadMessages,
+  markMatchRead,
   MAX_MESSAGE,
   mergeMessages,
   sendMessage,
-  subscribeMessages,
   type Message,
 } from '@/lib/chat';
-import { chatItems, clockTime, icebreakerChips, type ChatItem } from '@/lib/chat-format';
+import {
+  chatItems,
+  clockTime,
+  icebreakerChips,
+  readMarkFor,
+  type ChatItem,
+} from '@/lib/chat-format';
 import { blockUser, isRateLimited, unmatch } from '@/lib/discovery';
 import {
   answerGame,
@@ -43,6 +50,8 @@ import {
 } from '@/lib/game-rules';
 import { resolveLikeTarget } from '@/lib/like-context';
 import { loadProfileCard } from '@/lib/profile-extras';
+import type { SignalKind } from '@/lib/realtime';
+import { useMatchSignals } from '@/lib/use-match-signals';
 import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, pressedStyle } from '@/ui/Button';
@@ -176,14 +185,66 @@ export default function ChatScreen() {
         setLoaded(true);
       })
       .catch(() => active && setError('Esta conversa não está mais disponível.'));
-    const unsubscribe = subscribeMessages(id, (m) =>
-      setMessages((prev) => mergeMessages(prev, [m])),
-    );
     return () => {
       active = false;
-      unsubscribe();
     };
   }, [id]);
+
+  /** Recarrega as mensagens pela leitura de sempre (RLS do chat); falha silenciosa (fica o que já está). */
+  const reloadMessages = useCallback(async () => {
+    if (!id) return;
+    try {
+      const latest = await loadMessages(id);
+      setMessages((prev) => mergeMessages(prev, latest));
+    } catch {
+      // sem rede: tenta de novo no próximo sinal, foco ou ao puxar
+    }
+  }, [id]);
+
+  /**
+   * Tempo real (M10-B): o sinal só diz O QUE mudou (mensagem/jogo), sem conteúdo; a tela recarrega
+   * pelas RPCs. Assinado só com a tela em foco; sem Realtime, foco e "puxar para atualizar".
+   */
+  const onSignals = useCallback(
+    (kinds: readonly SignalKind[]) => {
+      if (kinds.includes('mensagem')) void reloadMessages();
+      if (kinds.includes('jogo')) void reloadGames();
+    },
+    [reloadMessages, reloadGames],
+  );
+  const live = useMatchSignals(id, onSignals);
+  const [refreshing, setRefreshing] = useState(false);
+  async function refreshAll() {
+    setRefreshing(true);
+    await Promise.all([reloadMessages(), reloadGames()]);
+    setRefreshing(false);
+  }
+
+  /**
+   * Lidas (M10-A `mark_match_read`): ao abrir e a cada mensagem nova da outra pessoa com a tela em
+   * foco, marca até a última mostrada. Sem confirmação de leitura: a outra pessoa nunca vê a marca.
+   */
+  const focused = useRef(false);
+  const marked = useRef(0);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
+      };
+    }, []),
+  );
+  useEffect(() => {
+    if (!id || !focused.current) return;
+    const upTo = readMarkFor(messages, me, marked.current);
+    if (upTo === null) return;
+    const previous = marked.current;
+    marked.current = upTo;
+    markMatchRead(id, upTo).catch(() => {
+      // falhou: a próxima mensagem/abertura tenta de novo
+      if (marked.current === upTo) marked.current = previous;
+    });
+  }, [id, me, messages]);
 
   async function send(body: string) {
     if (!id || !body.trim()) return;
@@ -284,11 +345,33 @@ export default function ChatScreen() {
           </Pressable>
         ) : null}
 
+        {live === 'offline' && loaded ? (
+          <View style={styles.offline} accessibilityLiveRegion="polite" testID="chat-offline">
+            <Text style={styles.offlineText}>A conversa não está atualizando sozinha agora.</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Atualizar conversa"
+              onPress={() => void refreshAll()}
+              style={({ pressed }) => [styles.offlineButton, pressed && pressedStyle(reduced)]}
+            >
+              <Text style={styles.offlineAction}>Atualizar</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <FlatList
           ref={list}
           data={items}
           keyExtractor={(it) => it.key}
           contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refreshAll()}
+              colors={[colors.primary]}
+              accessibilityLabel="Atualizar conversa"
+            />
+          }
           ListHeaderComponent={
             likeItems.length > 0 ? (
               <LikeCommentContext
@@ -562,4 +645,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   pendingText: { ...type.smallStrong, color: colors.primary },
+  offline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.skeleton,
+  },
+  offlineText: { ...type.small, color: colors.text, flex: 1 },
+  offlineButton: { minHeight: touch.min, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  offlineAction: { ...type.smallStrong, color: colors.primary },
 });

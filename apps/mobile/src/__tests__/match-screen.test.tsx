@@ -28,6 +28,11 @@ jest.mock('@/lib/discovery', () => ({
   blockUser: jest.fn(),
   photoUrl: jest.fn().mockResolvedValue(null),
 }));
+// Storage falso (M10-B): só o link assinado da capa; nenhuma foto real (regra 9)
+const mockSign = jest.fn();
+jest.mock('@/lib/supabase', () => ({
+  supabase: { storage: { from: () => ({ createSignedUrl: (...a: unknown[]) => mockSign(...a) }) } },
+}));
 jest.mock('@/lib/onboarding', () => ({ listPhotos: jest.fn().mockResolvedValue([]) }));
 jest.mock('@/lib/plans', () => ({ loadMatchPlans: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => {
@@ -135,5 +140,49 @@ describe('Tela do match', () => {
     blockCall[2]![1]!.onPress!();
     await waitFor(() => expect(blockUser).toHaveBeenCalledWith('u2'));
     alert.mockRestore();
+  });
+
+  describe('M10-B: capa do restaurante (bucket privado, link curto)', () => {
+    const H = { includeHiddenElements: true };
+    beforeEach(() => mockSign.mockReset());
+
+    it('com capa atual: assina com TTL curto (60 s) e mostra a foto por cima da ilustrada', async () => {
+      mockSign.mockResolvedValue({
+        data: { signedUrl: 'https://signed.invalid/capa' },
+        error: null,
+      });
+      (loadMatchRestaurants as jest.Mock).mockResolvedValue([
+        { ...restaurant, cover_path: 'r1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg' },
+      ]);
+      await render(<MatchScreen />);
+      expect(await screen.findByTestId('cover-r1-photo', H)).toBeTruthy();
+      expect(mockSign).toHaveBeenCalledWith('r1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg', 60);
+      // cacheKey pelo caminho: renovar o link a cada ~55 s não baixa a imagem de novo
+      expect(screen.getByTestId('cover-r1-photo', H).props.source).toEqual([
+        {
+          uri: 'https://signed.invalid/capa',
+          cacheKey: 'restaurant-cover:r1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg',
+        },
+      ]);
+    });
+
+    it('sem capa (ou oculta: o servidor não devolve caminho): só a ilustrada, sem assinar', async () => {
+      (loadMatchRestaurants as jest.Mock).mockResolvedValue([{ ...restaurant, cover_path: null }]);
+      await render(<MatchScreen />);
+      expect(await screen.findByTestId('cover-r1', H)).toBeTruthy();
+      expect(screen.queryByTestId('cover-r1-photo', H)).toBeNull();
+      expect(mockSign).not.toHaveBeenCalled();
+    });
+
+    it('assinatura recusada (capa trocada/oculta na hora): cai na ilustrada', async () => {
+      mockSign.mockResolvedValue({ data: null, error: new Error('Object not found') });
+      (loadMatchRestaurants as jest.Mock).mockResolvedValue([
+        { ...restaurant, cover_path: 'r1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg' },
+      ]);
+      await render(<MatchScreen />);
+      await waitFor(() => expect(mockSign).toHaveBeenCalled());
+      expect(await screen.findByTestId('cover-r1', H)).toBeTruthy();
+      expect(screen.queryByTestId('cover-r1-photo', H)).toBeNull();
+    });
   });
 });

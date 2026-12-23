@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatPrice, itemAccessibilityLabel, type MenuItem } from '@/lib/menu-rules';
-import { coverFor } from './RestaurantCard';
+import { coverFor } from './coverFor';
 import { colors, radii, spacing, type } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
