@@ -202,6 +202,7 @@ Preparação: Expo Go atualizado; TalkBack (Configurações → Acessibilidade);
 | T-18 | Foto sem EXIF e limite de 5 MB no aparelho | PR #3 |
 | T-19 | Jornada M3 completa: onboarding → descoberta → match → chat → exclusão | Gate M3 |
 | T-20 | (depois do M11-C2) TalkBack lê "em comum" nas cozinhas e estilos do perfil | US-83 |
+| T-21 | (depois do M11-J) Jogo na conversa: botão ao lado do campo, card na ordem, responder no card, revelação, TalkBack e fonte 200% | US-88..92 |
 
 Resultado: relatório `docs/REPORTS/M11-APARELHO.md` com PASS/FAIL por item. Cada FAIL vira um item no backlog com P0–P3. Isso fecha (ou não) os gates M2, M3, M7–M10 do app. Painel no navegador (M4, M5, M8) fica numa sessão à parte.
 
@@ -240,6 +241,7 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, OQ-M11-01, OQ-M11-05 | QA + Gatekeeper; nenhum segredo no diff |
 | M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, D-26, contas Firebase e Expo criadas pelo usuário | QA no dev build + TalkBack |
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
+| M11-J | Jogo dentro da conversa (D-27, seção 8): só app; o `get_icebreaker_games` já devolve `created_at`/`revealed_at`. Só haverá migração (pequena) se a OQ-M11-11 pedir a marca de revelação no servidor | M11-0 aprovado | QA + Gatekeeper; Jest de linha do tempo e vazamento; T-21 no aparelho |
 
 Cada PR segue o fluxo do CLAUDE.md: branch curta, QA, Gatekeeper independente, CI verde e merge com autorização (D-10). O push real só é testado ponta a ponta com o projeto hospedado (passo 3 da seção 4). Até lá, o gate do push é local.
 
@@ -265,4 +267,44 @@ Responda "aprovado" ou ajuste item por item:
 5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26).
 6. **Contas novas: cozinhas e estilos visíveis?** (OQ-M11-10). Campos do perfil já decididos (D-26).
 7. **Agendar a sessão de aparelho** (seção 3).
-8. **Nenhum item pago da seção 4** é aprovado por este pedido. Cada um terá o próprio "aprovado".
+8. **Jogo dentro da conversa** (seção 8, D-27): aprovar o desenho PROPOSTA e a OQ-M11-11.
+9. **Nenhum item pago da seção 4** é aprovado por este pedido. Cada um terá o próprio "aprovado".
+
+---
+
+## 8. Jogo dentro da conversa (D-27)
+
+**Pedido do dono (2026-12-23 11:25, CONFIRMADO):** "quero que você faça uma alteração no jogo de quebra gelo, quero que o mesmo seja implementado dentro da conversa e que não seja uma coisa a parte". O desenho abaixo é **PROPOSTA** (já apresentado ao dono). As regras do jogo **não mudam** (D-21/D-22, M9-A2): lista fechada de perguntas, 1 jogo aberto e 3 por dia, 7 dias, moderação por resposta, sem revelação antecipada e com "pendente", "em revisão" e "oculta" indistinguíveis para o outro.
+
+### 8.1 Desenho (PROPOSTA)
+
+- Hoje (M9-E) o jogo abre numa folha separada (`GameSheet`) pelo ícone no topo do chat. Esse ícone e a folha separada **saem**.
+- Um **botão ao lado do campo de mensagem** ("Jogo de perguntas") abre a escolha da pergunta (lista fechada + "Surpreenda-me") e envia.
+- Cada jogo vira um **card na linha do tempo do chat**, na ordem cronológica pelo `created_at`, misturado às mensagens.
+- Quem precisa responder **responde dentro do card** (campo + "Enviar", sem edição depois). Quem já respondeu vê no card "Aguardando a outra pessoa". O outro vê "Aguardando você".
+- Na **revelação**, o card mostra as duas respostas juntas e fica no histórico. PROPOSTA: o card continua na posição do `created_at` e é atualizado no lugar (OQ-M11-11).
+- O indicador "1 pergunta para você" continua sem mexer nas não lidas. Tocar nele rola até o card pendente.
+- Denunciar e bloquear continuam no card (menu do card) e no chat.
+- Só app: o `get_icebreaker_games` já devolve `game_id`, `status`, `my_answer`, `other_answer` (só depois da revelação), `pending_for_me`, `created_at` e `revealed_at`. A linha do tempo junta mensagens e jogos no cliente. Os sinais `match_signals` (`mensagem`/`jogo`, sem conteúdo) já recarregam os dois.
+
+### 8.2 Histórias e critérios de aceite (PROPOSTA)
+
+- **US-88 Iniciar pelo campo de mensagem.** O botão ao lado do campo abre a escolha da pergunta. Com limite atingido, aparece a frase neutra do `game_limit` (sem dizer qual limite). O ícone do topo e a tela separada não existem mais (Jest: nenhum elemento com o rótulo antigo; a rota do `GameSheet` foi removida).
+- **US-89 Card na ordem.** Jogos e mensagens aparecem ordenados por `created_at` (desempate por id). O Jest com fixture intercalada (mensagem, jogo, mensagem) confere a ordem, e um jogo novo pelo sinal entra no lugar certo sem duplicar.
+- **US-90 Responder no card.** Com `pending_for_me`, o card tem campo (com o mesmo limite de caracteres do M9-A2) e "Enviar". O toque duplo envia uma vez só (Jest). Depois de enviar, o card mostra "Aguardando a outra pessoa" e nunca a resposta do outro.
+- **US-91 Espera indistinguível.** Para quem espera, o card é **idêntico** (texto, rótulo do TalkBack, ícone) quando a outra resposta está pendente, em revisão ou oculta. O Jest renderiza os três casos a partir das linhas da RPC e compara o resultado.
+- **US-92 Revelação e histórico.** Com `revealed_at`, o card mostra as duas respostas lado a lado ("Você" / nome) e continua no histórico ao reabrir o chat. Se o jogo vencer sem revelação, mostra "Jogo encerrado" sem nenhuma resposta do outro. Jogo oculto pelo admin some (comportamento do M9-E, OQ-M9E-02).
+- **TalkBack:** card com título `header` ("Jogo de perguntas"), a pergunta, o estado e a ação lidos em ordem; campo com rótulo; botão do campo de mensagem com rótulo. Sessão T-21.
+
+### 8.3 Privacidade (pontos de revisão)
+
+1. A linha do tempo **só** usa o que a RPC devolve. O cliente nunca guarda nem mostra `other_answer` antes de `revealed_at` (Jest com fixture "maliciosa" que traz `other_answer` sem `revealed_at` → não renderiza).
+2. A posição e o texto do card não podem revelar que a resposta do outro está em revisão ou oculta: mesma posição (`created_at`), mesmo texto e nenhuma mudança visual até a revelação (US-91).
+3. "Em análise" aparece só para o autor, na própria resposta, como no M9-A2.
+4. Bloqueio, match desfeito e exclusão continuam apagando os jogos para os dois. O card some com a conversa.
+5. A denúncia de um card leva só a evidência atual do M9-A2 (sem a resposta não revelada do outro).
+6. Os avisos de push do jogo (seção 1) continuam genéricos ("Novidade no Meet & Eat").
+
+### 8.4 OPEN QUESTION
+
+- **OQ-M11-11:** na revelação, o card fica onde o jogo começou ou sobe para o fim? (PROPOSTA: fica no lugar e o chat mostra o aviso "Respostas reveladas" no fim. Isso pede só o `revealed_at` que a RPC já devolve, sem migração.)

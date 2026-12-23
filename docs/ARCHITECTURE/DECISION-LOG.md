@@ -237,4 +237,5 @@ Plano: `docs/PRODUCT/M11-PLANO.md`. Respostas do dono a perguntas de múltipla e
 | D26-05 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-08: contas existentes começam com os campos novos ocultos (opt-in). |
 | D26-06 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-09: favoritos em comum só com match ativo. |
 | D26-OQ | OPEN QUESTION | OQ-M11-01 (FCM HTTP v1 direto, PROPOSTA, × serviço de push da Expo) e OQ-M11-05 (horário de silêncio, PROPOSTA: desligado, opção 22h–8h). |
+| D27-01 | Pedido CONFIRMADO (dono, 2026-12-23 11:25); desenho PROPOSTA | Jogo de perguntas dentro da conversa: botão ao lado do campo, card na linha do tempo por `created_at`, resposta no card, revelação no card, tela separada removida; regras inalteradas. Só app (o `get_icebreaker_games` já devolve `created_at`/`revealed_at`). OPEN QUESTION OQ-M11-11 (posição do card na revelação). |
 
