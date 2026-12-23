@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(216);
+select plan(218);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro (quem vê) · B homem namoro · C homem casual · D homem ainda_descobrindo · H homem namoro (bloqueia)
@@ -151,12 +151,13 @@ select throws_ok($$ select public.save_profile_prompt('comida_rua', 'Editar de o
 select throws_ok($$ select public.delete_profile_prompt((select id from public.profile_prompt_answers limit 1)) $$,
   'P0001', 'prompt_required', 'perfil ativo não fica sem resposta em texto');
 reset role;
-select throws_ok($$ insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, audio_path, audio_duration_ms)
-  values ('a1000000-0000-4000-8000-00000000000b', 'piquenique', 2, 'audio', 'final/a1000000-0000-4000-8000-00000000000a/x.m4a', 10000) $$, '23514', null, 'áudio só na pasta do próprio perfil');
-insert into public.profile_prompt_answers (id, profile_id, prompt_key, position, kind, audio_path, audio_duration_ms)
-  values ('a4000000-0000-4000-8000-00000000000b', 'a1000000-0000-4000-8000-00000000000b', 'piquenique', 2, 'audio', 'final/a1000000-0000-4000-8000-00000000000b/x.m4a', 10000);
-select throws_ok($$ insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, audio_path, audio_duration_ms)
-  values ('a1000000-0000-4000-8000-00000000000b', 'cafe_domingo', 3, 'audio', 'final/a1000000-0000-4000-8000-00000000000b/y.m4a', 10000) $$, '23505', null, 'no máximo 1 áudio por perfil');
+select throws_ok($$ insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text)
+  values ('a1000000-0000-4000-8000-00000000000b', 'piquenique', 2, 'audio', 'x') $$, '23514', null, 'D-23: resposta em áudio não existe (só texto)');
+insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text)
+  values ('a1000000-0000-4000-8000-00000000000b', 'piquenique', 2, 'texto', 'Queijo coalho e caldinho');
+select ok(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profile_prompt_answers'
+  and column_name in ('audio_path', 'audio_duration_ms')), 'D-23: colunas de áudio removidas');
+select ok(pg_get_function_result('public.get_discovery_feed(int)'::regprocedure) not like '%audio%', 'D-23: feed sem campo de áudio');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000010","role":"authenticated"}', true);
 select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Tapioca') $$, 'pendente responde');
@@ -192,16 +193,16 @@ select lives_ok($$ select public.set_profile_details('{"height_cm":120}') $$, 'a
 select lives_ok($$ select public.set_profile_details('{"height_cm":230}') $$, 'altura 230 (limite)');
 -- ---------------------------------------------------------------- visibilidade (US-60, US-61)
 reset role;
-insert into ref select 'b_text', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-00000000000b' and kind = 'texto';
+insert into ref select 'b_text', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-00000000000b' and prompt_key = 'comida_rua';
 insert into ref select 'a_any', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-00000000000a' order by position limit 1;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
-select results_eq($$ select intent, details ? 'height_cm', details->>'profession', details->>'drinking', has_audio
+select results_eq($$ select intent, details ? 'height_cm', details->>'profession', details->>'drinking'
   from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-00000000000b' $$,
-  $$ values ('namoro_serio', false, 'Cozinheiro', 'as_vezes', true) $$, 'feed: intenção sempre, campo oculto ausente, demais visíveis, áudio disponível');
-select results_eq($$ select jsonb_array_length(prompts), prompts->1->>'kind', (prompts->1) ? 'duration_ms', (prompts->1) ? 'audio_path'
+  $$ values ('namoro_serio', false, 'Cozinheiro', 'as_vezes') $$, 'feed: intenção sempre, campo oculto ausente, demais visíveis');
+select results_eq($$ select jsonb_array_length(prompts), prompts->1->>'kind', (prompts->1) ? 'duration_ms', (public.get_profile_card('a1000000-0000-4000-8000-00000000000b')) ? 'has_audio'
   from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-00000000000b' $$,
-  $$ values (2, 'audio', true, false) $$, 'feed: resposta em áudio só com duração (sem caminho do arquivo)');
+  $$ values (2, 'texto', false, false) $$, 'D-23: respostas só em texto; card e feed sem nada de áudio');
 select results_eq($$ select photos->0->>'id' from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-00000000000b' $$,
   $$ values ('a3000000-0000-4000-8000-00000000000b') $$, 'feed traz id das fotos (alvo de "curtir isto")');
 select results_eq($$ select (public.get_profile_card('a1000000-0000-4000-8000-00000000000b'))->'details' ? 'height_cm' $$, $$ values (false) $$,
@@ -222,7 +223,7 @@ select results_eq($$ select (public.get_my_profile_extras()->>'profession_hidden
   public.get_my_profile_extras()::text like '%profissão com piada%' $$,
   $$ values (true, true, false) $$, 'autor vê "oculto pela moderação" sem a nota do admin');
 select lives_ok($$ select public.set_profile_details('{"drinking":"as_vezes","height_cm":181,"profession":"Cozinheiro."}') $$, 'B troca a profissão (só um ponto) sem p_hidden');
-select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé na praia.', (select id from public.profile_prompt_answers where kind = 'texto')) $$,
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Acarajé na praia.', (select id from public.profile_prompt_answers where prompt_key = 'comida_rua')) $$,
   'B edita a resposta oculta (só um ponto)');
 select results_eq($$ select (public.get_my_profile_extras()->>'profession_hidden_by_moderation')::boolean,
   (select bool_or((p->>'hidden_by_moderation')::boolean) from jsonb_array_elements(public.get_my_profile_extras()->'prompts') p),
@@ -297,6 +298,7 @@ select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-0000000
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'like', null, null, 'Oi!') $$, 'P0001', 'invalid_option', 'comentário sem alvo');
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'like', 'foto', 'a3000000-0000-4000-8000-00000000000b') $$, 'P0001', 'like_target_invalid', 'foto de outra pessoa');
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'like', 'video', 'a3000000-0000-4000-8000-00000000000a') $$, 'P0001', 'invalid_option', 'tipo de alvo fora da lista');
+select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'like', 'audio', 'a3000000-0000-4000-8000-00000000000a') $$, 'P0001', 'invalid_option', 'D-23: curtir áudio não existe');
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'like', 'foto', 'a3000000-0000-4000-8000-00000000000a', repeat('c', 141)) $$, 'P0001', 'comment_invalid', 'comentário com 141');
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'like', 'foto', 'a3000000-0000-4000-8000-00000000000a', 'meu zap 81999998888') $$, 'P0001', 'answer_not_allowed', 'comentário com contato');
 select throws_ok($$ select public.interact('a1000000-0000-4000-8000-00000000000a', 'pass', null, null, 'tchau') $$, '22023', null, 'passar não leva comentário');

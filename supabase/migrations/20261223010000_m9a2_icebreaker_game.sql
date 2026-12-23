@@ -1,15 +1,15 @@
--- Marco 9 · M9-A2 (backend): resposta em áudio no perfil, fila de arquivos + storage-janitor, cópia de áudio
--- denunciado com prazos 85/88/90, e jogo de perguntas com revelação.
--- Requisitos: docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md (US-53, US-54, US-66..US-71, §5, §5.1, §10; C-4, C-5, C-9).
--- CONFIRMADO: C-4 (jogo com revelação), C-5 (áudio), C-9 (cópia até resolver, máx. 90 dias). Resto PROPOSTA do doc.
--- SQL não copia, não apaga nem assina arquivos do Storage: o banco decide e enfileira; as Edge Functions
--- (finalize-profile-audio, storage-janitor, audio-url, delete-account) executam pela API do Storage.
+-- Marco 9 · M9-A2 (backend): jogo de perguntas com revelação (US-66..US-69, C-4) e neutralização do áudio.
+-- D-23 (dono, 2026-12-23, CONFIRMADO): a resposta em ÁUDIO sai por enquanto — lançamos só com respostas escritas;
+-- volta apenas com conversão (transcodificação) no servidor, que é paga e precisa de aprovação. O trabalho de áudio
+-- (finalize-profile-audio, audio-url, storage-janitor, buckets, fila) está preservado no branch
+-- archive/m9-audio-d346e64. Esta migração tira do esquema do M9-A1 tudo o que dependia de áudio.
+-- Requisitos: docs/PRODUCT/D21-PERFIS-E-QUEBRA-GELO.md. CONFIRMADO: C-4; resto PROPOSTA do doc.
 
 -- ---------------------------------------------------------------------------
--- 1. Regras (PROPOSTA, OQ-D21-10): jogo 1 aberto / 3 por dia / 7 dias; link de áudio 10 min
+-- 1. Regras do jogo (PROPOSTA, OQ-D21-10): 1 aberta / 3 por dia / 7 dias
 -- ---------------------------------------------------------------------------
 update public.app_config
-  set value = value || '{"game_open_per_match":1,"game_per_day_per_match":3,"game_expiry_days":7,"audio_url_seconds":600}'
+  set value = (value - 'audio_url_seconds') || '{"game_open_per_match":1,"game_per_day_per_match":3,"game_expiry_days":7}'
   where key = 'profile_rules';
 
 create or replace function private.profile_rule(p_key text)
@@ -23,274 +23,260 @@ as $$
     ((select value from public.app_config where key = 'profile_rules') ->> p_key)::int,
     case p_key when 'daily_like_limit' then 25 when 'prompt_answer_max_chars' then 200
       when 'like_comment_max_chars' then 140 when 'game_open_per_match' then 1
-      when 'game_per_day_per_match' then 3 when 'game_expiry_days' then 7 when 'audio_url_seconds' then 600 end);
+      when 'game_per_day_per_match' then 3 when 'game_expiry_days' then 7 end);
 $$;
 
 -- ---------------------------------------------------------------------------
--- 2. Buckets privados. Nenhuma política para usuários: staging só por link de upload assinado emitido pela
---    finalize-profile-audio; final/ só escrito pela função (service role); leitura só por link assinado
---    emitido depois da autorização por RPC (authorize_profile_audio / admin_authorize_report_audio).
+-- 2. D-23: sem resposta em áudio. Só texto nas respostas; curtida não mira áudio; nenhuma RPC expõe áudio.
+--    (Sem usuários reais: linhas de áudio de teste, se houver, são apagadas.)
 -- ---------------------------------------------------------------------------
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('profile-audio', 'profile-audio', false, 614400, array['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac']),
-       ('report-evidence', 'report-evidence', false, 614400, array['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac'])
-on conflict (id) do nothing;
+delete from public.like_comments where target_kind = 'audio';
+alter table public.like_comments drop constraint like_comments_target_kind_check;
+alter table public.like_comments add constraint like_comments_target_kind_check check (target_kind in ('foto', 'resposta'));
 
--- ---------------------------------------------------------------------------
--- 3. Fila de operações de arquivo (§5.1) — sem acesso de cliente
--- ---------------------------------------------------------------------------
-create table private.storage_jobs (
-  id bigint generated always as identity primary key,
-  op text not null check (op in ('copy_to_evidence', 'delete')),
-  bucket text not null check (bucket in ('profile-audio', 'report-evidence')),
-  path text not null check (char_length(path) between 3 and 300),
-  dest_bucket text check (dest_bucket is null or dest_bucket = 'report-evidence'),
-  dest_path text check (dest_path is null or char_length(dest_path) between 3 and 300),
-  ref_kind text not null check (ref_kind in ('evidence', 'answer', 'staging', 'account')),
-  ref_id text,
-  deadline timestamptz,
-  attempts int not null default 0,
-  next_attempt_at timestamptz not null default now(),
-  last_error text,
-  status text not null default 'pendente' check (status in ('pendente', 'feito', 'falhou')),
-  done_at timestamptz,
-  alerted_at timestamptz,
-  deadline_alerted_at timestamptz,
-  created_at timestamptz not null default now(),
-  constraint copy_has_dest check ((op = 'copy_to_evidence') = (dest_path is not null and dest_bucket is not null))
-);
+delete from public.profile_prompt_answers where kind <> 'texto';
+drop index public.profile_prompt_answers_one_audio;
+alter table public.profile_prompt_answers drop constraint answer_shape;
+alter table public.profile_prompt_answers drop constraint answer_audio_path_owner;
+alter table public.profile_prompt_answers drop column audio_path, drop column audio_duration_ms;
+alter table public.profile_prompt_answers drop constraint profile_prompt_answers_kind_check;
+alter table public.profile_prompt_answers add constraint profile_prompt_answers_kind_check check (kind = 'texto');
+alter table public.profile_prompt_answers add constraint answer_shape check (
+  answer_text is not null and char_length(answer_text) between 2 and 1000);
 
-create index storage_jobs_due_idx on private.storage_jobs (next_attempt_at) where status = 'pendente';
-create index storage_jobs_path_idx on private.storage_jobs (bucket, path) where status = 'pendente';
-revoke all on private.storage_jobs from public, anon, authenticated;
-
--- Uploads de áudio iniciados (staging/<perfil>/<id>.m4a): quem, qual pergunta, quando (expira em 1 h)
-create table private.audio_uploads (
-  staging_path text primary key check (staging_path ~ '^staging/[0-9a-f-]{36}/[0-9a-f-]{36}\.m4a$'),
-  profile_id uuid not null references public.profiles (id) on delete cascade,
-  prompt_key text not null references public.catalog_profile_prompts (key),
-  created_at timestamptz not null default now(),
-  finalized_at timestamptz
-);
-
-create index audio_uploads_profile_idx on private.audio_uploads (profile_id, created_at desc);
-revoke all on private.audio_uploads from public, anon, authenticated;
-
--- Espera entre tentativas: 1, 5, 30 min, depois a cada 2 h (teto de 2 h, §5.1)
-create function private.janitor_delay(p_attempts int)
-returns interval
-language sql
-immutable
-set search_path = ''
-as $$
-  select case when p_attempts <= 1 then interval '1 minute' when p_attempts = 2 then interval '5 minutes'
-    when p_attempts = 3 then interval '30 minutes' else interval '2 hours' end;
-$$;
-
-revoke all on function private.janitor_delay(int) from public, anon, authenticated;
-
-create function private.enqueue_storage_delete(p_bucket text, p_path text, p_ref_kind text, p_ref_id text,
-  p_at timestamptz default now(), p_deadline timestamptz default null)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
-  insert into private.storage_jobs (op, bucket, path, ref_kind, ref_id, next_attempt_at, deadline)
-  select 'delete', p_bucket, p_path, p_ref_kind, p_ref_id, p_at, p_deadline
-  where not exists (select 1 from private.storage_jobs
-                    where op = 'delete' and bucket = p_bucket and path = p_path and status = 'pendente');
-$$;
-
-revoke all on function private.enqueue_storage_delete(text, text, text, text, timestamptz, timestamptz) from public, anon, authenticated;
-
--- Chama a storage-janitor logo (pg_net + segredos no Vault). Sem pg_net/Vault/segredo: não faz nada (o
--- pg_cron chama a cada 5 min). Nunca derruba a transação de quem chamou.
-create function private.kick_janitor()
+-- Reescritas de 20261223000000_m9a1_profiles_likes.sql sem áudio (D-23)
+create or replace function private.like_target_exists(p_owner uuid, p_kind text, p_ref uuid)
 returns boolean
-language plpgsql
+language sql
+stable
 security definer
 set search_path = ''
 as $$
-declare
-  v_url text;
-  v_secret text;
-begin
-  if not exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net')
-     or to_regclass('vault.decrypted_secrets') is null then
-    return false;
-  end if;
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v_url using 'storage_janitor_url';
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v_secret using 'storage_janitor_secret';
-  if v_url is null or v_secret is null then return false; end if;
-  execute 'select net.http_post(url := $1, body := $2, headers := $3)'
-    using v_url, '{}'::jsonb, jsonb_build_object('Content-Type', 'application/json', 'x-janitor-secret', v_secret);
-  return true;
-exception when others then
-  return false;
-end;
+  select case p_kind
+    when 'foto' then exists (select 1 from public.profile_photos where id = p_ref and profile_id = p_owner)
+    when 'resposta' then exists (select 1 from public.profile_prompt_answers
+      where id = p_ref and profile_id = p_owner and hidden_at is null)
+    else false end;
 $$;
 
-revoke all on function private.kick_janitor() from public, anon, authenticated;
-
--- ---------------------------------------------------------------------------
--- 4. Evidência de áudio e do jogo (US-69, US-71): report_evidence ganha status e prazos
--- ---------------------------------------------------------------------------
-alter table public.report_evidence drop constraint report_evidence_kind;
-alter table public.report_evidence add constraint report_evidence_kind check (kind in ('mensagens', 'perfil', 'audio', 'jogo'));
-alter table public.report_evidence
-  add column evidence_status text check (evidence_status in ('pendente', 'copiada', 'indisponivel', 'expirada')),
-  add column source_path text,
-  add column audio_path text,
-  add column copied_at timestamptz,
-  add column purge_after timestamptz,
-  add column expired_at timestamptz;
-alter table public.report_evidence add constraint report_evidence_audio_shape check (
-  (kind = 'audio') = (evidence_status is not null and audio_path is not null));
-
-comment on column public.report_evidence.purge_after is
-  'Cópia + 85 dias: acesso negado e exclusão começa; alerta crítico no dia 88; prazo duro no dia 90 (C-9).';
-
--- ---------------------------------------------------------------------------
--- 5. Áudio do perfil (US-53, US-54)
--- ---------------------------------------------------------------------------
--- Troca/exclusão da resposta em áudio (inclui exclusão de conta e cascata) → apagar o arquivo anterior
-create function private.on_answer_audio_removed()
-returns trigger
-language plpgsql
+create or replace function private.profile_public_card(p_owner uuid)
+returns jsonb
+language sql
+stable
 security definer
 set search_path = ''
 as $$
-begin
-  if old.audio_path is not null and (tg_op = 'DELETE' or new.audio_path is distinct from old.audio_path) then
-    perform private.enqueue_storage_delete('profile-audio', old.audio_path, 'answer', old.id::text);
-  end if;
-  return null;
-end;
+  select jsonb_build_object(
+    'intent', (select f.relationship_intent from public.food_profiles f where f.profile_id = p_owner),
+    'details', coalesce((
+      select jsonb_strip_nulls(jsonb_build_object(
+        'drinking', case when not 'drinking' = any (d.hidden_fields) then d.drinking end,
+        'smoking', case when not 'smoking' = any (d.hidden_fields) then d.smoking end,
+        'exercise', case when not 'exercise' = any (d.hidden_fields) then d.exercise end,
+        'height_cm', case when not 'height_cm' = any (d.hidden_fields) then d.height_cm end,
+        'sign', case when not 'sign' = any (d.hidden_fields) then d.sign end,
+        'has_children', case when not 'has_children' = any (d.hidden_fields) then d.has_children end,
+        'children_plans', case when not 'children_plans' = any (d.hidden_fields) then d.children_plans end,
+        'profession', case when not 'profession' = any (d.hidden_fields) and d.profession_hidden_at is null
+          then d.profession end,
+        'education', case when not 'education' = any (d.hidden_fields) then d.education end))
+      from public.profile_details d where d.profile_id = p_owner), '{}'::jsonb),
+    'prompts', coalesce((
+      select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+          'id', a.id, 'prompt_key', a.prompt_key, 'prompt', c.label, 'position', a.position, 'kind', a.kind,
+          'answer', a.answer_text)) order by a.position)
+      from public.profile_prompt_answers a
+      join public.catalog_profile_prompts c on c.key = a.prompt_key
+      where a.profile_id = p_owner and a.hidden_at is null), '[]'::jsonb),
+    'photos', coalesce((
+      select jsonb_agg(jsonb_build_object('id', ph.id, 'path', ph.path, 'position', ph.position) order by ph.position)
+      from public.profile_photos ph where ph.profile_id = p_owner), '[]'::jsonb)
+  );
 $$;
 
-revoke all on function private.on_answer_audio_removed() from public, anon, authenticated;
+drop function public.get_discovery_feed(int);
 
-create trigger profile_prompt_answers_audio_removed
-  after delete or update of audio_path on public.profile_prompt_answers
-  for each row execute function private.on_answer_audio_removed();
-
--- Regras comuns para gravar o áudio (início e finalização): pergunta ativa, sem duplicar pergunta em texto,
--- 3 respostas no total (o áudio substitui o anterior, então quem já tem áudio não esbarra no limite)
-create function private.audio_answer_check(p_profile uuid, p_prompt_key text)
-returns void
+create function public.get_discovery_feed(p_limit int default 20)
+returns table (
+  profile_id uuid,
+  display_name text,
+  age int,
+  bio text,
+  distance_km int,
+  score int,
+  reasons jsonb,
+  has_common_slot boolean,
+  photo_paths text[],
+  intent text,
+  details jsonb,
+  prompts jsonb,
+  photos jsonb,
+  liked_me jsonb
+)
 language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-begin
-  if not exists (select 1 from public.catalog_profile_prompts where key = p_prompt_key and active) then
-    perform private.biz_error('question_unavailable');
-  end if;
-  if exists (select 1 from public.profile_prompt_answers
-             where profile_id = p_profile and prompt_key = p_prompt_key and kind = 'texto') then
-    perform private.biz_error('prompt_duplicate');
-  end if;
-  if not exists (select 1 from public.profile_prompt_answers where profile_id = p_profile and kind = 'audio')
-     and (select count(*) from public.profile_prompt_answers where profile_id = p_profile) >= 3 then
-    perform private.biz_error('prompt_limit');
-  end if;
-end;
-$$;
-
-revoke all on function private.audio_answer_check(uuid, text) from public, anon, authenticated;
-
--- Início (como o usuário, chamado pela finalize-profile-audio): reserva o caminho de staging e agenda a
--- limpeza em 1 h. Até 10 inícios por hora (PROPOSTA). A função emite o link de upload assinado (1 uso).
-create function public.audio_begin_upload(p_prompt_key text)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
 declare
-  v_uid uuid := private.require_profile_editor();
-  v_path text;
+  v_uid uuid := (select auth.uid());
+  v_filter public.relationship_intent[];
 begin
-  perform 1 from public.profiles where id = v_uid for update;
-  perform private.audio_answer_check(v_uid, p_prompt_key);
-  if (select count(*) from private.audio_uploads where profile_id = v_uid and created_at > now() - interval '1 hour') >= 10 then
-    raise exception 'rate limit' using errcode = '53400';
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not exists (select 1 from public.profiles where id = v_uid and status = 'active' and platform_role = 'user') then
+    raise exception 'profile not active' using errcode = '42501';
   end if;
-  v_path := 'staging/' || v_uid::text || '/' || gen_random_uuid()::text || '.m4a';
-  insert into private.audio_uploads (staging_path, profile_id, prompt_key) values (v_path, v_uid, p_prompt_key);
-  -- limpeza em 1 h 10 min: folga para quem finaliza perto de 1 h (QA #41 P3); finalizar só vale até 1 h
-  perform private.enqueue_storage_delete('profile-audio', v_path, 'staging', v_uid::text, now() + interval '70 minutes');
-  return v_path;
+  -- quem é amizade já só vê amizade: o filtro não se aplica
+  select f.intents into v_filter from public.discovery_filters f
+    where f.profile_id = v_uid
+      and not exists (select 1 from public.food_profiles fp where fp.profile_id = v_uid and fp.relationship_intent = 'amizade');
+
+  return query
+  with candidates as (
+    select p.id, p.display_name, case when p.bio_hidden_at is null then p.bio end as bio, pp.birth_date,
+      private.compute_score(v_uid, p.id) as s
+    from public.profiles p
+    join public.profile_private pp on pp.profile_id = p.id
+    join public.food_profiles fp on fp.profile_id = p.id
+    where p.id <> v_uid
+      and private.visible_candidate(v_uid, p.id)
+      and (coalesce(cardinality(v_filter), 0) = 0 or fp.relationship_intent = any (v_filter))
+      and not exists (select 1 from public.interactions i where i.actor_id = v_uid and i.target_id = p.id)
+      and not exists (
+        select 1 from public.matches m where m.user_a = least(v_uid, p.id) and m.user_b = greatest(v_uid, p.id)
+      )
+  ), enriched as (
+    -- QA #40 P3: o card (respostas, detalhes, fotos) só é montado para as linhas que saem (depois do limit)
+    select c.*,
+      (select jsonb_build_object('comment', lc.comment, 'target_kind', lc.target_kind, 'target_ref', lc.target_ref,
+                'target_removed', not private.like_target_exists(v_uid, lc.target_kind, lc.target_ref),
+                'created_at', lc.created_at)
+         from public.like_comments lc
+         where lc.actor_id = c.id and lc.target_id = v_uid and lc.comment is not null and lc.hidden_at is null) as lm
+    from candidates c
+    where (c.s->>'within_radius')::boolean
+  ), page as (
+    select e.* from enriched e
+    order by (e.lm is not null) desc, (e.lm->>'created_at')::timestamptz nulls last, (e.s->>'score')::int desc, e.id
+    limit least(greatest(coalesce(p_limit, 20), 1), 50)
+  ), carded as (
+    select pg.*, private.profile_public_card(pg.id) as card from page pg
+  )
+  select e.id, e.display_name,
+    extract(year from age((now() at time zone 'America/Recife')::date, e.birth_date))::int,
+    e.bio,
+    (e.s->>'distance_km')::int,
+    (e.s->>'score')::int,
+    e.s->'reasons',
+    (e.s->>'has_common_slot')::boolean,
+    array(select ph.path from public.profile_photos ph where ph.profile_id = e.id order by ph.position),
+    e.card->>'intent',
+    e.card->'details',
+    e.card->'prompts',
+    e.card->'photos',
+    e.lm
+  from carded e
+  order by (e.lm is not null) desc, (e.lm->>'created_at')::timestamptz nulls last, (e.s->>'score')::int desc, e.id;
 end;
 $$;
 
-revoke all on function public.audio_begin_upload(text) from public, anon;
-grant execute on function public.audio_begin_upload(text) to authenticated;
+revoke all on function public.get_discovery_feed(int) from public, anon;
+grant execute on function public.get_discovery_feed(int) to authenticated;
 
--- Finalização (só service role, depois de a função validar o MP4 e copiar para final/). Grava ou substitui a
--- resposta em áudio. Erros: audio_upload_expired, audio_invalid, + os de audio_answer_check.
-create function public.audio_finalize(p_profile uuid, p_staging_path text, p_final_path text, p_duration_ms int)
+create or replace function public.interact(
+  p_target uuid,
+  p_type public.interaction_type,
+  p_like_target_kind text default null,
+  p_like_target_ref uuid default null,
+  p_comment text default null
+)
 returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  u private.audio_uploads;
-  v_old public.profile_prompt_answers;
-  v_id uuid;
-  v_pos smallint;
+  v_uid uuid := (select auth.uid());
+  v_limit int := coalesce(((select value from public.app_config where key = 'limits') ->> 'likes_per_minute')::int, 30);
+  v_daily int := private.profile_rule('daily_like_limit');
+  v_comment text;
+  v_used int;
+  v_match uuid;
 begin
-  if not exists (select 1 from public.profiles where id = p_profile and platform_role = 'user'
-                 and status in ('pending_onboarding', 'active')) then
-    raise exception 'profile not allowed' using errcode = '42501';
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if p_target is null or p_type is null then raise exception 'invalid input' using errcode = '22023'; end if;
+  if p_type = 'pass' and (p_like_target_kind is not null or p_like_target_ref is not null or p_comment is not null) then
+    raise exception 'invalid input' using errcode = '22023';
   end if;
-  perform 1 from public.profiles where id = p_profile for update;
-  select * into u from private.audio_uploads where staging_path = p_staging_path and profile_id = p_profile for update;
-  if u.staging_path is null or u.finalized_at is not null or u.created_at <= now() - interval '1 hour' then
-    perform private.biz_error('audio_upload_expired');
+  -- QA #40 P2: erro único e neutro para qualquer recusa de elegibilidade (amizade, raio, gênero, bloqueio, conta),
+  -- mesma checagem e mesmo caminho: não revela grupo de intenção nem proximidade (o "not_eligible" do US-55 é este)
+  if not (select private.visible_candidate(v_uid, p_target)) then
+    raise exception 'target not available' using errcode = '42501';
   end if;
-  if p_final_path is null or p_final_path !~ ('^final/' || p_profile::text || '/[A-Za-z0-9_-]+\.m4a$')
-     or p_duration_ms is null or p_duration_ms not between 2000 and 30500 then
-    perform private.biz_error('audio_invalid');
-  end if;
-  perform private.audio_answer_check(p_profile, u.prompt_key);
 
-  select * into v_old from public.profile_prompt_answers where profile_id = p_profile and kind = 'audio';
-  if v_old.id is not null then
-    -- substitui: o gatilho enfileira a exclusão do arquivo anterior. Regravar NUNCA tira a ocultação (oculto vira
-    -- pendente de revisão); pessoa em revisão (M9A1-03): o áudio novo nasce oculto
-    update public.profile_prompt_answers
-      set prompt_key = u.prompt_key, audio_path = p_final_path, audio_duration_ms = p_duration_ms,
-          hidden_at = coalesce(hidden_at, case when private.needs_review(p_profile) then now() end),
-          hidden_by = null,
-          hidden_note = case when hidden_at is not null or private.needs_review(p_profile) then 'pendente de revisão' end
-      where id = v_old.id returning id into v_id;
-  else
-    select min(g)::smallint into v_pos from generate_series(1, 3) g
-      where not exists (select 1 from public.profile_prompt_answers where profile_id = p_profile and position = g);
-    -- pessoa em revisão (M9A1-03): o áudio novo nasce oculto, pendente de aprovação
-    insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, audio_path, audio_duration_ms,
-      hidden_at, hidden_note)
-      values (p_profile, u.prompt_key, v_pos, 'audio', p_final_path, p_duration_ms,
-        case when private.needs_review(p_profile) then now() end,
-        case when private.needs_review(p_profile) then 'pendente de revisão' end)
-      returning id into v_id;
+  if p_like_target_kind is not null or p_like_target_ref is not null or p_comment is not null then
+    if p_like_target_kind is null or p_like_target_kind not in ('foto', 'resposta') then
+      perform private.biz_error('invalid_option');
+    end if;
+    if p_like_target_ref is null or not private.like_target_exists(p_target, p_like_target_kind, p_like_target_ref) then
+      perform private.biz_error('like_target_invalid');
+    end if;
+    if p_comment is not null then
+      v_comment := private.clean_user_text(p_comment, 1, least(private.profile_rule('like_comment_max_chars'), 140), 'comment_invalid');
+    end if;
   end if;
-  update private.audio_uploads set finalized_at = now() where staging_path = p_staging_path;
-  return v_id;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 4));
+  if (select count(*) from public.interactions where actor_id = v_uid and created_at > now() - interval '1 minute') >= v_limit then
+    raise exception 'rate limit' using errcode = '53400';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(least(v_uid, p_target)::text || greatest(v_uid, p_target)::text, 3));
+
+  insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, p_type)
+  on conflict (actor_id, target_id) do nothing;
+  if not found then
+    raise exception 'already interacted' using errcode = '23505';
+  end if;
+
+  if p_type = 'like' then
+    -- contador do dia de Recife com trava de linha; acima do limite a transação inteira é desfeita
+    insert into public.daily_like_counters as c (profile_id, day, used)
+    values (v_uid, private.recife_day(now()), 1)
+    on conflict (profile_id, day) do update set used = c.used + 1 where c.used < v_daily
+    returning c.used into v_used;
+    if v_used is null or v_used > v_daily then
+      perform private.biz_error('daily_like_limit');
+    end if;
+    if p_like_target_kind is not null then
+      -- comentário de quem está em revisão (ou já ocultado antes) nasce oculto, pendente (M9A1-03)
+      insert into public.like_comments (actor_id, target_id, target_kind, target_ref, comment, hidden_at, hidden_note)
+      values (v_uid, p_target, p_like_target_kind, p_like_target_ref, v_comment,
+        case when v_comment is not null and private.needs_review(v_uid, v_comment) then now() end,
+        case when v_comment is not null and private.needs_review(v_uid, v_comment) then 'pendente de revisão' end);
+    end if;
+  end if;
+
+  if p_type = 'like' and exists (
+    select 1 from public.interactions where actor_id = p_target and target_id = v_uid and type = 'like'
+  ) then
+    insert into public.matches (user_a, user_b) values (least(v_uid, p_target), greatest(v_uid, p_target))
+    on conflict (user_a, user_b) do nothing
+    returning id into v_match;
+    if v_match is null then
+      select id into v_match from public.matches where user_a = least(v_uid, p_target) and user_b = greatest(v_uid, p_target);
+    else
+      perform private.log_event(v_uid, 'match', '{}'::jsonb);
+      perform private.log_event(p_target, 'match', '{}'::jsonb);
+    end if;
+  end if;
+
+  update public.profiles set last_active_at = now() where id = v_uid;
+  return v_match;
 end;
 $$;
 
-revoke all on function public.audio_finalize(uuid, text, text, int) from public, anon, authenticated;
-grant execute on function public.audio_finalize(uuid, text, text, int) to service_role;
-
--- Quem pode ouvir (US-54): o dono; e quem pode ver o perfil (Descobrir, match ativo — can_view_profile, que
--- já inclui bloqueio, conta ativa, amizade e raio) se o áudio não estiver oculto pela moderação.
--- Devolve o caminho para a audio-url assinar por N segundos. Erro: audio_unavailable.
-create function public.authorize_profile_audio(p_answer_id uuid)
+create or replace function public.get_my_profile_extras()
 returns jsonb
 language plpgsql
 stable
@@ -299,301 +285,73 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := (select auth.uid());
-  a public.profile_prompt_answers;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
-  select * into a from public.profile_prompt_answers where id = p_answer_id and kind = 'audio';
-  if a.id is null or not (select private.is_regular_user())
-     or not (a.profile_id = v_uid or (a.hidden_at is null and (select private.can_view_profile(a.profile_id)))) then
-    perform private.biz_error('audio_unavailable');
-  end if;
-  return jsonb_build_object('bucket', 'profile-audio', 'path', a.audio_path,
-    'expires_in', private.profile_rule('audio_url_seconds'), 'duration_ms', a.audio_duration_ms);
-end;
-$$;
-
-revoke all on function public.authorize_profile_audio(uuid) from public, anon;
-grant execute on function public.authorize_profile_audio(uuid) to authenticated;
-
--- ---------------------------------------------------------------------------
--- 6. Janitor (só service role): reserva, conclusão e batimento
--- ---------------------------------------------------------------------------
--- Reserva jobs vencidos (cópias antes das exclusões), já agenda a próxima tentativa (lease) e informa, para
--- cada exclusão, as cópias de denúncia pendentes do mesmo arquivo (o janitor tenta 1 vez antes de apagar).
-create function public.storage_janitor_claim(p_limit int default 50)
-returns table (job_id bigint, op text, bucket text, path text, dest_bucket text, dest_path text, attempts int,
-  pending_copies jsonb)
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  return query
-  with due as (
-    select j.id from private.storage_jobs j
-    where j.status = 'pendente' and j.next_attempt_at <= now()
-      and (j.op <> 'copy_to_evidence' or j.deadline is null or j.deadline > now())
-    order by (j.op = 'delete'), j.next_attempt_at, j.id
-    limit least(greatest(coalesce(p_limit, 50), 1), 200)
-    for update skip locked
-  ), upd as (
-    update private.storage_jobs j
-      set attempts = j.attempts + 1,
-          next_attempt_at = case when j.op = 'copy_to_evidence' and j.deadline is not null
-            then least(now() + private.janitor_delay(j.attempts + 1), j.deadline)
-            else now() + private.janitor_delay(j.attempts + 1) end
-      from due where j.id = due.id
-      returning j.*
-  )
-  select u.id, u.op, u.bucket, u.path, u.dest_bucket, u.dest_path, u.attempts,
-    case when u.op = 'delete' then coalesce((
-      select jsonb_agg(jsonb_build_object('job_id', c.id, 'dest_bucket', c.dest_bucket, 'dest_path', c.dest_path) order by c.id)
-      from private.storage_jobs c
-      where c.op = 'copy_to_evidence' and c.status = 'pendente' and c.bucket = u.bucket and c.path = u.path), '[]'::jsonb)
-    else '[]'::jsonb end
-  from upd u
-  order by (u.op = 'delete'), u.id;
-end;
-$$;
-
-revoke all on function public.storage_janitor_claim(int) from public, anon, authenticated;
-grant execute on function public.storage_janitor_claim(int) to service_role;
-
--- Marca uma evidência de áudio como indisponível (só metadados) e audita
-create function private.evidence_unavailable(p_evidence_id bigint, p_reason text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  update public.report_evidence set evidence_status = 'indisponivel'
-    where id = p_evidence_id and evidence_status = 'pendente';
-  if found then
-    perform private.admin_audit('report_evidence_unavailable', 'report_evidence', p_evidence_id::text,
-      jsonb_build_object('reason', p_reason));
-  end if;
-end;
-$$;
-
-revoke all on function private.evidence_unavailable(bigint, text) from public, anon, authenticated;
-
--- Resultado de um job (o janitor já conferiu: cópia → download do destino OK; exclusão → 404 + listagem vazia).
--- p_final: falha definitiva (cópia tentada uma vez antes de apagar o original). Idempotente.
-create function public.storage_janitor_complete(p_job_id bigint, p_ok boolean, p_error text default null,
-  p_final boolean default false)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  j private.storage_jobs;
-  c private.storage_jobs;
-begin
-  select * into j from private.storage_jobs where id = p_job_id for update;
-  if j.id is null then perform private.biz_error('job_unavailable'); end if;
-  if j.status <> 'pendente' then return j.status; end if;
-
-  if coalesce(p_ok, false) then
-    update private.storage_jobs set status = 'feito', done_at = now(), last_error = null where id = j.id;
-    if j.op = 'copy_to_evidence' then
-      update public.report_evidence
-        set evidence_status = 'copiada', copied_at = now(), purge_after = now() + interval '85 days'
-        where id = j.ref_id::bigint and evidence_status = 'pendente';
-      perform private.admin_audit('report_evidence_copied', 'report_evidence', j.ref_id, '{}'::jsonb);
-    else
-      if j.ref_kind = 'evidence' then
-        update public.report_evidence set evidence_status = 'expirada', expired_at = now()
-          where id = j.ref_id::bigint and evidence_status in ('copiada', 'pendente');
-        perform private.admin_audit('report_evidence_purged', 'report_evidence', j.ref_id, '{}'::jsonb);
-      end if;
-      -- original apagado: cópia ainda pendente não terá outra chance (US-71)
-      for c in select * from private.storage_jobs
-               where op = 'copy_to_evidence' and status = 'pendente' and bucket = j.bucket and path = j.path for update loop
-        update private.storage_jobs set status = 'falhou', done_at = now(), last_error = 'source_deleted' where id = c.id;
-        perform private.evidence_unavailable(c.ref_id::bigint, 'source_deleted');
-      end loop;
-    end if;
-    return 'feito';
-  end if;
-
-  update private.storage_jobs set last_error = left(coalesce(p_error, 'erro'), 500) where id = j.id;
-  if j.op = 'copy_to_evidence' and (coalesce(p_final, false) or (j.deadline is not null and j.deadline <= now())) then
-    update private.storage_jobs set status = 'falhou', done_at = now() where id = j.id;
-    perform private.evidence_unavailable(j.ref_id::bigint, case when p_final then 'one_attempt_before_delete' else 'deadline' end);
-    return 'falhou';
-  end if;
-  return 'pendente';
-end;
-$$;
-
-revoke all on function public.storage_janitor_complete(bigint, boolean, text, boolean) from public, anon, authenticated;
-grant execute on function public.storage_janitor_complete(bigint, boolean, text, boolean) to service_role;
-
-create function public.storage_janitor_heartbeat()
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
-  insert into private.settings (key, value) values ('storage_janitor_last_run', now()::text)
-  on conflict (key) do update set value = excluded.value;
-$$;
-
-revoke all on function public.storage_janitor_heartbeat() from public, anon, authenticated;
-grant execute on function public.storage_janitor_heartbeat() to service_role;
-
--- Cópias pendentes de arquivos de um perfil (delete-account tenta cada uma 1 vez antes de apagar a pasta)
-create function public.storage_pending_copies_for_profile(p_profile uuid)
-returns table (job_id bigint, bucket text, path text, dest_bucket text, dest_path text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select j.id, j.bucket, j.path, j.dest_bucket, j.dest_path from private.storage_jobs j
-  where j.op = 'copy_to_evidence' and j.status = 'pendente' and j.bucket = 'profile-audio'
-    and j.path like 'final/' || p_profile::text || '/%'
-  order by j.id;
-$$;
-
-revoke all on function public.storage_pending_copies_for_profile(uuid) from public, anon, authenticated;
-grant execute on function public.storage_pending_copies_for_profile(uuid) to service_role;
-
--- Manutenção (pg_cron a cada 15 min e dentro do purge_expired): prazos 24 h/85/88/90 e staging > 1 h
-create function private.storage_maintenance()
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  j private.storage_jobs;
-  e record;
-  v_failed int := 0;
-  v_enqueued int := 0;
-  v_alerts int := 0;
-begin
-  -- cópia sem sucesso em 24 h → indisponível (só metadados)
-  for j in select * from private.storage_jobs
-           where op = 'copy_to_evidence' and status = 'pendente' and deadline <= now() for update skip locked loop
-    update private.storage_jobs set status = 'falhou', done_at = now(), last_error = coalesce(last_error, 'deadline')
-      where id = j.id;
-    perform private.evidence_unavailable(j.ref_id::bigint, 'deadline');
-    v_failed := v_failed + 1;
-  end loop;
-
-  -- cópia a apagar: denúncia resolvida/arquivada ou 85 dias da cópia (prazo duro: 90)
-  for e in
-    select ev.id, ev.audio_path, ev.copied_at from public.report_evidence ev
-    join public.reports r on r.id = ev.report_id
-    where ev.kind = 'audio' and ev.evidence_status = 'copiada'
-      and (r.status in ('resolvida', 'arquivada') or ev.purge_after <= now())
-      and not exists (select 1 from private.storage_jobs s
-                      where s.op = 'delete' and s.bucket = 'report-evidence' and s.path = ev.audio_path and s.status = 'pendente')
-  loop
-    perform private.enqueue_storage_delete('report-evidence', e.audio_path, 'evidence', e.id::text, now(),
-      e.copied_at + interval '90 days');
-    v_enqueued := v_enqueued + 1;
-  end loop;
-
-  -- dia 88 com o arquivo ainda presente: alerta crítico (uma vez) com o procedimento manual
-  for j in
-    select s.* from private.storage_jobs s
-    join public.report_evidence ev on ev.id = s.ref_id::bigint
-    where s.op = 'delete' and s.ref_kind = 'evidence' and s.status = 'pendente' and s.alerted_at is null
-      and ev.copied_at + interval '88 days' <= now()
-    for update of s skip locked
-  loop
-    update private.storage_jobs set alerted_at = now() where id = j.id;
-    perform private.admin_audit('storage_alert_critical', 'storage_jobs', j.id::text, jsonb_build_object(
-      'bucket', j.bucket, 'path', j.path, 'deadline', j.deadline, 'last_error', j.last_error,
-      'procedure', 'Apagar o arquivo pelo Supabase Studio ou CLI (storage rm) antes do prazo; o próximo ciclo do storage-janitor confere o 404 e marca a evidência expirada.'));
-    v_alerts := v_alerts + 1;
-  end loop;
-
-  -- prazo duro (dia 90) vencido com o arquivo ainda presente: segundo alerta crítico (uma vez) — QA #41 P3
-  for j in
-    select s.* from private.storage_jobs s
-    where s.op = 'delete' and s.ref_kind = 'evidence' and s.status = 'pendente' and s.deadline_alerted_at is null
-      and s.deadline <= now()
-    for update skip locked
-  loop
-    update private.storage_jobs set deadline_alerted_at = now() where id = j.id;
-    perform private.admin_audit('storage_alert_deadline_missed', 'storage_jobs', j.id::text, jsonb_build_object(
-      'bucket', j.bucket, 'path', j.path, 'deadline', j.deadline, 'last_error', j.last_error,
-      'procedure', 'Prazo de 90 dias vencido: apagar o arquivo pelo Supabase Studio ou CLI (storage rm) imediatamente e registrar o incidente.'));
-    v_alerts := v_alerts + 1;
-  end loop;
-
-  -- staging > 1 h sem finalização e sem job pendente (o início já agenda; aqui é rede de segurança)
-  insert into private.storage_jobs (op, bucket, path, ref_kind, ref_id)
-  select 'delete', 'profile-audio', u.staging_path, 'staging', u.profile_id::text
-  from private.audio_uploads u
-  where u.created_at <= now() - interval '70 minutes'
-    and not exists (select 1 from private.storage_jobs s where s.op = 'delete' and s.path = u.staging_path);
-
-  return jsonb_build_object('copies_failed', v_failed, 'evidence_deletes_enqueued', v_enqueued, 'critical_alerts', v_alerts);
-end;
-$$;
-
-revoke all on function private.storage_maintenance() from public, anon, authenticated;
-
--- Painel admin (§5.1 Monitoramento): jobs atrasados (> 2 h), alertas críticos e última execução do janitor
-create function public.admin_storage_status()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_last timestamptz := (select value::timestamptz from private.settings where key = 'storage_janitor_last_run');
-begin
-  perform private.require_admin();
+  perform private.require_regular_user();
   return jsonb_build_object(
-    'janitor_last_run', v_last,
-    'janitor_stale', v_last is null or v_last < now() - interval '30 minutes',
-    'delayed_jobs', (select count(*)::int from private.storage_jobs
-      where status = 'pendente' and next_attempt_at <= now() - interval '2 hours'),
-    'pending_jobs', (select count(*)::int from private.storage_jobs where status = 'pendente'),
-    'critical_alerts', coalesce((select jsonb_agg(jsonb_build_object('job_id', s.id, 'bucket', s.bucket, 'path', s.path,
-        'deadline', s.deadline, 'alerted_at', s.alerted_at, 'last_error', s.last_error) order by s.alerted_at)
-      from private.storage_jobs s where s.status = 'pendente' and s.alerted_at is not null), '[]'::jsonb));
+    'intent', (select relationship_intent from public.food_profiles where profile_id = v_uid),
+    'intent_confirm_needed', coalesce((select intent_confirm_needed from public.food_profiles where profile_id = v_uid), false),
+    'details', coalesce((select jsonb_build_object(
+        'drinking', d.drinking, 'smoking', d.smoking, 'exercise', d.exercise, 'height_cm', d.height_cm,
+        'sign', d.sign, 'has_children', d.has_children, 'children_plans', d.children_plans,
+        'profession', d.profession, 'education', d.education)
+      from public.profile_details d where d.profile_id = v_uid), '{}'::jsonb),
+    'hidden_fields', coalesce((select to_jsonb(hidden_fields) from public.profile_details where profile_id = v_uid), '[]'::jsonb),
+    'profession_hidden_by_moderation', coalesce((select profession_hidden_at is not null from public.profile_details where profile_id = v_uid), false),
+    'bio_hidden_by_moderation', coalesce((select bio_hidden_at is not null from public.profiles where id = v_uid), false),
+    'prompts', coalesce((
+      select jsonb_agg(jsonb_build_object('id', a.id, 'prompt_key', a.prompt_key, 'prompt', c.label,
+          'prompt_active', c.active, 'position', a.position, 'kind', a.kind, 'answer', a.answer_text,
+          'hidden_by_moderation', a.hidden_at is not null) order by a.position)
+      from public.profile_prompt_answers a join public.catalog_profile_prompts c on c.key = a.prompt_key
+      where a.profile_id = v_uid), '[]'::jsonb),
+    'intent_filter', coalesce((select to_jsonb(intents) from public.discovery_filters where profile_id = v_uid), '[]'::jsonb),
+    'like_quota', public.get_like_quota()
+  );
 end;
 $$;
 
-revoke all on function public.admin_storage_status() from public, anon;
-grant execute on function public.admin_storage_status() to authenticated;
-
--- Admin ouve a CÓPIA do áudio denunciado (US-70): só cópia copiada e antes do dia 85; auditado.
--- Erros: evidence_pending, evidence_unavailable, evidence_expired, report_unavailable.
-create function public.admin_authorize_report_audio(p_report_id uuid)
+create or replace function public.admin_get_profile_content(p_user_id uuid)
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  ev public.report_evidence;
+  v_result jsonb;
 begin
   perform private.require_admin();
-  select * into ev from public.report_evidence where report_id = p_report_id and kind = 'audio' order by id desc limit 1;
-  if ev.id is null then perform private.biz_error('report_unavailable'); end if;
-  if ev.evidence_status = 'pendente' then perform private.biz_error('evidence_pending'); end if;
-  if ev.evidence_status = 'indisponivel' then perform private.biz_error('evidence_unavailable'); end if;
-  if ev.evidence_status = 'expirada' or ev.purge_after <= now() then perform private.biz_error('evidence_expired'); end if;
-  perform private.admin_audit('report_audio_played', 'reports', p_report_id::text, jsonb_build_object('evidence_id', ev.id));
-  return jsonb_build_object('bucket', 'report-evidence', 'path', ev.audio_path, 'expires_in', 120);
+  if not exists (select 1 from public.profiles where id = p_user_id) then perform private.biz_error('user_unavailable'); end if;
+  v_result := jsonb_build_object(
+    'user_id', p_user_id,
+    'prompts', coalesce((
+      select jsonb_agg(jsonb_build_object('id', a.id, 'prompt', c.label, 'kind', a.kind, 'answer', a.answer_text,
+          'hidden', a.hidden_at is not null, 'hidden_note', a.hidden_note)
+          order by a.position)
+      from public.profile_prompt_answers a join public.catalog_profile_prompts c on c.key = a.prompt_key
+      where a.profile_id = p_user_id), '[]'::jsonb),
+    'bio', (select jsonb_build_object('text', pr.bio, 'hidden', pr.bio_hidden_at is not null, 'hidden_note', bm.note)
+      from public.profiles pr left join private.bio_moderation bm on bm.profile_id = pr.id where pr.id = p_user_id),
+    'profession', (select jsonb_build_object('text', d.profession, 'hidden', d.profession_hidden_at is not null,
+        'hidden_note', d.profession_hidden_note) from public.profile_details d where d.profile_id = p_user_id),
+    'comments_sent', coalesce((
+      select jsonb_agg(jsonb_build_object('id', lc.id, 'comment', lc.comment, 'target_kind', lc.target_kind,
+          'hidden', lc.hidden_at is not null, 'hidden_note', lc.hidden_note, 'created_at', lc.created_at)
+          order by lc.created_at)
+      from public.like_comments lc where lc.actor_id = p_user_id and lc.comment is not null), '[]'::jsonb));
+  perform private.admin_audit('profile_content_viewed', 'profiles', p_user_id::text, '{}'::jsonb);
+  return v_result;
 end;
 $$;
 
-revoke all on function public.admin_authorize_report_audio(uuid) from public, anon;
-grant execute on function public.admin_authorize_report_audio(uuid) to authenticated;
+-- ---------------------------------------------------------------------------
+-- 3. Evidência do jogo (US-69)
+-- ---------------------------------------------------------------------------
+alter table public.report_evidence drop constraint report_evidence_kind;
+alter table public.report_evidence add constraint report_evidence_kind check (kind in ('mensagens', 'perfil', 'jogo'));
 
 -- ---------------------------------------------------------------------------
--- 7. Jogo de perguntas com revelação (US-66..US-69, C-4). Sem leitura direta: só a RPC, que esconde a
+-- 4. Jogo de perguntas com revelação (US-66..US-69, C-4). Sem leitura direta: só a RPC, que esconde a
 --    resposta do outro até as duas existirem.
 -- ---------------------------------------------------------------------------
 create table public.catalog_icebreaker_questions (
@@ -836,10 +594,10 @@ create trigger matches_delete_games_on_close
   after update of status on public.matches
   for each row execute function private.on_match_closed_games();
 
+
 -- ---------------------------------------------------------------------------
--- 8. Denúncia: + cópia do áudio (contexto card; job copy_to_evidence, prazo 24 h) e do jogo (quando há
---    match: revelados + as respostas de quem denunciou; a resposta não revelada do outro NÃO é copiada).
---    Reescrita de 20261223000000_m9a1_profiles_likes.sql. A denúncia nunca depende da cópia.
+-- 5. Denúncia: + cópia do jogo (quando há match: revelados + as respostas de quem denunciou; a resposta não
+--    revelada do outro NÃO é copiada). Reescrita de 20261223000000_m9a1_profiles_likes.sql.
 -- ---------------------------------------------------------------------------
 create or replace function public.report_user(
   p_target uuid,
@@ -857,9 +615,6 @@ declare
   v_match uuid;
   v_report uuid;
   v_snapshot jsonb;
-  v_audio public.profile_prompt_answers;
-  v_ev bigint;
-  v_dest text;
   m public.matches;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
@@ -920,8 +675,8 @@ begin
     insert into public.report_evidence (report_id, snapshot, kind)
     values (v_report, jsonb_build_object(
       'respostas', coalesce((
-        select jsonb_agg(jsonb_build_object('id', a.id, 'pergunta', c.label, 'tipo', a.kind, 'texto', a.answer_text,
-                 'duracao_ms', a.audio_duration_ms, 'oculta', a.hidden_at is not null) order by a.position)
+        select jsonb_agg(jsonb_build_object('id', a.id, 'pergunta', c.label, 'texto', a.answer_text,
+                 'oculta', a.hidden_at is not null) order by a.position)
         from public.profile_prompt_answers a join public.catalog_profile_prompts c on c.key = a.prompt_key
         where a.profile_id = p_target), '[]'::jsonb),
       'profissao', (select profession from public.profile_details where profile_id = p_target),
@@ -930,20 +685,6 @@ begin
         from public.like_comments lc where lc.actor_id = p_target and lc.target_id = v_uid)
     ), 'perfil');
 
-    -- áudio: evidência nasce pendente; o janitor copia pela API do Storage e confere
-    select * into v_audio from public.profile_prompt_answers where profile_id = p_target and kind = 'audio';
-    if v_audio.id is not null then
-      v_dest := 'audio/' || v_report::text || '/' || gen_random_uuid()::text || '.m4a';
-      insert into public.report_evidence (report_id, snapshot, kind, evidence_status, source_path, audio_path)
-      values (v_report, jsonb_build_object('pergunta', (select label from public.catalog_profile_prompts where key = v_audio.prompt_key),
-          'duracao_ms', v_audio.audio_duration_ms, 'gravado_em', v_audio.updated_at), 'audio', 'pendente',
-        v_audio.audio_path, v_dest)
-      returning id into v_ev;
-      insert into private.storage_jobs (op, bucket, path, dest_bucket, dest_path, ref_kind, ref_id, deadline)
-      values ('copy_to_evidence', 'profile-audio', v_audio.audio_path, 'report-evidence', v_dest, 'evidence', v_ev::text,
-        now() + interval '24 hours');
-      perform private.kick_janitor();
-    end if;
   end if;
 
   insert into public.interactions (actor_id, target_id, type) values (v_uid, p_target, 'pass')
@@ -959,8 +700,7 @@ $$;
 revoke all on function public.report_user(uuid, public.report_context, public.report_category, text) from public, anon;
 grant execute on function public.report_user(uuid, public.report_context, public.report_category, text) to authenticated;
 
--- admin_get_report: + audio_evidence (só metadados e estado; o áudio sai por admin_authorize_report_audio)
--- e game_evidence. Painel: pendente → "Cópia do áudio pendente"; indisponivel → "Cópia do áudio indisponível".
+-- admin_get_report: + game_evidence (US-69)
 create or replace function public.admin_get_report(p_report_id uuid)
 returns jsonb
 language plpgsql
@@ -1000,14 +740,7 @@ begin
       where e.report_id = r.id and e.kind = 'perfil' order by e.id desc limit 1),
     'game_evidence', (
       select e.snapshot from public.report_evidence e
-      where e.report_id = r.id and e.kind = 'jogo' order by e.id desc limit 1),
-    'audio_evidence', (
-      select jsonb_build_object('status', case when e.evidence_status = 'copiada' and e.purge_after <= now()
-            then 'expirada' else e.evidence_status end,
-          'question', e.snapshot ->> 'pergunta', 'duration_ms', (e.snapshot ->> 'duracao_ms')::int,
-          'copied_at', e.copied_at, 'purge_after', e.purge_after,
-          'playable', e.evidence_status = 'copiada' and e.purge_after > now())
-      from public.report_evidence e where e.report_id = r.id and e.kind = 'audio' order by e.id desc limit 1)
+      where e.report_id = r.id and e.kind = 'jogo' order by e.id desc limit 1)
   ) into v_result
   from (select 1) one
   left join public.profiles p on p.id = r.reported_id;
@@ -1139,7 +872,7 @@ begin
         'review_until', r.review_until) order by r.last_hide_at)
       from private.moderation_review r where r.cleared_at is null and r.review_until > now()), '[]'::jsonb),
     'pending', coalesce((select jsonb_agg(x order by x->>'created_at') from (
-        select jsonb_build_object('kind', 'resposta', 'id', a.id, 'user_id', a.profile_id, 'answer_kind', a.kind,
+        select jsonb_build_object('kind', 'resposta', 'id', a.id, 'user_id', a.profile_id,
           'text', a.answer_text, 'created_at', a.hidden_at) x
         from public.profile_prompt_answers a where a.hidden_at is not null and a.hidden_by is null
         union all
@@ -1169,8 +902,8 @@ revoke all on function public.admin_list_review_queue() from public, anon;
 grant execute on function public.admin_list_review_queue() to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 9. Retenção: purge_expired chama a manutenção do Storage e apaga jogos expirados há mais de 30 dias
---    (PROPOSTA). Reescrita de 20261222020000_m8c_surprise.sql (contagens no mesmo audit_log).
+-- 6. Retenção: jogos expirados sem revelação apagados 30 dias depois do prazo (PROPOSTA).
+--    Reescrita de 20261222020000_m8c_surprise.sql (contagens no mesmo audit_log).
 -- ---------------------------------------------------------------------------
 create or replace function private.purge_expired()
 returns jsonb
@@ -1190,7 +923,6 @@ declare
   v_surprises int;
   v_surprise_notes int;
   v_games int;
-  v_storage jsonb;
   v_result jsonb;
 begin
   delete from public.events where created_at < now() - make_interval(months => v_events_m);
@@ -1221,7 +953,6 @@ begin
   delete from public.icebreaker_games where revealed_at is null and expires_at < now() - interval '30 days';
   get diagnostics v_games = row_count;
 
-  v_storage := private.storage_maintenance();
 
   v_result := jsonb_build_object(
     'events', v_events,
@@ -1230,8 +961,7 @@ begin
     'deleted_conversation_archive', v_archive,
     'surprises', v_surprises,
     'surprise_notes', v_surprise_notes,
-    'icebreaker_games_expired', v_games,
-    'storage', v_storage);
+    'icebreaker_games_expired', v_games);
   insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
   values ((select auth.uid()), 'retention_purge', 'retention', null,
     jsonb_build_object('counts', v_result,
@@ -1243,27 +973,3 @@ end;
 $$;
 
 revoke all on function private.purge_expired() from public, anon, authenticated;
-
--- ---------------------------------------------------------------------------
--- 10. Agendamento (D22-03): pg_net (chamar a storage-janitor) + pg_cron. Sem as extensões a migração segue;
---     segredos no Vault: storage_janitor_url e storage_janitor_secret (nunca no repositório).
--- ---------------------------------------------------------------------------
-do $$
-begin
-  if exists (select 1 from pg_available_extensions where name = 'pg_net') then
-    begin
-      create extension if not exists pg_net;
-    exception when others then
-      raise notice 'pg_net indisponível (%): storage-janitor só pelo agendamento externo', sqlerrm;
-    end;
-  end if;
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    begin
-      perform cron.schedule('meet-and-eat-storage-janitor', '*/5 * * * *', 'select private.kick_janitor()');
-      perform cron.schedule('meet-and-eat-storage-maintenance', '*/15 * * * *', 'select private.storage_maintenance()');
-    exception when others then
-      raise notice 'pg_cron indisponível (%): janitor não agendado', sqlerrm;
-    end;
-  end if;
-end;
-$$;

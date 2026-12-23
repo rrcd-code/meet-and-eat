@@ -19,4 +19,4 @@ Total até o fim do M5: **US$ 0**. Total previsto para o beta: US$ 25 uma vez + 
 
 ## Atualização D-21/D-22 (Marco 9)
 
-Sem custo novo. Extensão `pg_net` (inclusa no Supabase local e no plano gratuito) para o pg_cron chamar a Edge Function `storage-janitor`; buckets `profile-audio` (≈ 240 KB por perfil com áudio) e `report-evidence` dentro do limite gratuito de Storage; Edge Functions `finalize-profile-audio`, `storage-janitor` e `audio-url` (link de leitura assinado) dentro da cota gratuita de invocações (janitor a cada 5 min ≈ 8,6 mil/mês).
+Sem custo novo. **D-23 (2026-12-23):** a resposta em áudio foi adiada, então `pg_net`, a Edge Function `storage-janitor`, a `finalize-profile-audio` e os buckets `profile-audio`/`report-evidence` não entram agora. Se o áudio voltar, precisa de conversão no servidor (serviço pago, a orçar e aprovar).
