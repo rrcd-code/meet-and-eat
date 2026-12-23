@@ -6,6 +6,8 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -28,6 +30,7 @@ import {
 import {
   chatItems,
   clockTime,
+  gameItemKey,
   icebreakerChips,
   readMarkFor,
   type ChatItem,
@@ -41,10 +44,13 @@ import {
   sendGame,
 } from '@/lib/game';
 import {
+  GAME_LIMIT_TEXT,
   gameErrorMessage,
   pendingForMe,
   pendingLabel,
+  sendBlock,
   shouldReloadGames,
+  visibleGame,
   type Game,
   type GameQuestion,
 } from '@/lib/game-rules';
@@ -56,7 +62,8 @@ import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, pressedStyle } from '@/ui/Button';
 import { Chip, ErrorText } from '@/ui/components';
-import { GameSheet } from '@/ui/GameSheet';
+import { GameCard } from '@/ui/GameCard';
+import { GameQuestionPicker } from '@/ui/GameQuestionPicker';
 import { LikeCommentContext, type LikeCommentItem } from '@/ui/LikeCommentContext';
 import { Sheet } from '@/ui/Sheet';
 import { colors, radii, shadows, spacing, touch, type } from '@/ui/theme';
@@ -76,7 +83,11 @@ export default function ChatScreen() {
   const [menu, setMenu] = useState(false);
   const list = useRef<FlatList<ChatItem>>(null);
   const person = name || 'Outra pessoa';
-  /** Jogo de perguntas (M9-E): só por RPC; a resposta do outro só chega depois da revelação. */
+  /**
+   * Jogo de perguntas DENTRO da conversa (M11-J, D-27): só por RPC; a resposta do outro só chega
+   * depois da revelação (e `visibleGame` descarta qualquer coisa antes dela). Cada jogo é um card na
+   * linha do tempo, na posição do `created_at` (D-28).
+   */
   const [games, setGames] = useState<Game[]>([]);
   const [gamesLoading, setGamesLoading] = useState(true);
   const [gamesError, setGamesError] = useState<string | null>(null);
@@ -88,7 +99,7 @@ export default function ChatScreen() {
   const reloadGames = useCallback(async () => {
     if (!id) return;
     try {
-      setGames(await loadGames(id));
+      setGames((await loadGames(id)).map(visibleGame));
       setGamesError(null);
     } catch {
       setGamesError('Não foi possível carregar as perguntas agora.');
@@ -101,7 +112,7 @@ export default function ChatScreen() {
     if (!id) return;
     let alive = true;
     loadGames(id)
-      .then((g) => alive && setGames(g))
+      .then((g) => alive && setGames(g.map(visibleGame)))
       .catch(() => alive && setGamesError('Não foi possível carregar as perguntas agora.'))
       .finally(() => alive && setGamesLoading(false));
     return () => {
@@ -135,7 +146,8 @@ export default function ChatScreen() {
     };
   }, [id, me, other]);
 
-  function openGame() {
+  /** Botão ao lado do campo (US-88): abre a escolha da pergunta; o card nasce na conversa. */
+  function openPicker() {
     setGameOpen(true);
     void reloadGames();
     if (catalog === null || catalog.length === 0) {
@@ -173,6 +185,9 @@ export default function ChatScreen() {
 
   const pendingGames = pendingForMe(games);
   const pendingText = pendingLabel(pendingGames);
+  // limite (1 aberta por pessoa ou 3 por dia): o botão fica desativado com a frase neutra
+  const gameBlocked = sendBlock(games, new Date()) !== null;
+  const gameButtonOff = !id || gamesLoading || gameBlocked;
 
   useEffect(() => {
     if (!id) return;
@@ -283,7 +298,30 @@ export default function ChatScreen() {
     ]);
   }
 
-  const items = useMemo(() => chatItems(messages, me, new Date()), [messages, me]);
+  const items = useMemo(() => chatItems(messages, me, new Date(), games), [messages, me, games]);
+
+  /** Rola até um card do jogo (indicador "1 pergunta para você" e foco no campo do card). */
+  function scrollToGame(gameId: string) {
+    const index = items.findIndex((it) => it.key === gameItemKey(gameId));
+    if (index < 0) return;
+    list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduced });
+  }
+  const firstPending = games.find((g) => g.pending_for_me && g.status === 'aguardando');
+
+  // desce para o fim quando chega item novo no fim (mensagem ou card novo) ou quando a pessoa já
+  // estava no fim; atualizar um card no meio (D-28) ou digitar nele não a arranca de onde está
+  const lastKey = items.length > 0 ? items[items.length - 1]?.key : undefined;
+  const scrolledKey = useRef<string | undefined>(undefined);
+  const atEnd = useRef(true);
+  function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    atEnd.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 80;
+  }
+  function onContentSize() {
+    if (lastKey === scrolledKey.current && !atEnd.current) return;
+    scrolledKey.current = lastKey;
+    list.current?.scrollToEnd({ animated: !reduced });
+  }
   const chips = icebreakerChips(icebreakers);
   const canSend = !!text.trim() && !sending;
 
@@ -317,16 +355,6 @@ export default function ChatScreen() {
           ) : null}
           {id ? (
             <IconButton
-              icon="dice-outline"
-              accessibilityLabel={
-                pendingText ? `Jogo de perguntas, ${pendingText}` : 'Jogo de perguntas'
-              }
-              onPress={openGame}
-              testID="open-game"
-            />
-          ) : null}
-          {id ? (
-            <IconButton
               icon="shield-checkmark-outline"
               accessibilityLabel="Segurança: denunciar, desfazer match ou bloquear"
               onPress={() => setMenu(true)}
@@ -337,8 +365,8 @@ export default function ChatScreen() {
         {pendingText ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${pendingText}. Abrir o jogo de perguntas`}
-            onPress={openGame}
+            accessibilityLabel={`${pendingText}. Ir para a pergunta na conversa`}
+            onPress={() => firstPending && scrollToGame(firstPending.game_id)}
             style={({ pressed }) => [styles.pending, pressed && pressedStyle(reduced)]}
             testID="game-pending"
           >
@@ -366,6 +394,10 @@ export default function ChatScreen() {
           data={items}
           keyExtractor={(it) => it.key}
           contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          onScrollToIndexFailed={({ averageItemLength, index }) =>
+            list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -391,7 +423,16 @@ export default function ChatScreen() {
               />
             ) : undefined
           }
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: !reduced })}
+          onContentSizeChange={onContentSize}
+          onScroll={onScroll}
+          scrollEventThrottle={100}
+          ListFooterComponent={
+            gamesError ? (
+              <View style={styles.gamesError}>
+                <ErrorText>{gamesError}</ErrorText>
+              </View>
+            ) : undefined
+          }
           ListEmptyComponent={
             loaded ? (
               <View style={styles.empty}>
@@ -422,6 +463,17 @@ export default function ChatScreen() {
                 <View style={styles.day} accessibilityRole="header">
                   <Text style={styles.dayText}>{item.label}</Text>
                 </View>
+              );
+            }
+            if (item.kind === 'game') {
+              return (
+                <GameCard
+                  game={item.game}
+                  otherName={person}
+                  onAnswer={onAnswerGame}
+                  onSafety={() => setMenu(true)}
+                  onFieldFocus={() => scrollToGame(item.game.game_id)}
+                />
               );
             }
             const { message, mine, lastOfGroup } = item;
@@ -473,6 +525,24 @@ export default function ChatScreen() {
           </View>
         ) : null}
         <View style={styles.composer}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jogo de perguntas"
+            accessibilityHint={
+              gameBlocked ? GAME_LIMIT_TEXT : 'Escolha uma pergunta para vocês dois responderem'
+            }
+            accessibilityState={{ disabled: gameButtonOff }}
+            disabled={gameButtonOff}
+            onPress={openPicker}
+            testID="composer-game"
+            style={({ pressed }) => [
+              styles.gameButton,
+              gameButtonOff && styles.sendOff,
+              pressed && pressedStyle(reduced),
+            ]}
+          >
+            <Ionicons name="dice-outline" size={22} color={colors.primary} />
+          </Pressable>
           <TextInput
             accessibilityLabel="Mensagem"
             value={text}
@@ -505,20 +575,12 @@ export default function ChatScreen() {
       </KeyboardAvoidingView>
 
       {id ? (
-        <GameSheet
+        <GameQuestionPicker
           visible={gameOpen}
           onClose={() => setGameOpen(false)}
-          otherName={person}
           games={games}
           catalog={catalog}
-          loading={gamesLoading}
-          loadError={gamesError}
           onSend={onSendGame}
-          onAnswer={onAnswerGame}
-          onSafety={() => {
-            setGameOpen(false);
-            setMenu(true);
-          }}
         />
       ) : null}
 
@@ -637,6 +699,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   sendOff: { opacity: 0.45 },
+  gameButton: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  gamesError: { marginTop: spacing.sm },
   pending: {
     flexDirection: 'row',
     alignItems: 'center',

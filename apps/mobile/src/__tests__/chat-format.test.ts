@@ -13,6 +13,7 @@ import {
   unreadBadge,
 } from '@/lib/chat-format';
 import type { MatchSummary } from '@/lib/discovery';
+import type { Game } from '@/lib/game-rules';
 
 // Horários em UTC; Recife = UTC-3. "Agora" = 22/12/2026 (ter) 15:00 em Recife.
 const NOW = new Date('2026-12-22T18:00:00Z');
@@ -70,7 +71,13 @@ describe('chatItems', () => {
       NOW,
     );
     expect(
-      items.map((i) => (i.kind === 'day' ? i.label : `${i.key}:${i.mine}:${i.lastOfGroup}`)),
+      items.map((i) =>
+        i.kind === 'message'
+          ? `${i.key}:${i.mine}:${i.lastOfGroup}`
+          : i.kind === 'day'
+            ? i.label
+            : i.key,
+      ),
     ).toEqual(['Ontem', '1:true:false', '2:true:true', '3:false:true', 'Hoje', '4:false:true']);
   });
 
@@ -81,6 +88,89 @@ describe('chatItems', () => {
 
   it('lista vazia não gera separador', () => {
     expect(chatItems([], 'eu', NOW)).toEqual([]);
+  });
+});
+
+const gameAt = (id: string, at: string, over: Partial<Game> = {}): Game => ({
+  game_id: id,
+  question_key: `k-${id}`,
+  question: `Pergunta ${id}`,
+  sent_by_me: false,
+  status: 'aguardando',
+  my_answer: null,
+  other_answer: null,
+  pending_for_me: true,
+  created_at: at,
+  expires_at: '2026-12-29T12:00:00Z',
+  revealed_at: null,
+  ...over,
+});
+const keys = (items: ReturnType<typeof chatItems>) =>
+  items.map((i) => (i.kind === 'day' ? `[${i.label}]` : i.key));
+
+describe('chatItems com jogos (M11-J, US-89 e D-28)', () => {
+  it('mensagem, jogo, mensagem: intercalados pelo created_at', () => {
+    const items = chatItems(
+      [msg(1, 'ela', '2026-12-22T12:00:00Z'), msg(2, 'eu', '2026-12-22T12:10:00Z')],
+      'eu',
+      NOW,
+      [gameAt('g1', '2026-12-22T12:05:00Z')],
+    );
+    expect(keys(items)).toEqual(['[Hoje]', '1', 'game-g1', '2']);
+  });
+
+  it('o jogo recebe separador de dia como as mensagens', () => {
+    const items = chatItems([msg(1, 'ela', '2026-12-22T12:00:00Z')], 'eu', NOW, [
+      gameAt('g1', '2026-12-21T12:00:00Z'),
+    ]);
+    expect(keys(items)).toEqual(['[Ontem]', 'game-g1', '[Hoje]', '1']);
+  });
+
+  it('a revelação não move o card (D-28): a posição é do created_at, não do revealed_at', () => {
+    const msgs = [msg(1, 'ela', '2026-12-22T12:00:00Z'), msg(2, 'eu', '2026-12-22T12:10:00Z')];
+    const open = chatItems(msgs, 'eu', NOW, [gameAt('g1', '2026-12-22T12:05:00Z')]);
+    const revealed = chatItems(msgs, 'eu', NOW, [
+      gameAt('g1', '2026-12-22T12:05:00Z', {
+        status: 'revelada',
+        my_answer: 'a',
+        other_answer: 'b',
+        pending_for_me: false,
+        revealed_at: '2026-12-22T17:00:00Z',
+      }),
+    ]);
+    expect(keys(revealed)).toEqual(keys(open));
+  });
+
+  it('empate no horário: mensagem antes do jogo; entre jogos, pelo id', () => {
+    const t = '2026-12-22T12:00:00Z';
+    const items = chatItems([msg(7, 'ela', t)], 'eu', NOW, [gameAt('gb', t), gameAt('ga', t)]);
+    expect(keys(items)).toEqual(['[Hoje]', '7', 'game-ga', 'game-gb']);
+  });
+
+  it('jogo repetido na recarga (sinal duas vezes) vira um card só, com a versão mais nova', () => {
+    const items = chatItems([], 'eu', NOW, [
+      gameAt('g1', '2026-12-22T12:00:00Z'),
+      gameAt('g1', '2026-12-22T12:00:00Z', { my_answer: 'nova', pending_for_me: false }),
+    ]);
+    expect(keys(items)).toEqual(['[Hoje]', 'game-g1']);
+    expect(items[1]).toMatchObject({ kind: 'game', game: { my_answer: 'nova' } });
+  });
+
+  it('um card no meio encerra a sequência: a mensagem antes dele mostra a hora', () => {
+    const items = chatItems(
+      [msg(1, 'ela', '2026-12-22T12:00:00Z'), msg(2, 'ela', '2026-12-22T12:10:00Z')],
+      'eu',
+      NOW,
+      [gameAt('g1', '2026-12-22T12:05:00Z')],
+    );
+    expect(items[1]).toMatchObject({ key: '1', lastOfGroup: true });
+    expect(items[3]).toMatchObject({ key: '2', lastOfGroup: true });
+  });
+
+  it('ids numéricos de mensagem ordenam como número no empate (2 antes de 10)', () => {
+    const t = '2026-12-22T12:00:00Z';
+    const items = chatItems([msg(10, 'ela', t), msg(2, 'ela', t)], 'eu', NOW);
+    expect(keys(items)).toEqual(['[Hoje]', '2', '10']);
   });
 });
 

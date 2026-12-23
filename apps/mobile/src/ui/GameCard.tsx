@@ -1,27 +1,39 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance,
+  type TextInputProps,
+} from 'react-native';
 import {
   answerError,
   cleanAnswer,
   GAME_ANSWER_MAX,
   gameView,
+  visibleGame,
   type Game,
   type GameView,
 } from '@/lib/game-rules';
-import { Button } from './Button';
+import { Button, IconButton } from './Button';
 import { ErrorText, Field } from './components';
-import { colors, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 
 export interface GameCardProps {
   /**
-   * Só os campos que a tela usa. De propósito não há nada de moderação: o servidor não manda, e a
-   * espera tem de ser idêntica para "não respondeu", "em revisão" e "oculta" (GK #41 P2).
+   * Linha do get_icebreaker_games. De propósito não há nada de moderação: o servidor não manda, e a
+   * espera tem de ser idêntica para "não respondeu", "em revisão" e "oculta" (GK #41 P2, US-91).
    */
-  game: Pick<Game, 'game_id' | 'question' | 'sent_by_me' | 'status' | 'my_answer' | 'other_answer'>;
+  game: Game;
   otherName: string;
   /** Envia a resposta; resolve com `null` (deu certo) ou a mensagem de erro pt-BR. */
   onAnswer?: (gameId: string, answer: string) => Promise<string | null>;
+  /** Menu do card: abre "Segurança" (denunciar, desfazer match, bloquear). */
+  onSafety?: () => void;
+  /** O campo do card ganhou foco (a tela rola até o card, acima do teclado). */
+  onFieldFocus?: TextInputProps['onFocus'];
 }
 
 const VIEW_ICON: Record<GameView, keyof typeof Ionicons.glyphMap> = {
@@ -31,8 +43,20 @@ const VIEW_ICON: Record<GameView, keyof typeof Ionicons.glyphMap> = {
   expirada: 'time-outline',
 };
 
-/** Card de uma pergunta do jogo: responder → aguardando → revelada (ou expirada). */
-export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
+/**
+ * Card do jogo de perguntas DENTRO da conversa (M11-J, D-27): fica na linha do tempo na posição do
+ * `created_at` e é atualizado no lugar (D-28). Responder → aguardando → revelada (ou encerrado).
+ * TalkBack lê em ordem: título "Jogo de perguntas" (header), quem perguntou, a pergunta, o estado e
+ * a ação. Depois de responder, o foco vai para o estado novo do card.
+ */
+export function GameCard({
+  game: raw,
+  otherName,
+  onAnswer,
+  onSafety,
+  onFieldFocus,
+}: GameCardProps) {
+  const game = visibleGame(raw);
   const view = gameView(game);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -40,6 +64,15 @@ export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
   const [error, setError] = useState<string | null>(null);
   const who = game.sent_by_me ? 'Você perguntou' : `${otherName} perguntou`;
   const count = cleanAnswer(draft).length;
+
+  // foco depois de responder: o campo some e o TalkBack iria para o topo da tela
+  const stateRef = useRef<HostInstance>(null);
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!answered.current || view === 'responder') return;
+    answered.current = false;
+    if (stateRef.current) AccessibilityInfo.sendAccessibilityEvent(stateRef.current, 'focus');
+  }, [view]);
 
   async function submit() {
     if (!onAnswer || sendingRef.current) return;
@@ -51,10 +84,17 @@ export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
     sendingRef.current = true;
     setSending(true);
     setError(null);
+    // marcado antes: a recarga dentro de onAnswer já troca o estado do card
+    answered.current = true;
     try {
       const err = await onAnswer(game.game_id, cleanAnswer(draft));
-      if (err) setError(err);
-      else setDraft('');
+      if (err) {
+        answered.current = false;
+        setError(err);
+      } else setDraft('');
+    } catch (e) {
+      answered.current = false;
+      throw e;
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -65,17 +105,36 @@ export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
     <View style={styles.card} testID={`game-${view}`}>
       <View style={styles.head}>
         <Ionicons
-          name={VIEW_ICON[view]}
+          name="dice-outline"
           size={18}
           color={colors.primary}
           accessibilityElementsHidden
           importantForAccessibility="no"
         />
-        <Text style={styles.who}>{who}</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          Jogo de perguntas
+        </Text>
+        {onSafety ? (
+          <IconButton
+            icon="ellipsis-horizontal"
+            accessibilityLabel="Opções do jogo: denunciar ou bloquear"
+            onPress={onSafety}
+          />
+        ) : null}
       </View>
-      <Text accessibilityRole="header" style={styles.question}>
-        {game.question}
-      </Text>
+      <Text style={styles.who}>{who}</Text>
+      <Text style={styles.question}>{game.question}</Text>
+
+      <View ref={stateRef} style={styles.state} accessible accessibilityLiveRegion="polite">
+        <Ionicons
+          name={VIEW_ICON[view]}
+          size={16}
+          color={colors.text}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+        <Text style={styles.stateText}>{STATE_TEXT[view](otherName)}</Text>
+      </View>
 
       {view === 'responder' ? (
         <>
@@ -83,6 +142,7 @@ export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
             label="Sua resposta"
             value={draft}
             onChangeText={setDraft}
+            onFocus={onFieldFocus}
             multiline
             maxLength={GAME_ANSWER_MAX + 20}
             placeholder="Escreva do seu jeito"
@@ -99,7 +159,7 @@ export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
           </Text>
           {error ? <ErrorText>{error}</ErrorText> : null}
           <Button
-            title="Responder"
+            title="Enviar resposta"
             icon="send"
             onPress={() => void submit()}
             loading={sending}
@@ -109,32 +169,30 @@ export function GameCard({ game, otherName, onAnswer }: GameCardProps) {
       ) : null}
 
       {view === 'aguardando' ? (
-        <>
-          <Answer label="Sua resposta (enviada)" text={game.my_answer} />
-          <View style={styles.wait} accessible accessibilityLiveRegion="polite">
-            <Text style={styles.waitText}>
-              {`Aguardando ${otherName}. As duas respostas aparecem ao mesmo tempo para vocês dois.`}
-            </Text>
-          </View>
-        </>
+        <Answer label="Sua resposta (enviada)" text={game.my_answer} />
       ) : null}
 
       {view === 'revelada' ? (
-        <>
+        <View style={styles.pair}>
           <Answer label="Você" text={game.my_answer} />
           <Answer label={otherName} text={game.other_answer} highlight />
-        </>
+        </View>
       ) : null}
 
-      {view === 'expirada' ? (
-        <>
-          {game.my_answer ? <Answer label="Sua resposta" text={game.my_answer} /> : null}
-          <Text style={styles.hint}>O prazo desta pergunta acabou sem as duas respostas.</Text>
-        </>
+      {view === 'expirada' && game.my_answer ? (
+        <Answer label="Sua resposta" text={game.my_answer} />
       ) : null}
     </View>
   );
 }
+
+/** Estado do card, do meu ponto de vista. A espera nunca diz por que a outra resposta não veio. */
+const STATE_TEXT: Record<GameView, (other: string) => string> = {
+  responder: () => 'Aguardando você',
+  aguardando: (other) => `Aguardando ${other}. As duas respostas aparecem juntas.`,
+  revelada: () => 'Respostas reveladas',
+  expirada: () => 'Jogo encerrado. O prazo acabou sem as duas respostas.',
+};
 
 function Answer({
   label,
@@ -160,27 +218,36 @@ function Answer({
 
 const styles = StyleSheet.create({
   card: {
+    alignSelf: 'stretch',
     gap: spacing.sm,
     padding: spacing.md,
+    marginVertical: spacing.xs,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.card,
+    borderWidth: 1.5,
+    borderColor: colors.primarySoft,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  title: { ...type.smallStrong, color: colors.primary, flex: 1 },
   who: { ...type.caption, color: colors.muted },
   question: { ...type.subheading, color: colors.text },
-  counter: { ...type.caption, color: colors.muted, alignSelf: 'flex-end' },
-  counterOver: { color: colors.error },
-  hint: { ...type.small, color: colors.muted },
-  wait: {
-    padding: spacing.sm + 4,
+  state: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.sm,
     borderRadius: radii.md,
     backgroundColor: colors.skeleton,
   },
-  waitText: { ...type.small, color: colors.text },
+  stateText: { ...type.small, color: colors.text, flex: 1 },
+  counter: { ...type.caption, color: colors.muted, alignSelf: 'flex-end' },
+  counterOver: { color: colors.error },
+  hint: { ...type.small, color: colors.muted },
+  // lado a lado; com fonte grande cada resposta desce para a própria linha
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   answer: {
+    flexGrow: 1,
+    flexBasis: 140,
     gap: spacing.xxs,
     padding: spacing.sm + 4,
     borderRadius: radii.md,
