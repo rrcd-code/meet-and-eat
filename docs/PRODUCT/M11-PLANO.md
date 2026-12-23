@@ -173,7 +173,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
 - ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
 - ~~OQ-M11-13~~ **Respondida (D-30):** "Sim, esconder também": com cozinhas ou horários ocultos, os motivos do score correspondentes ("Vocês dois curtem…", "Ambos livres…") também somem para quem vê. Servidor, no PR M11-C3.
-- OPEN QUESTION **OQ-M11-14:** o motivo "Vocês têm restaurante favorito em comum" aparece no Descobrir, antes do match (já era assim antes do M11; agora respeita `common_favorites`, M11-C3). Revela que existe um favorito em comum, não qual. Deve esperar o match, como a lista (D-26)?
+- ~~OQ-M11-14~~ **Respondida (D-31):** "Pode aparecer antes": o motivo "Vocês têm restaurante favorito em comum" aparece no Descobrir antes do match (só a existência, não qual), respeitando `common_favorites` do candidato (M11-C3). A lista continua só após o match (D-26).
 
 ---
 
