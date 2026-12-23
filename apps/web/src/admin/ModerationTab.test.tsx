@@ -100,8 +100,10 @@ describe('Moderação de conteúdo (Marco 9)', () => {
     expect(within(rows[1]!).getByText('Resposta do perfil')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Texto de teste')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('…aaaa0001')).toHaveAttribute('title', U1);
-    // resposta do jogo não abre o perfil (o id é do jogo)
-    expect(within(rows[2]!).queryByRole('button', { name: /Ver conteúdo/ })).toBeNull();
+    // QA42-2: resposta do jogo também tem "Ver conta" (user_id é o autor)
+    expect(
+      within(rows[2]!).getByRole('button', { name: 'Ver conteúdo da conta …bbbb0002' }),
+    ).toBeInTheDocument();
     const review = within(table[1]!).getAllByRole('row');
     expect(within(review[1]!).getByText(/\d+ dias/)).toBeInTheDocument();
   });
@@ -109,18 +111,18 @@ describe('Moderação de conteúdo (Marco 9)', () => {
   it('liberar um pendente: confirmação com nota opcional e argumentos certos', async () => {
     const user = setup();
     await user.click(
-      await screen.findByRole('button', { name: 'Liberar resposta do perfil da conta …aaaa0001' }),
+      await screen.findByRole('button', { name: 'Aprovar resposta do perfil da conta …aaaa0001' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Liberar resposta do perfil' });
+    const dialog = screen.getByRole('dialog', { name: 'Aprovar resposta do perfil' });
     expect(within(dialog).getByText('Nota (opcional)')).toBeInTheDocument();
     expect(within(dialog).getByRole('textbox')).toHaveFocus();
-    await user.click(within(dialog).getByRole('button', { name: 'Liberar' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }));
     expect(mocked.moderateContent).toHaveBeenCalledWith(
       { kind: 'resposta', id: 'ans-1' },
       false,
       '',
     );
-    expect(await screen.findByText('Conteúdo liberado.')).toBeInTheDocument();
+    expect(await screen.findByText('Conteúdo aprovado.')).toBeInTheDocument();
     expect(mocked.listReviewQueue).toHaveBeenCalledTimes(2);
   });
 
@@ -147,11 +149,11 @@ describe('Moderação de conteúdo (Marco 9)', () => {
     mocked.moderateContent.mockRejectedValueOnce(new AdminError('content_unavailable'));
     const user = setup();
     const button = await screen.findByRole('button', {
-      name: 'Liberar resposta do perfil da conta …aaaa0001',
+      name: 'Aprovar resposta do perfil da conta …aaaa0001',
     });
     await user.click(button);
     const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Liberar' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/não está mais disponível/);
     await user.keyboard('{Escape}');
     // fecha de forma assíncrona; no CI lento a checagem imediata falhava (instável)
@@ -162,11 +164,11 @@ describe('Moderação de conteúdo (Marco 9)', () => {
   it('liberar revisão chama admin_clear_review com a nota', async () => {
     const user = setup();
     await user.click(
-      await screen.findByRole('button', { name: 'Liberar revisão da conta …aaaa0001' }),
+      await screen.findByRole('button', { name: 'Encerrar revisão da conta …aaaa0001' }),
     );
     const dialog = screen.getByRole('dialog', { name: 'Encerrar revisão da conta' });
     await user.type(within(dialog).getByRole('textbox'), 'Revisado');
-    await user.click(within(dialog).getByRole('button', { name: 'Liberar' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Encerrar revisão' }));
     expect(mocked.clearReview).toHaveBeenCalledWith(U1, 'Revisado');
     expect(await screen.findByText(/Revisão encerrada/)).toBeInTheDocument();
   });
@@ -175,10 +177,10 @@ describe('Moderação de conteúdo (Marco 9)', () => {
     mocked.clearReview.mockRejectedValueOnce(new AdminError('review_unavailable'));
     const user = setup();
     await user.click(
-      await screen.findByRole('button', { name: 'Liberar revisão da conta …aaaa0001' }),
+      await screen.findByRole('button', { name: 'Encerrar revisão da conta …aaaa0001' }),
     );
     const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Liberar' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Encerrar revisão' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Esta conta não está mais em revisão.',
     );
@@ -237,15 +239,93 @@ describe('Moderação de conteúdo (Marco 9)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await user.click(
-      screen.getByRole('button', { name: 'Liberar: Comentário enviado (curtida em foto)' }),
+      screen.getByRole('button', { name: 'Aprovar: Comentário enviado (curtida em foto)' }),
     );
-    dialog = screen.getByRole('dialog', { name: 'Liberar comentário da curtida' });
-    await user.click(within(dialog).getByRole('button', { name: 'Liberar' }));
+    dialog = screen.getByRole('dialog', { name: 'Aprovar comentário da curtida' });
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }));
     expect(mocked.moderateContent).toHaveBeenLastCalledWith(
       { kind: 'comentario', id: 'c-1' },
       false,
       '',
     );
+  });
+
+  it('QA42-2: "Ver conta" na resposta do jogo abre o conteúdo do autor', async () => {
+    const user = setup();
+    await user.click(
+      await screen.findByRole('button', { name: 'Ver conteúdo da conta …bbbb0002' }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Conteúdo da conta …bbbb0002' }),
+    ).toBeInTheDocument();
+    expect(mocked.getProfileContent).toHaveBeenCalledWith(U2);
+  });
+
+  it('QA42-4: aprovar conteúdo e encerrar revisão têm textos visíveis diferentes', async () => {
+    setup();
+    const tables = await screen.findAllByRole('table');
+    expect(within(tables[0]!).getAllByRole('button', { name: /^Aprovar / })).toHaveLength(2);
+    expect(within(tables[0]!).queryByText('Encerrar revisão')).toBeNull();
+    expect(within(tables[1]!).getByText('Encerrar revisão')).toBeInTheDocument();
+    expect(within(tables[1]!).queryByText('Aprovar')).toBeNull();
+    expect(screen.queryByText('Liberar')).toBeNull();
+  });
+
+  it('QA42-3: "Atualizar" renova o relógio do "Restam"', async () => {
+    const start = new Date('2026-12-20T12:00:00Z').getTime();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    try {
+      mocked.listReviewQueue.mockResolvedValue({
+        pending: [],
+        users_in_review: [
+          {
+            user_id: U1,
+            last_hide_at: '2026-12-19T12:00:00Z',
+            review_until: '2026-12-25T12:00:00Z',
+          },
+        ],
+      });
+      const user = setup();
+      const review = await screen.findByRole('table');
+      expect(within(review).getByText('5 dias')).toBeInTheDocument();
+      // dois dias depois, sem remontar a tela
+      vi.setSystemTime(start + 2 * 24 * 60 * 60 * 1000);
+      await user.click(screen.getByRole('button', { name: 'Atualizar' }));
+      expect(await within(screen.getByRole('table')).findByText('3 dias')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('QA #48 P3-2: voltar da conta renova a fila e o relógio do "Restam"', async () => {
+    const start = new Date('2026-12-20T12:00:00Z').getTime();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    try {
+      mocked.listReviewQueue.mockResolvedValue({
+        pending: [],
+        users_in_review: [
+          {
+            user_id: U1,
+            last_hide_at: '2026-12-19T12:00:00Z',
+            review_until: '2026-12-25T12:00:00Z',
+          },
+        ],
+      });
+      const user = setup();
+      expect(
+        await within(await screen.findByRole('table')).findByText('5 dias'),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Ver conteúdo da conta …aaaa0001' }));
+      await screen.findByRole('heading', { name: 'Conteúdo da conta …aaaa0001' });
+      vi.setSystemTime(start + 2 * 24 * 60 * 60 * 1000);
+      await user.click(screen.getByRole('button', { name: 'Voltar à moderação' }));
+      expect(await within(screen.getByRole('table')).findByText('3 dias')).toBeInTheDocument();
+      expect(mocked.listReviewQueue).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('abre direto no conteúdo quando vem da denúncia e volta à fila', async () => {

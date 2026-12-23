@@ -21,6 +21,7 @@ import {
 } from './lib/reservations';
 import { canDecideReservations, roleLabel, type PanelRole } from './lib/menu-view';
 import { canSeeTeam } from './lib/team-view';
+import { CoverBoard } from './panel/CoverBoard';
 import { LeaveRestaurant } from './panel/LeaveRestaurant';
 import { MenuBoard } from './panel/MenuBoard';
 import { MyInvitations } from './panel/MyInvitations';
@@ -43,7 +44,7 @@ interface Props {
   currentUserId?: string | null;
 }
 
-type Section = 'pedidos' | 'surpresas' | 'cardapio' | 'equipe';
+type Section = 'pedidos' | 'surpresas' | 'cardapio' | 'capa' | 'equipe';
 
 type Load<T> =
   { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T };
@@ -54,7 +55,14 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('pedidos');
   const [moderating, setModerating] = useState<string | null>(null);
+  // GK32-1: aviso de sucesso depois de sair de um restaurante; recebe o foco (o botão que abriu some)
+  const [leftNotice, setLeftNotice] = useState<string | null>(null);
+  const leftNoticeRef = useRef<HTMLParagraphElement>(null);
   const selectId = useId();
+
+  useEffect(() => {
+    if (leftNotice) leftNoticeRef.current?.focus();
+  }, [leftNotice]);
 
   const loadRestaurants = useCallback(() => {
     getOperatorRestaurants()
@@ -90,9 +98,17 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
     { value: 'pedidos', label: 'Pedidos' },
     { value: 'surpresas', label: 'Surpresas', badge: isAdmin ? 0 : pendingSurprises },
     { value: 'cardapio', label: 'Cardápio' },
+    { value: 'capa', label: 'Capa' },
     ...(canSeeTeam(role) ? [{ value: 'equipe' as const, label: 'Equipe' }] : []),
   ];
   const activeSection = sections.some((s) => s.value === section) ? section : 'pedidos';
+
+  function onLeft(name: string) {
+    setSection('pedidos');
+    setModerating(null);
+    setLeftNotice(name ? `Você saiu de ${name}.` : 'Você saiu do restaurante.');
+    loadRestaurants();
+  }
 
   const Container = isAdmin ? 'section' : 'main';
   return (
@@ -119,10 +135,7 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
                 restaurantName={current.name}
                 role={role}
                 currentUserId={currentUserId}
-                onLeft={() => {
-                  setSection('pedidos');
-                  loadRestaurants();
-                }}
+                onLeft={() => onLeft(current.name)}
               />
             ) : null}
           </div>
@@ -131,6 +144,12 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
           </button>
         </header>
       )}
+
+      {leftNotice ? (
+        <p ref={leftNoticeRef} tabIndex={-1} role="status" className="success">
+          {leftNotice}
+        </p>
+      ) : null}
 
       {isAdmin ? null : <MyInvitations onAccepted={() => loadRestaurants()} />}
 
@@ -190,6 +209,7 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
                 aria-label={s.badge ? `${s.label}, ${s.badge} aguardando decisão` : undefined}
                 onClick={() => {
                   setModerating(null);
+                  setLeftNotice(null);
                   setSection(s.value);
                 }}
               >
@@ -237,16 +257,25 @@ export function RestaurantPanel({ onSignOut, mode = 'operator', currentUserId = 
           {activeSection === 'cardapio' ? (
             <MenuBoard key={restaurantId} restaurantId={restaurantId} role={role} />
           ) : null}
+          {activeSection === 'capa' && current ? (
+            <CoverBoard
+              key={restaurantId}
+              restaurantId={restaurantId}
+              restaurantName={current.name}
+              role={role}
+              coverPath={current.cover_path ?? null}
+              coverHidden={current.cover_hidden === true}
+              coverHiddenReason={current.cover_hidden_reason ?? null}
+              onChanged={loadRestaurants}
+            />
+          ) : null}
           {activeSection === 'equipe' ? (
             <TeamBoard
               key={restaurantId}
               restaurantId={restaurantId}
               role={role}
               currentUserId={currentUserId}
-              onLeft={() => {
-                setSection('pedidos');
-                loadRestaurants();
-              }}
+              onLeft={() => onLeft(current?.name ?? '')}
             />
           ) : null}
         </>

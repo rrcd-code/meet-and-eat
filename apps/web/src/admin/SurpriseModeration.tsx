@@ -32,9 +32,21 @@ interface Props {
   backLabel?: string;
   /** Avisa quem abriu (ex.: recarregar a lista do painel). */
   onChanged?: () => void;
+  /** Nível do título (GK36-3): 2 na tela própria; embutida sob um h3 (denúncia), 4. Subtítulos usam +1. */
+  headingLevel?: 2 | 3 | 4;
 }
 
-export function SurpriseModeration({ surpriseId, onBack, backLabel, onChanged }: Props) {
+type Heading = 'h2' | 'h3' | 'h4' | 'h5';
+
+export function SurpriseModeration({
+  surpriseId,
+  onBack,
+  backLabel,
+  onChanged,
+  headingLevel = 2,
+}: Props) {
+  const Title = `h${headingLevel}` as Heading;
+  const Sub = `h${headingLevel + 1}` as Heading;
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,9 +108,9 @@ export function SurpriseModeration({ surpriseId, onBack, backLabel, onChanged }:
   return (
     <section className="board" aria-labelledby="moderacao-surpresa-titulo">
       <div className="toolbar">
-        <h2 id="moderacao-surpresa-titulo" ref={titleRef} tabIndex={-1}>
+        <Title id="moderacao-surpresa-titulo" ref={titleRef} tabIndex={-1}>
           Moderação da surpresa
-        </h2>
+        </Title>
         {onBack ? (
           <button type="button" className="secondary" onClick={onBack}>
             {backLabel ?? 'Voltar'}
@@ -125,7 +137,7 @@ export function SurpriseModeration({ surpriseId, onBack, backLabel, onChanged }:
           </button>
         </div>
       ) : null}
-      {load.state === 'ok' ? <Body s={load.data} busy={busy} onAction={open} /> : null}
+      {load.state === 'ok' ? <Body s={load.data} busy={busy} onAction={open} Sub={Sub} /> : null}
 
       {pending ? (
         <ConfirmDialog
@@ -164,10 +176,12 @@ export function SurpriseModeration({ surpriseId, onBack, backLabel, onChanged }:
 
 function Body({
   s,
+  Sub,
   busy,
   onAction,
 }: {
   s: AdminSurprise;
+  Sub: Heading;
   busy: boolean;
   onAction: (p: Pending, b: HTMLButtonElement) => void;
 }) {
@@ -223,7 +237,7 @@ function Body({
         ) : null}
       </dl>
 
-      <h3>Observações</h3>
+      <Sub>Observações</Sub>
       <ul className="moderation-notes">
         {notes.map((n) => (
           <li key={n.field}>
@@ -247,7 +261,7 @@ function Body({
         ))}
       </ul>
 
-      <h3>Histórico</h3>
+      <Sub>Histórico</Sub>
       {s.history.length === 0 ? (
         <p className="muted">Sem histórico.</p>
       ) : (

@@ -27,6 +27,24 @@ export function Dialog({ title, busy, onCancel, onSubmit, initialFocus, children
     target?.focus();
   }, [form, initialFocus]);
 
+  // CI-46: durante o envio o botão fica desabilitado e o navegador pode mandar o foco para o <body>. Ao terminar
+  // (ex.: erro do servidor), o foco volta para dentro do diálogo, e Esc funciona mesmo com o foco fora dele.
+  useEffect(() => {
+    if (busy || !form || form.contains(document.activeElement)) return;
+    form.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [busy, form]);
+
+  useEffect(() => {
+    if (!form) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || form.contains(document.activeElement)) return;
+      e.preventDefault();
+      if (!busy) onCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [form, busy, onCancel]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     onSubmit();

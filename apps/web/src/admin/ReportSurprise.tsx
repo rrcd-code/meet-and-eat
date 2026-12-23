@@ -1,6 +1,6 @@
 // Denúncia com contexto `surpresa` (US-50): cópia guardada na denúncia e atalho para a moderação da surpresa.
 // As duas leituras são auditadas no servidor; por isso só carregam quando o admin pede.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   adminGetReportSurprise,
   formatDateTime,
@@ -22,6 +22,15 @@ type Load =
 export function ReportSurprise({ reportId }: { reportId: string }) {
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [moderating, setModerating] = useState(false);
+  // GK36-3: ao fechar a moderação, o foco volta para "Moderar a surpresa atual"
+  const moderateButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (!moderating && returnFocus.current) {
+      returnFocus.current = false;
+      moderateButton.current?.focus();
+    }
+  }, [moderating]);
 
   function fetchSnapshot() {
     setLoad({ state: 'loading' });
@@ -85,7 +94,12 @@ export function ReportSurprise({ reportId }: { reportId: string }) {
             </dd>
           </dl>
           {load.data.surprise_id && !moderating ? (
-            <button type="button" className="secondary" onClick={() => setModerating(true)}>
+            <button
+              ref={moderateButton}
+              type="button"
+              className="secondary"
+              onClick={() => setModerating(true)}
+            >
               Moderar a surpresa atual
             </button>
           ) : null}
@@ -96,7 +110,11 @@ export function ReportSurprise({ reportId }: { reportId: string }) {
             <SurpriseModeration
               surpriseId={load.data.surprise_id}
               backLabel="Fechar moderação"
-              onBack={() => setModerating(false)}
+              headingLevel={4}
+              onBack={() => {
+                returnFocus.current = true;
+                setModerating(false);
+              }}
             />
           ) : null}
         </>

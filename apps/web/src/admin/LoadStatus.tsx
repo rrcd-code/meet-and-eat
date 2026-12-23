@@ -26,15 +26,16 @@ export function LoadStatus<T>({ load, loadingText, emptyText, isEmpty, onRetry }
 
 export function Notice({ notice }: { notice: { kind: 'ok' | 'error'; text: string } | null }) {
   return (
-    <div aria-live="polite">
-      {notice ? (
-        <p
-          className={notice.kind === 'ok' ? 'success' : 'error'}
-          role={notice.kind === 'error' ? 'alert' : undefined}
-        >
+    <>
+      {/* QA #48 P3-3: erro com role="alert" fora da região polite (sem região aninhada) */}
+      <div aria-live="polite">
+        {notice?.kind === 'ok' ? <p className="success">{notice.text}</p> : null}
+      </div>
+      {notice?.kind === 'error' ? (
+        <p className="error" role="alert">
           {notice.text}
         </p>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -20,6 +20,10 @@ vi.mock('./lib/team', async () => ({
   removeMember: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./lib/surprises', async () => (await import('./panel/surprise-mocks')).surpriseLibMock());
+vi.mock('./lib/cover', async () => ({
+  ...(await vi.importActual<typeof import('./lib/cover-view')>('./lib/cover-view')),
+  signedCoverUrl: vi.fn(async (p: string) => `https://example.test/${p}`),
+}));
 vi.mock('./lib/menu', async () => ({
   ...(await vi.importActual<typeof import('./lib/menu-view')>('./lib/menu-view')),
   getMenu: vi.fn().mockResolvedValue([]),
@@ -389,7 +393,7 @@ describe('Papéis no painel (M8A-10)', () => {
       within(nav)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Pedidos', 'Surpresas', 'Cardápio']);
+    ).toEqual(['Pedidos', 'Surpresas', 'Cardápio', 'Capa']);
   });
 
   it('sem papel na resposta: menor privilégio (só leitura)', async () => {
@@ -413,7 +417,7 @@ describe('Papéis no painel (M8A-10)', () => {
         within(nav)
           .getAllByRole('button')
           .map((b) => b.textContent),
-      ).toEqual(['Pedidos', 'Surpresas', 'Cardápio', 'Equipe']);
+      ).toEqual(['Pedidos', 'Surpresas', 'Cardápio', 'Capa', 'Equipe']);
       await userEvent.setup().click(within(nav).getByRole('button', { name: 'Cardápio' }));
       expect(await screen.findByText(/cardápio está vazio/)).toBeInTheDocument();
       expect(within(nav).getByRole('button', { name: 'Cardápio' })).toHaveAttribute(
@@ -440,6 +444,55 @@ describe('Papéis no painel (M8A-10)', () => {
       expect(await screen.findByText(/Nenhum restaurante vinculado/)).toBeInTheDocument();
     },
   );
+
+  it('GK32-1: depois de sair, aviso de sucesso recebe o foco e some ao trocar de seção', async () => {
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'gerente' },
+      { restaurant_id: 'r2', name: 'Forno Fictício', member_role: 'dono' },
+    ]);
+    render(<RestaurantPanel onSignOut={vi.fn()} currentUserId="me" />);
+    await screen.findByRole('table');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Sair deste restaurante' }));
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r2', name: 'Forno Fictício', member_role: 'dono' },
+    ]);
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Sair do restaurante' }),
+    );
+    const notice = await screen.findByText('Você saiu de Cozinha Mar.');
+    expect(notice).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(notice).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Cardápio' }));
+    expect(screen.queryByText('Você saiu de Cozinha Mar.')).toBeNull();
+  });
+
+  it('seção Capa (M10-C): dono vê a capa atual e o campo de troca; funcionário só vê', async () => {
+    const PATH = 'r1/cccccccc-cccc-4ccc-8ccc-cccccccc0003.jpg';
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'dono', cover_path: PATH },
+    ]);
+    const { unmount } = render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Capa' }));
+    expect(await screen.findByRole('img', { name: 'Capa de Cozinha Mar' })).toHaveAttribute(
+      'src',
+      `https://example.test/${PATH}`,
+    );
+    expect(screen.getByLabelText('Trocar a capa')).toBeInTheDocument();
+    unmount();
+
+    mocked.getOperatorRestaurants.mockResolvedValue([
+      { restaurant_id: 'r1', name: 'Cozinha Mar', member_role: 'funcionario', cover_path: PATH },
+    ]);
+    render(<RestaurantPanel onSignOut={vi.fn()} />);
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Capa' }));
+    expect(await screen.findByRole('img', { name: 'Capa de Cozinha Mar' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Trocar a capa')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remover capa' })).toBeNull();
+  });
 
   it('dono não vê "Sair deste restaurante" no cabeçalho (sai pela Equipe, com a trava do último dono)', async () => {
     render(<RestaurantPanel onSignOut={vi.fn()} currentUserId="me" />);

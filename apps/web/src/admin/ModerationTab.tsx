@@ -40,9 +40,15 @@ export function ModerationTab({ initialUserId }: { initialUserId: string | null 
   const { load, reload, retry } = useLoad(listReviewQueue);
   const [pendingPage, setPendingPage] = useState(1);
   const [reviewPage, setReviewPage] = useState(1);
+  // QA42-3: relógio do "Restam" renovado a cada recarga ("Atualizar", ação concluída ou volta da conta)
+  const [now, setNow] = useState(() => new Date());
+  const refresh = useCallback(() => {
+    setNow(new Date());
+    reload();
+  }, [reload]);
   const actions = useModerationActions((text) => {
     setNotice({ kind: 'ok', text });
-    reload();
+    refresh();
   });
 
   const openContent = (id: string, button: HTMLButtonElement) => {
@@ -56,9 +62,11 @@ export function ModerationTab({ initialUserId }: { initialUserId: string | null 
       {userId ? (
         <ContentView
           userId={userId}
-          onChanged={reload}
+          onChanged={refresh}
           onBack={() => {
             setUserId(null);
+            // QA #48 P3-2: a volta da conta também renova a fila e o relógio do "Restam"
+            refresh();
             requestAnimationFrame(() => openButton.current?.focus());
           }}
         />
@@ -66,7 +74,7 @@ export function ModerationTab({ initialUserId }: { initialUserId: string | null 
       <section className="board" aria-labelledby="moderacao-titulo" hidden={userId !== null}>
         <div className="toolbar">
           <h2 id="moderacao-titulo">Moderação de conteúdo</h2>
-          <button type="button" className="secondary" onClick={reload}>
+          <button type="button" className="secondary" onClick={refresh}>
             Atualizar
           </button>
         </div>
@@ -95,6 +103,7 @@ export function ModerationTab({ initialUserId }: { initialUserId: string | null 
             />
             <ReviewList
               users={load.data.users_in_review}
+              now={now}
               page={reviewPage}
               onPage={setReviewPage}
               busy={actions.busy}
@@ -143,7 +152,7 @@ function useModerationActions(onDone: (text: string) => void) {
         text = 'Revisão encerrada. Conteúdo já pendente continua na fila.';
       } else {
         await moderateContent(action.target, action.hide, note);
-        text = action.hide ? 'Conteúdo ocultado.' : 'Conteúdo liberado.';
+        text = action.hide ? 'Conteúdo ocultado.' : 'Conteúdo aprovado.';
       }
       setPending(null);
       onDone(text);
@@ -169,9 +178,9 @@ function useModerationActions(onDone: (text: string) => void) {
             ? 'Encerrar revisão da conta'
             : hide
               ? `Ocultar ${pending.what.toLowerCase()}`
-              : `Liberar ${pending.what.toLowerCase()}`
+              : `Aprovar ${pending.what.toLowerCase()}`
         }
-        confirmLabel={pending.kind === 'clear' ? 'Liberar' : hide ? 'Ocultar' : 'Liberar'}
+        confirmLabel={pending.kind === 'clear' ? 'Encerrar revisão' : hide ? 'Ocultar' : 'Aprovar'}
         danger={hide}
         busy={busy}
         error={error}
@@ -262,7 +271,7 @@ function PendingList({
                         <button
                           type="button"
                           disabled={busy}
-                          aria-label={`Liberar ${what.toLowerCase()} da conta ${shortId(item.user_id)}`}
+                          aria-label={`Aprovar ${what.toLowerCase()} da conta ${shortId(item.user_id)}`}
                           onClick={(e) =>
                             onAction(
                               { kind: 'moderate', target, hide: false, what, text: item.text },
@@ -270,7 +279,7 @@ function PendingList({
                             )
                           }
                         >
-                          Liberar
+                          Aprovar
                         </button>
                         <button
                           type="button"
@@ -286,16 +295,15 @@ function PendingList({
                         >
                           Ocultar
                         </button>
-                        {item.kind !== 'jogo_resposta' ? (
-                          <button
-                            type="button"
-                            className="link"
-                            aria-label={`Ver conteúdo da conta ${shortId(item.user_id)}`}
-                            onClick={(e) => onOpenContent(item.user_id, e.currentTarget)}
-                          >
-                            Ver conta
-                          </button>
-                        ) : null}
+                        {/* QA42-2: também no jogo (user_id é o autor da resposta) */}
+                        <button
+                          type="button"
+                          className="link"
+                          aria-label={`Ver conteúdo da conta ${shortId(item.user_id)}`}
+                          onClick={(e) => onOpenContent(item.user_id, e.currentTarget)}
+                        >
+                          Ver conta
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -315,6 +323,7 @@ function PendingList({
 // ---------------------------------------------------------------------------
 function ReviewList({
   users,
+  now,
   page,
   onPage,
   busy,
@@ -322,10 +331,9 @@ function ReviewList({
   onOpenContent,
 }: ListProps & {
   users: UserInReview[];
+  now: Date;
 }) {
   const current = paginate(users, page);
-  // relógio fixo por montagem (render puro); "Atualizar" recarrega a lista
-  const [now] = useState(() => new Date());
   return (
     <section className="board" aria-labelledby="revisao-titulo">
       <h3 id="revisao-titulo">Contas em revisão ({current.total})</h3>
@@ -366,12 +374,12 @@ function ReviewList({
                         type="button"
                         className="secondary"
                         disabled={busy}
-                        aria-label={`Liberar revisão da conta ${shortId(u.user_id)}`}
+                        aria-label={`Encerrar revisão da conta ${shortId(u.user_id)}`}
                         onClick={(e) =>
                           onAction({ kind: 'clear', userId: u.user_id }, e.currentTarget)
                         }
                       >
-                        Liberar
+                        Encerrar revisão
                       </button>
                       <button
                         type="button"
@@ -562,7 +570,7 @@ function ContentBody({
               type="button"
               className={r.hidden ? undefined : 'danger'}
               disabled={busy}
-              aria-label={`${r.hidden ? 'Liberar' : 'Ocultar'}: ${r.label}`}
+              aria-label={`${r.hidden ? 'Aprovar' : 'Ocultar'}: ${r.label}`}
               onClick={(e) =>
                 onAction(
                   {
@@ -576,7 +584,7 @@ function ContentBody({
                 )
               }
             >
-              {r.hidden ? 'Liberar' : 'Ocultar'}
+              {r.hidden ? 'Aprovar' : 'Ocultar'}
             </button>
           </div>
         </li>
