@@ -208,3 +208,18 @@ Migração `20261223020000_m10a_reads_signals_cover.sql`; testes `16_m10a_reads_
 | M10A-OQ-01 | OPEN QUESTION | Tirar `messages` da publicação do Realtime quando o app passar a usar só o sinal (M10-B)? (PROPOSTA: sim, no PR seguinte ao do app, para uma única regra de tempo real.) |
 | M10A-OQ-02 | OPEN QUESTION | Ordenar a lista de conversas pela última mensagem em vez da data do match? (Hoje a ordem não mudou; o app pode ordenar por `last_message_at`.) |
 
+## D-25 — Decisões do dono (2026-12-23) e M10-E (backend)
+
+Migração `20261223030000_m10e_db_hardening.sql`; pgTAP `17_m10e_db_hardening.test.sql`; corridas `supabase/tests/concurrency/gk32_accept_inviter_race.sh` e `gk37_delete_lock_order.sh` (fora do CI, como o `d20_revoke_race.sh`).
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D25-01 | CONFIRMADO (dono, 2026-12-23) | M10-01: o contador diário de curtidas guarda só o dia atual de Recife; os anteriores saem na limpeza diária (L-33 resolvido). |
+| D25-02 | CONFIRMADO (dono, 2026-12-23) | M10-03 / L-39: a administração continua lendo o conteúdo de qualquer conta e surpresa sem denúncia, com auditoria de cada leitura. Sem migração. |
+| D25-03 | CONFIRMADO (dono, 2026-12-23) | L-04: gênero continua obrigatório no cadastro. A validade da base legal continua com o jurídico. |
+| D25-04 | CONFIRMADO (dono, 2026-12-23) — só registro | Próximo foco: notificações push (FCM; o projeto Firebase gratuito é criado pelo usuário), perfil completo do candidato (com revisão de privacidade), testes no aparelho (TalkBack) e preparação da publicação paga (gasto exige aprovação explícita). Nada implementado. |
+| M10E-01 | PROPOSTA (GK #32 P3-2; fecha GK31-1) | `accept_restaurant_invitation` trava, antes de reconferir, os perfis de quem convidou e de quem aceita (em ordem de id, `for no key update`) e o vínculo de quem convidou (`for share`). Ordem convite → restaurante → perfis → vínculo. Saída, desvínculo ou suspensão concorrentes: ou esperam o aceite (que vale, pois a pessoa ainda era dona) ou fazem o aceite esperar e recusar com `invitation_unavailable` (neutro). GK31-1 já estava feito no M8-B (M8A-12). Sem mudança de contrato. |
+| M10E-02 | PROPOSTA (GK #37, GK37-1) | Ordem das travas ao excluir a conta ou quando ela deixa de estar ativa: novo gatilho `profiles_0_lock_order_on_status` (roda primeiro, ordem alfabética) trava matches ativos (só na exclusão) e depois os pedidos envolvidos (das surpresas abertas, os propostos pela conta com nome e os pendentes/confirmados dos matches), cada grupo em ordem de id. Fica igual à do resto do banco (match → pedido → surpresa). Na `main` a exclusão dava deadlock com a revogação da surpresa e com desfazer match (provado pelo `gk37_delete_lock_order.sh`). Quem perde a corrida recebe o erro neutro de sempre (`surprise_unavailable`, `match not found`). |
+| M10E-03 | CONFIRMADO (D-25) + forma PROPOSTA | `purge_expired` apaga `daily_like_counters` com `day < recife_day(now())`; nova chave `daily_like_counters` nas contagens e `periods.daily_like_counters = 'dia_atual'` no audit_log. |
+| M10E-OQ-01 | OPEN QUESTION | As corridas de duas/três sessões (`concurrency/*.sh`) continuam fora do CI (QA37-1). Ligar um job opcional no CI que rode os três scripts contra o `supabase db start`? |
+
