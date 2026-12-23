@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(187);
+select plan(199);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher (vê B) · B homem com áudio · B2 homem com áudio (exclusão de conta) · C, D homens com match com A
@@ -87,8 +87,8 @@ select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-0000000
 select throws_ok($$ select public.audio_begin_upload('prato_viagem') $$, '42501', null, 'operador não grava áudio');
 reset role;
 insert into ref (k, t) select 'b_staging', staging_path from private.audio_uploads where profile_id = 'b1000000-0000-4000-8000-00000000000b';
-select results_eq($$ select op, ref_kind, next_attempt_at = now() + interval '1 hour' from private.storage_jobs where path = (select t from ref where k = 'b_staging') $$,
-  $$ values ('delete'::text, 'staging'::text, true) $$, 'staging agenda a própria exclusão em 1 h');
+select results_eq($$ select op, ref_kind, next_attempt_at = now() + interval '70 minutes' from private.storage_jobs where path = (select t from ref where k = 'b_staging') $$,
+  $$ values ('delete'::text, 'staging'::text, true) $$, 'staging agenda a própria exclusão em 1 h 10 min (folga após o limite de 1 h)');
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select throws_ok($$ select public.audio_finalize('b1000000-0000-4000-8000-00000000000a', (select t from ref where k = 'b_staging'), 'final/b1000000-0000-4000-8000-00000000000a/a.m4a', 3000) $$, 'P0001', 'audio_upload_expired', 'staging de outra pessoa');
@@ -399,7 +399,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 insert into ref (k, t) values ('b_st4', public.audio_begin_upload('prato_viagem'));
 reset role;
-update private.audio_uploads set created_at = now() - interval '61 minutes' where staging_path = (select t from ref where k = 'b_st4');
+update private.audio_uploads set created_at = now() - interval '71 minutes' where staging_path = (select t from ref where k = 'b_st4');
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select throws_ok($$ select public.audio_finalize('b1000000-0000-4000-8000-00000000000b', (select t from ref where k = 'b_st4'), 'final/b1000000-0000-4000-8000-00000000000b/a4.m4a', 9000) $$, 'P0001', 'audio_upload_expired', 'staging com mais de 1 h não finaliza');
@@ -544,25 +544,65 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
 select is((select count(*)::int from public.get_icebreaker_games((select id from ref where k = 'ar')) where game_id = (select id from ref where k = 'g6')), 0, 'jogo oculto some para os dois');
 select throws_ok($$ select public.answer_icebreaker((select id from ref where k = 'g6'), 'oi') $$, 'P0001', 'game_unavailable', 'e não aceita resposta');
+reset role;
+select results_eq($$ select private.in_review('b1000000-0000-4000-8000-00000000000a'), private.in_review('b1000000-0000-4000-8000-000000000004') $$, $$ values (false, false) $$,
+  'ocultar o jogo inteiro não põe ninguém em revisão (nem quem enviou nem quem respondeu)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select lives_ok($$ insert into ref (k, id) values ('gc', public.send_icebreaker((select id from ref where k = 'ac'), 'pimenta')) $$, 'jogo no match A–C');
-select is(public.answer_icebreaker((select id from ref where k = 'gc'), 'Até a malagueta'), 'aberta', 'A (em revisão após o jogo oculto) responde');
+select is(public.answer_icebreaker((select id from ref where k = 'gc'), 'Até a malagueta'), 'aberta', 'A responde');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
-select is(public.answer_icebreaker((select id from ref where k = 'gc'), 'Só a do reino'), 'revelada', 'C responde e revela');
-select results_eq($$ select other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) $$,
-  $$ values (null::text, true) $$, 'resposta de quem está em revisão fica pendente: o outro não vê');
+select is(public.answer_icebreaker((select id from ref where k = 'gc'), 'Resposta ofensiva de C'), 'revelada', 'C responde algo ofensivo e revela');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
-select ok(exists (select 1 from jsonb_array_elements((public.admin_list_review_queue())->'pending') x
-  where x->>'kind' = 'jogo_resposta' and x->>'id' = (select id from ref where k = 'gc')::text), 'resposta do jogo na fila de revisão');
-select throws_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc'), true, 'x') $$, 'P0001', 'invalid_action', 'jogo_resposta só aprova');
-select lives_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc'), false) $$, 'admin aprova');
+select throws_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc'), true, 'ofensivo') $$, 'P0001', 'content_unavailable',
+  'ocultar resposta exige o autor');
+select throws_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc'), true, 'x', 'b1000000-0000-4000-8000-000000000004') $$, 'P0001', 'content_unavailable',
+  'autor precisa ser do match');
+select lives_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc'), true, 'ofensivo', 'b1000000-0000-4000-8000-00000000000c') $$, 'admin oculta só a resposta de C');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select results_eq($$ select my_answer, other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) where game_id = (select id from ref where k = 'gc') $$,
+  $$ values ('Até a malagueta'::text, null::text, true) $$, 'A não vê mais a resposta de C; a própria continua');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
-select results_eq($$ select other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) $$,
-  $$ values ('Até a malagueta'::text, false) $$, 'aprovada: o outro vê');
+select results_eq($$ select other_answer from public.get_icebreaker_games((select id from ref where k = 'ac')) where game_id = (select id from ref where k = 'gc') $$,
+  $$ values ('Até a malagueta'::text) $$, 'C continua vendo a resposta de A (não ocultada)');
+reset role;
+select results_eq($$ select private.in_review('b1000000-0000-4000-8000-00000000000c'), private.in_review('b1000000-0000-4000-8000-00000000000a') $$, $$ values (true, false) $$,
+  'QA #41 P2: só o autor da resposta ocultada entra em revisão');
+select results_eq($$ select metadata->>'owner_id', metadata->>'admin_id', actor_id::text from public.audit_log
+  where action = 'content_hidden' and entity = 'icebreaker_games' and metadata->>'kind' = 'jogo_resposta' $$,
+  $$ values ('b1000000-0000-4000-8000-00000000000c'::text, 'b1000000-0000-4000-8000-000000000009'::text, 'b1000000-0000-4000-8000-000000000009'::text) $$, 'auditoria com o autor e o admin');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'g1'), true, 'teste de revisão', 'b1000000-0000-4000-8000-00000000000a') $$,
+  'admin oculta uma resposta de A (A entra em revisão)');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select lives_ok($$ insert into ref (k, id) values ('gc2', public.send_icebreaker((select id from ref where k = 'ac'), 'tempero')) $$, 'novo jogo A–C');
+select is(public.answer_icebreaker((select id from ref where k = 'gc2'), 'Coentro sempre'), 'aberta', 'A (em revisão) responde: pendente');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select is(public.answer_icebreaker((select id from ref where k = 'gc2'), 'Cominho'), 'revelada', 'C (em revisão) responde: pendente');
+select results_eq($$ select other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) where game_id = (select id from ref where k = 'gc2') $$,
+  $$ values (null::text, true) $$, 'resposta pendente não aparece para o outro');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select is((select count(*)::int from jsonb_array_elements((public.admin_list_review_queue())->'pending') x
+  where x->>'kind' = 'jogo_resposta' and x->>'id' = (select id from ref where k = 'gc2')::text), 2, 'as duas respostas pendentes são itens separados na fila');
+select lives_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc2'), false, null, 'b1000000-0000-4000-8000-00000000000c') $$, 'admin aprova só a resposta de C');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select results_eq($$ select other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) where game_id = (select id from ref where k = 'gc2') $$,
+  $$ values ('Cominho'::text, false) $$, 'resposta aprovada aparece');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select results_eq($$ select other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) where game_id = (select id from ref where k = 'gc2') $$,
+  $$ values (null::text, true) $$, 'QA #41 P2: aprovar a resposta de C não aprova a de A');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select lives_ok($$ select public.send_icebreaker((select id from ref where k = 'ad'), 'pimenta') $$, 'jogo no match A–D');

@@ -24,7 +24,23 @@ type Opts = {
   co64?: boolean;
   twoTracks?: boolean;
   v1?: boolean;
+  ascRate?: number; // taxa no AudioSpecificConfig (o que o decodificador usa)
+  ascChannels?: number;
+  ascExplicit?: number; // frequência explícita (índice 0xF)
+  sttsDelta?: number;
+  extraMdats?: number;
+  padBytes?: number; // caixa 'free' depois do mdat
 };
+
+const ASC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+function asc(aot: number, rate: number, channels: number, explicit?: number): number[] {
+  let bits = aot.toString(2).padStart(5, '0');
+  if (explicit !== undefined) bits += '1111' + explicit.toString(2).padStart(24, '0');
+  else bits += ASC_RATES.indexOf(rate).toString(2).padStart(4, '0');
+  bits += channels.toString(2).padStart(4, '0');
+  bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, '0');
+  return Array.from({ length: bits.length / 8 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2));
+}
 
 const u8 = (n: number) => [n & 0xff];
 const u16 = (n: number) => [(n >>> 8) & 0xff, n & 0xff];
@@ -58,7 +74,7 @@ function buildM4a(o: Opts = {}): Uint8Array {
     desc(0x03, [
       ...u16(1),
       0,
-      ...desc(0x04, [o.oti ?? 0x40, 0x15, 0, 0, 0, ...u32(64000), ...u32(64000), ...desc(0x05, [((o.aot ?? 2) << 3) | 0x2, 0x08])]),
+      ...desc(0x04, [o.oti ?? 0x40, 0x15, 0, 0, 0, ...u32(64000), ...u32(64000), ...desc(0x05, asc(o.aot ?? 2, o.ascRate ?? sr, o.ascChannels ?? 1, o.ascExplicit))]),
     ]),
   );
   const mp4a = box(
@@ -73,7 +89,7 @@ function buildM4a(o: Opts = {}): Uint8Array {
     esds,
   );
   const stsd = full('stsd', 0, u32(1), mp4a);
-  const stts = full('stts', 0, u32(1), u32(o.sttsFrames ?? frames), u32(1024));
+  const stts = full('stts', 0, u32(1), u32(o.sttsFrames ?? frames), u32(o.sttsDelta ?? 1024));
   const stsc = full('stsc', 0, u32(1), u32(1), u32(perChunk), u32(1));
   const stsz = full('stsz', 0, u32(0), u32(o.stszCount ?? frames), ...Array.from({ length: frames }, () => u32(frameSize)));
 
@@ -94,7 +110,9 @@ function buildM4a(o: Opts = {}): Uint8Array {
   const mdatStart = ftyp.length + probe.length + 8;
   const moov = build(mdatStart);
   const mdat = box('mdat', new Array(frames * frameSize).fill(0x11));
-  return new Uint8Array([...ftyp, ...moov, ...mdat]);
+  const extra = Array.from({ length: o.extraMdats ?? 0 }, () => box('mdat')).flat();
+  const pad = o.padBytes ? box('free', new Array(o.padBytes).fill(0)) : [];
+  return new Uint8Array([...ftyp, ...moov, ...mdat, ...extra, ...pad]);
 }
 
 const code = (o: Opts) => {
@@ -183,4 +201,36 @@ test('tipo falso e arquivo truncado: audio_invalid; lixo grande: audio_too_large
   assert.equal((validateM4a(good.slice(0, good.length - 500)) as { code: string }).code, 'audio_invalid');
   assert.equal((validateM4a(new Uint8Array(700 * 1024)) as { code: string }).code, 'audio_too_large');
   assert.equal((validateM4a(new Uint8Array(0)) as { code: string }).code, 'audio_invalid');
+});
+
+test('QA #41 P1: AAC de 8 kHz rotulado como 48 kHz (mp4a + mdhd + mvhd adulterados) é recusado', () => {
+  // 180 s reais a 8 kHz = 1406 quadros; o rótulo de 48 kHz faria parecer 30 s
+  const frames = Math.round((180 * 8000) / 1024);
+  const o = { sampleRate: 48000, ascRate: 8000, frames, frameSize: 64, mvhdSeconds: (frames * 1024) / 48000 };
+  assert.equal(code(o), 'audio_invalid');
+  assert.equal(detail(o), 'sample_rate_mismatch');
+});
+
+test('ASC: só AAC-LC mono nas taxas permitidas; frequência explícita conferida', () => {
+  assert.equal(detail({ ascRate: 48000 }), 'sample_rate_mismatch'); // mp4a/mdhd 44,1 kHz × ASC 48 kHz
+  assert.equal(detail({ ascChannels: 2 }), 'asc_channels');
+  assert.equal(code({ ascExplicit: 44100 }), 'ok');
+  assert.equal(detail({ ascExplicit: 8000 }), 'sample_rate_mismatch');
+  assert.equal(detail({ aot: 31 }), 'codec_not_aac_lc');
+  assert.equal(detail({ aot: 29 }), 'codec_not_aac_lc'); // HE-AAC v2 (PS)
+});
+
+test('stts com quadro diferente de 1024 amostras: audio_invalid', () => {
+  assert.equal(detail({ sttsDelta: 2048 }), 'stts_delta');
+  assert.equal(detail({ sttsDelta: 960 }), 'stts_delta');
+});
+
+test('mais de 4 mdat: audio_invalid (limita o custo da conferência dos blocos)', () => {
+  assert.equal(code({ extraMdats: 3 }), 'ok');
+  assert.equal(detail({ extraMdats: 4 }), 'mdat_count');
+});
+
+test('taxa das amostras de áudio (stsz) fora da faixa mesmo com o arquivo "inflado": audio_invalid', () => {
+  // 10 s com quadros de 20 bytes (~3,5 kbps) + 60 KB de enchimento: o arquivo parece ~52 kbps
+  assert.equal(detail({ frameSize: 20, padBytes: 60_000 }).startsWith('audio_bitrate:'), true);
 });

@@ -19,7 +19,11 @@ export const AUDIO_LIMITS = {
   maxKbps: 160,
   sampleRates: [44100, 48000],
   maxEntries: 1_000_000,
+  maxMdat: 4,
 } as const;
+
+// Índices de frequência do AudioSpecificConfig (ISO 14496-3)
+const ASC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
 const BRANDS = ['M4A ', 'isom', 'mp42'];
 
@@ -110,7 +114,9 @@ function descriptor(r: Reader, at: number, end: number): { tag: number; body: nu
   return { tag, body: p, next: p + len };
 }
 
-function checkEsds(r: Reader, esds: Box): void {
+// Lê o AudioSpecificConfig: só AAC-LC (objeto 2, sem escape), mono (canal 1), e devolve a taxa que o decodificador
+// usa de verdade (QA #41 P1: rótulo do mp4a/mdhd pode mentir; o decodificador segue o ASC).
+function checkEsds(r: Reader, esds: Box): number {
   const end = esds.end;
   const es = descriptor(r, esds.payload + 4, end);
   if (es.tag !== 0x03) throw new Invalid('esds_es');
@@ -124,7 +130,25 @@ function checkEsds(r: Reader, esds: Box): void {
   if (r.u8(dc.body) !== 0x40) throw new Invalid('codec_not_aac');
   const dsi = descriptor(r, dc.body + 13, dc.next);
   if (dsi.tag !== 0x05) throw new Invalid('esds_dsi');
-  if (r.u8(dsi.body) >> 3 !== 2) throw new Invalid('codec_not_aac_lc');
+  if (dsi.next - dsi.body < 2) throw new Invalid('esds_asc');
+  const bits = (r.u8(dsi.body) << 24) | (r.u8(dsi.body + 1) << 16) | ((dsi.next - dsi.body > 2 ? r.u8(dsi.body + 2) : 0) << 8)
+    | (dsi.next - dsi.body > 3 ? r.u8(dsi.body + 3) : 0);
+  const aot = (bits >>> 27) & 0x1f;
+  if (aot !== 2) throw new Invalid('codec_not_aac_lc');
+  const index = (bits >>> 23) & 0x0f;
+  let rate: number;
+  let channel: number;
+  if (index === 0x0f) {
+    // frequência explícita (24 bits) — aceita só se for uma das taxas permitidas
+    if (dsi.next - dsi.body < 5) throw new Invalid('esds_asc');
+    rate = ((bits >>> 0) & 0x7fffff) * 2 + (r.u8(dsi.body + 4) >> 7);
+    channel = (r.u8(dsi.body + 4) >> 3) & 0x0f;
+  } else {
+    rate = ASC_RATES[index] ?? 0;
+    channel = (bits >>> 19) & 0x0f;
+  }
+  if (channel !== 1) throw new Invalid('asc_channels');
+  return rate;
 }
 
 export function validateM4a(bytes: Uint8Array, limits = AUDIO_LIMITS): AudioCheck {
@@ -136,7 +160,7 @@ export function validateM4a(bytes: Uint8Array, limits = AUDIO_LIMITS): AudioChec
     if (bytes.length > limits.maxBytes) return { ok: false, code: 'audio_too_large', detail };
     return { ok: false, code: 'audio_invalid', detail };
   }
-  const { realSec, sttsSec, mdhdSec, mvhdSec, sampleRate } = parsed;
+  const { realSec, sttsSec, mdhdSec, mvhdSec, sampleRate, audioKbps } = parsed;
   // a duração real vem da tabela de amostras: mvhd adulterado não esconde um arquivo longo
   if (realSec > limits.maxSec || sttsSec > limits.maxSec) return { ok: false, code: 'audio_too_long', detail: `${realSec}s` };
   if (realSec < limits.minSec) return { ok: false, code: 'audio_too_short', detail: `${realSec}s` };
@@ -148,8 +172,11 @@ export function validateM4a(bytes: Uint8Array, limits = AUDIO_LIMITS): AudioChec
   ] as const) {
     if (Math.abs(d - realSec) > limits.toleranceSec) return { ok: false, code: 'audio_invalid', detail: `duration_mismatch:${name}` };
   }
+  // taxa média do arquivo e das amostras de áudio (stsz) dentro de 32–160 kbps
   const kbps = (bytes.length * 8) / realSec / 1000;
   if (kbps < limits.minKbps || kbps > limits.maxKbps) return { ok: false, code: 'audio_invalid', detail: `bitrate:${kbps.toFixed(1)}` };
+  if (audioKbps < limits.minKbps || audioKbps > limits.maxKbps)
+    return { ok: false, code: 'audio_invalid', detail: `audio_bitrate:${audioKbps.toFixed(1)}` };
   return { ok: true, durationMs: Math.round(realSec * 1000), sampleRate, kbps };
 }
 
@@ -164,6 +191,7 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   const moov = only(top, 'moov');
   const mdats = top.filter((x) => x.type === 'mdat');
   if (mdats.length === 0) throw new Invalid('mdat_missing');
+  if (mdats.length > limits.maxMdat) throw new Invalid('mdat_count');
 
   const moovKids = children(r, moov.payload, moov.end);
   const mvhd = headerDuration(r, only(moovKids, 'mvhd'));
@@ -186,7 +214,9 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   const sampleRate = r.u32(entry.payload + 24) >>> 16;
   if (channels !== 1) throw new Invalid('channels');
   if (!(limits.sampleRates as readonly number[]).includes(sampleRate)) throw new Invalid('sample_rate');
-  checkEsds(r, only(children(r, entry.payload + 28, entry.end), 'esds'));
+  const ascRate = checkEsds(r, only(children(r, entry.payload + 28, entry.end), 'esds'));
+  // as três fontes da taxa precisam coincidir: ASC (o que o decodificador usa), mp4a e timescale do mdhd
+  if (ascRate !== sampleRate || mdhd.timescale !== sampleRate) throw new Invalid('sample_rate_mismatch');
 
   // stts: nº de quadros e soma dos deltas
   const stts = only(st, 'stts');
@@ -197,7 +227,10 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   for (let i = 0; i < sttsN; i++) {
     const count = r.u32(stts.payload + 8 + i * 8);
     frames += count;
-    deltas += count * r.u32(stts.payload + 12 + i * 8);
+    const delta = r.u32(stts.payload + 12 + i * 8);
+    // AAC-LC: cada quadro tem 1024 amostras (no timescale = taxa)
+    if (delta !== 1024) throw new Invalid('stts_delta');
+    deltas += count * delta;
   }
   if (frames === 0 || frames > limits.maxEntries) throw new Invalid('stts_frames');
 
@@ -208,6 +241,8 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   if (count !== frames) throw new Invalid('stsz_stts_mismatch');
   const sizeOf = (i: number): number => (fixed !== 0 ? fixed : r.u32(stsz.payload + 12 + i * 4));
   if (fixed === 0) r.need(stsz.payload + 12, count * 4);
+  let audioBytes = 0;
+  for (let i = 0; i < count; i++) audioBytes += sizeOf(i);
 
   // stco/co64 + stsc: cada bloco precisa caber num mdat
   const stcoBoxes = st.filter((x) => x.type === 'stco' || x.type === 'co64');
@@ -244,6 +279,7 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   return {
     sampleRate,
     realSec: (frames * 1024) / sampleRate,
+    audioKbps: (audioBytes * 8) / ((frames * 1024) / sampleRate) / 1000,
     sttsSec: deltas / mdhd.timescale,
     mdhdSec: mdhd.duration / mdhd.timescale,
     mvhdSec: mvhd.duration / mvhd.timescale,

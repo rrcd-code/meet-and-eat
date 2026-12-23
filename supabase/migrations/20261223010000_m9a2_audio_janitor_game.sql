@@ -55,6 +55,7 @@ create table private.storage_jobs (
   status text not null default 'pendente' check (status in ('pendente', 'feito', 'falhou')),
   done_at timestamptz,
   alerted_at timestamptz,
+  deadline_alerted_at timestamptz,
   created_at timestamptz not null default now(),
   constraint copy_has_dest check ((op = 'copy_to_evidence') = (dest_path is not null and dest_bucket is not null))
 );
@@ -219,7 +220,8 @@ begin
   end if;
   v_path := 'staging/' || v_uid::text || '/' || gen_random_uuid()::text || '.m4a';
   insert into private.audio_uploads (staging_path, profile_id, prompt_key) values (v_path, v_uid, p_prompt_key);
-  perform private.enqueue_storage_delete('profile-audio', v_path, 'staging', v_uid::text, now() + interval '1 hour');
+  -- limpeza em 1 h 10 min: folga para quem finaliza perto de 1 h (QA #41 P3); finalizar só vale até 1 h
+  perform private.enqueue_storage_delete('profile-audio', v_path, 'staging', v_uid::text, now() + interval '70 minutes');
   return v_path;
 end;
 $$;
@@ -511,11 +513,25 @@ begin
     v_alerts := v_alerts + 1;
   end loop;
 
+  -- prazo duro (dia 90) vencido com o arquivo ainda presente: segundo alerta crítico (uma vez) — QA #41 P3
+  for j in
+    select s.* from private.storage_jobs s
+    where s.op = 'delete' and s.ref_kind = 'evidence' and s.status = 'pendente' and s.deadline_alerted_at is null
+      and s.deadline <= now()
+    for update skip locked
+  loop
+    update private.storage_jobs set deadline_alerted_at = now() where id = j.id;
+    perform private.admin_audit('storage_alert_deadline_missed', 'storage_jobs', j.id::text, jsonb_build_object(
+      'bucket', j.bucket, 'path', j.path, 'deadline', j.deadline, 'last_error', j.last_error,
+      'procedure', 'Prazo de 90 dias vencido: apagar o arquivo pelo Supabase Studio ou CLI (storage rm) imediatamente e registrar o incidente.'));
+    v_alerts := v_alerts + 1;
+  end loop;
+
   -- staging > 1 h sem finalização e sem job pendente (o início já agenda; aqui é rede de segurança)
   insert into private.storage_jobs (op, bucket, path, ref_kind, ref_id)
   select 'delete', 'profile-audio', u.staging_path, 'staging', u.profile_id::text
   from private.audio_uploads u
-  where u.created_at <= now() - interval '1 hour'
+  where u.created_at <= now() - interval '70 minutes'
     and not exists (select 1 from private.storage_jobs s where s.op = 'delete' and s.path = u.staging_path);
 
   return jsonb_build_object('copies_failed', v_failed, 'evidence_deletes_enqueued', v_enqueued, 'critical_alerts', v_alerts);
@@ -632,6 +648,9 @@ create table public.icebreaker_games (
   -- resposta de quem está em revisão (M9A1-03): fica guardada, mas o outro não a vê até o admin aprovar
   answer_a_pending boolean not null default false,
   answer_b_pending boolean not null default false,
+  -- resposta ocultada pelo admin (por resposta; QA #41 P2): o outro não a vê; só o autor entra em revisão
+  answer_a_hidden_at timestamptz,
+  answer_b_hidden_at timestamptz,
   expires_at timestamptz not null,
   hidden_at timestamptz,
   hidden_by uuid references public.profiles (id) on delete set null,
@@ -778,9 +797,12 @@ begin
     select g.id, g.question_key, q.label, g.sender_id = v_uid,
       case private.game_status(g) when 'aberta' then 'aguardando' else private.game_status(g) end,
       case when v_uid = m.user_a then g.answer_a else g.answer_b end,
-      case when g.revealed_at is not null and not (case when v_uid = m.user_a then g.answer_b_pending else g.answer_a_pending end)
+      case when g.revealed_at is not null
+          and not (case when v_uid = m.user_a then g.answer_b_pending or g.answer_b_hidden_at is not null
+                   else g.answer_a_pending or g.answer_a_hidden_at is not null end)
         then (case when v_uid = m.user_a then g.answer_b else g.answer_a end) end,
-      g.revealed_at is not null and (case when v_uid = m.user_a then g.answer_b_pending else g.answer_a_pending end),
+      g.revealed_at is not null and (case when v_uid = m.user_a then g.answer_b_pending or g.answer_b_hidden_at is not null
+                                     else g.answer_a_pending or g.answer_a_hidden_at is not null end),
       private.game_status(g) = 'aberta' and (case when v_uid = m.user_a then g.answer_a else g.answer_b end) is null,
       g.created_at, g.expires_at, g.revealed_at
     from public.icebreaker_games g
@@ -997,8 +1019,13 @@ $$;
 revoke all on function public.admin_get_report(uuid) from public, anon;
 grant execute on function public.admin_get_report(uuid) to authenticated;
 
--- Moderação do admin: + 'jogo' (oculta o jogo para os dois). Reescrita de 20261223000000_m9a1_profiles_likes.sql.
-create or replace function public.admin_moderate_content(p_kind text, p_id uuid, p_hide boolean, p_note text default null)
+-- Moderação do admin: + 'jogo' (oculta o jogo inteiro para os dois, sem pôr ninguém em revisão) e 'jogo_resposta'
+-- (uma resposta, indicada por p_author: ocultar põe SÓ o autor em revisão; aprovar libera SÓ aquela resposta —
+-- QA #41 P2). Reescrita de 20261223000000_m9a1_profiles_likes.sql com p_author (opcional nos outros tipos).
+drop function public.admin_moderate_content(text, uuid, boolean, text);
+
+create function public.admin_moderate_content(p_kind text, p_id uuid, p_hide boolean, p_note text default null,
+  p_author uuid default null)
 returns void
 language plpgsql
 security definer
@@ -1008,21 +1035,37 @@ declare
   v_uid uuid := private.require_admin();
   v_note text := private.admin_note(p_note);
   v_owner uuid;
+  v_text text;
+  g public.icebreaker_games;
+  m public.matches;
 begin
   if p_kind is null or p_kind not in ('resposta', 'profissao', 'comentario', 'jogo', 'jogo_resposta', 'bio') or p_hide is null
-     or p_id is null or (p_kind = 'jogo_resposta' and p_hide) then
+     or p_id is null then
     perform private.biz_error('invalid_action');
   end if;
-  -- aprovar respostas do jogo pendentes de revisão (para ocultar o jogo inteiro: 'jogo')
+  if p_hide and v_note is null then perform private.biz_error('invalid_note'); end if;
+
   if p_kind = 'jogo_resposta' then
-    update public.icebreaker_games set answer_a_pending = false, answer_b_pending = false
-      where id = p_id and (answer_a_pending or answer_b_pending) returning sender_id into v_owner;
-    if v_owner is null then perform private.biz_error('content_unavailable'); end if;
-    perform private.admin_audit('content_unhidden', 'icebreaker_games', p_id::text,
-      jsonb_build_object('kind', p_kind, 'owner_id', v_owner, 'note', v_note));
+    select * into g from public.icebreaker_games where id = p_id for update;
+    select * into m from public.matches where id = g.match_id;
+    if g.id is null or p_author is null or p_author not in (m.user_a, m.user_b) then
+      perform private.biz_error('content_unavailable');
+    end if;
+    v_text := case when p_author = m.user_a then g.answer_a else g.answer_b end;
+    if v_text is null then perform private.biz_error('content_unavailable'); end if;
+    if p_author = m.user_a then
+      update public.icebreaker_games set answer_a_pending = false,
+        answer_a_hidden_at = case when p_hide then now() end where id = g.id;
+    else
+      update public.icebreaker_games set answer_b_pending = false,
+        answer_b_hidden_at = case when p_hide then now() end where id = g.id;
+    end if;
+    perform private.note_moderation(p_author, v_text, p_hide);
+    perform private.admin_audit(case when p_hide then 'content_hidden' else 'content_unhidden' end, 'icebreaker_games',
+      p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', p_author, 'admin_id', v_uid, 'note', v_note));
     return;
   end if;
-  if p_hide and v_note is null then perform private.biz_error('invalid_note'); end if;
+
   if p_kind = 'resposta' then
     update public.profile_prompt_answers
       set hidden_at = case when p_hide then now() end, hidden_by = case when p_hide then v_uid end,
@@ -1050,21 +1093,15 @@ begin
           hidden_note = case when p_hide then v_note end
       where id = p_id and comment is not null returning actor_id into v_owner;
   else
+    -- jogo inteiro: ninguém entra em revisão (para punir um autor, ocultar a resposta dele: 'jogo_resposta')
     update public.icebreaker_games
       set hidden_at = case when p_hide then now() end, hidden_by = case when p_hide then v_uid end,
           hidden_note = case when p_hide then v_note end
       where id = p_id returning sender_id into v_owner;
   end if;
   if v_owner is null then perform private.biz_error('content_unavailable'); end if;
-  -- revisão por pessoa + impressão do texto (M9A1-03); jogo: quem enviou e, se houver, quem respondeu ficam em revisão
-  if p_kind = 'jogo' then
-    if p_hide then
-      perform private.note_moderation(x.uid, x.txt, true)
-      from public.icebreaker_games g join public.matches m on m.id = g.match_id
-      cross join lateral (values (m.user_a, g.answer_a), (m.user_b, g.answer_b)) x(uid, txt)
-      where g.id = p_id and (x.txt is not null or x.uid = g.sender_id);
-    end if;
-  else
+  -- revisão por pessoa + impressão do texto (M9A1-03), só para o autor do conteúdo
+  if p_kind <> 'jogo' then
     perform private.note_moderation(v_owner, case p_kind
         when 'resposta' then (select answer_text from public.profile_prompt_answers where id = p_id)
         when 'profissao' then (select profession from public.profile_details where profile_id = p_id)
@@ -1074,12 +1111,12 @@ begin
   perform private.admin_audit(case when p_hide then 'content_hidden' else 'content_unhidden' end,
     case p_kind when 'resposta' then 'profile_prompt_answers' when 'profissao' then 'profile_details'
       when 'comentario' then 'like_comments' when 'bio' then 'profiles' else 'icebreaker_games' end,
-    p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', v_owner, 'note', v_note));
+    p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', v_owner, 'admin_id', v_uid, 'note', v_note));
 end;
 $$;
 
-revoke all on function public.admin_moderate_content(text, uuid, boolean, text) from public, anon;
-grant execute on function public.admin_moderate_content(text, uuid, boolean, text) to authenticated;
+revoke all on function public.admin_moderate_content(text, uuid, boolean, text, uuid) from public, anon;
+grant execute on function public.admin_moderate_content(text, uuid, boolean, text, uuid) to authenticated;
 
 -- Fila de revisão: + respostas do jogo pendentes (M9A1-03). Reescrita de 20261223000000_m9a1_profiles_likes.sql.
 create or replace function public.admin_list_review_queue()
