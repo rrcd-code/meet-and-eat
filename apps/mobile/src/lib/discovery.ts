@@ -1,5 +1,21 @@
 import * as Location from 'expo-location';
+import type { Intent } from './onboarding-rules';
+import type { ProfileDetails } from './profile-extras-rules';
+import type { PublicPhoto, PublicPrompt } from './profile-extras';
 import { supabase } from './supabase';
+
+/** Alvo de "Curtir isto" (US-64). Áudio está ADIADO (D-23): só foto e resposta. */
+export type LikeTargetKind = 'foto' | 'resposta';
+
+/** Curtida com comentário recebida (US-65): o servidor põe esses cartões na frente do feed. */
+export interface LikedMe {
+  comment: string;
+  target_kind: LikeTargetKind | 'audio';
+  target_ref: string;
+  /** O conteúdo meu que foi curtido não existe mais (ou foi ocultado). */
+  target_removed: boolean;
+  created_at: string;
+}
 
 export interface Candidate {
   profile_id: string;
@@ -11,6 +27,12 @@ export interface Candidate {
   reasons: string[];
   has_common_slot: boolean;
   photo_paths: string[];
+  /** M9-A1: intenção sempre visível, campos marcados como visíveis, respostas e fotos com id. */
+  intent?: Intent | null;
+  details?: ProfileDetails | null;
+  prompts?: PublicPrompt[] | null;
+  photos?: PublicPhoto[] | null;
+  liked_me?: LikedMe | null;
 }
 
 export interface MatchSummary {
@@ -73,10 +95,30 @@ export async function loadFeed(): Promise<Candidate[]> {
   return check(await supabase.rpc('get_discovery_feed', { p_limit: 20 })) as Candidate[];
 }
 
-/** Retorna o id do match quando a curtida é recíproca. */
-export async function interact(targetId: string, type: 'like' | 'pass'): Promise<string | null> {
-  return check(await supabase.rpc('interact', { p_target: targetId, p_type: type })) as
-    string | null;
+export interface LikeTarget {
+  kind: LikeTargetKind;
+  ref: string;
+  /** Comentário opcional (1–140 caracteres, sem contatos). */
+  comment?: string | null;
+}
+
+/**
+ * Curtir ou passar. Com `target`, é "Curtir isto" (foto/resposta) com comentário opcional — conta
+ * como 1 curtida dentro do limite diário. Retorna o id do match quando a curtida é recíproca.
+ */
+export async function interact(
+  targetId: string,
+  type: 'like' | 'pass',
+  target?: LikeTarget,
+): Promise<string | null> {
+  const params: Record<string, unknown> = { p_target: targetId, p_type: type };
+  if (target && type === 'like') {
+    params.p_like_target_kind = target.kind;
+    params.p_like_target_ref = target.ref;
+    const comment = target.comment?.trim();
+    if (comment) params.p_comment = comment;
+  }
+  return check(await supabase.rpc('interact', params)) as string | null;
 }
 
 export async function undoLastPass(): Promise<string> {

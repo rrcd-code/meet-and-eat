@@ -1,12 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Candidate } from '@/lib/discovery';
+import type { Candidate, LikeTarget, LikeTargetKind } from '@/lib/discovery';
+import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { deriveProfileBlocks, reasonIcon } from '@/lib/profile-blocks';
+import {
+  detailChips,
+  detailIcon,
+  INTENT_ICON,
+  isIntent,
+  LIKE_COMMENT_MAX,
+  LIMIT_REACHED_TEXT,
+  LIMIT_REACHED_TITLE,
+  normalizeText,
+} from '@/lib/profile-extras-rules';
 import { initials } from './Avatar';
-import { IconButton } from './Button';
+import { Button, IconButton } from './Button';
+import { ErrorText, Field } from './components';
+import { LikedMeBanner } from './LikedMeBanner';
+import { Sheet } from './Sheet';
 import { distanceLabel, usePhotoUrls } from './CandidateCard';
 import { ScoreBadge } from './ScoreBadge';
 import { colors, fonts, palette, radii, shadows, spacing, type } from './theme';
@@ -24,6 +38,24 @@ export interface ProfileDetailProps {
    * blocos "em comum" — esses dependem de quem vê.
    */
   preview?: boolean;
+  /** Aviso extra da pré-visualização (ex.: respostas em análise não aparecem para os outros). */
+  previewHint?: string | null;
+  /**
+   * "Curtir isto" (US-64): curte uma foto/resposta com comentário opcional. Resolve com `null`
+   * quando deu certo ou com a mensagem de erro (pt-BR, neutra) para mostrar no formulário.
+   */
+  onLikeTarget?: (target: LikeTarget) => Promise<string | null>;
+  /** Curtidas do dia esgotadas (US-63): curtir fica desativado; passar continua. */
+  likesExhausted?: boolean;
+  /** Rótulo da minha resposta curtida (cartão de quem curtiu com comentário). */
+  likedMeTargetLabel?: string | null;
+}
+
+interface PendingLike {
+  kind: LikeTargetKind;
+  ref: string;
+  /** O que está sendo curtido, para o formulário e o leitor de tela. */
+  label: string;
 }
 
 function Block({ title, icon, children }: { title: string; icon: string; children: ReactNode }) {
@@ -52,40 +84,74 @@ function Tag({ label, emoji, icon }: { label: string; emoji?: string; icon?: str
   );
 }
 
+function LikeThis({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress?: () => void;
+  disabled?: boolean;
+}) {
+  if (!onPress) return null;
+  return (
+    <IconButton
+      icon="heart-outline"
+      tone="neutral"
+      accessibilityLabel={label}
+      onPress={onPress}
+      disabled={disabled}
+      haptics="light"
+    />
+  );
+}
+
 function Photo({
   uri,
   name,
   n,
+  onLike,
+  likeDisabled,
 }: {
   uri: string | null | undefined;
   name: string | null;
   n: number;
+  onLike?: () => void;
+  likeDisabled?: boolean;
 }) {
   return (
-    <View
-      style={styles.photo}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={`Foto ${n} de ${name ?? 'pessoa sem nome'}`}
-    >
-      {uri ? (
-        <Image
-          source={{ uri }}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          accessibilityIgnoresInvertColors
-        />
-      ) : (
-        <Text style={styles.photoInitials}>{initials(name)}</Text>
-      )}
+    <View style={styles.photoWrap}>
+      <View
+        style={styles.photo}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`Foto ${n} de ${name ?? 'pessoa sem nome'}`}
+      >
+        {uri ? (
+          <Image
+            source={{ uri }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <Text style={styles.photoInitials}>{initials(name)}</Text>
+        )}
+      </View>
+      {onLike ? (
+        <View style={styles.photoLike}>
+          <LikeThis label={`Curtir a foto ${n}`} onPress={onLike} disabled={likeDisabled} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 /**
- * Perfil detalhado (UX-2): fotos intercaladas com blocos, no padrão de "prompts".
- * Mostra só o que o feed já expõe a quem vê (ver lib/profile-blocks.ts). Restrições
- * alimentares e gênero nunca aparecem (OQ-06/06b).
+ * Perfil detalhado (UX-2, M9-B): foto 1, respostas intercaladas com as fotos, intenção e campos
+ * visíveis, motivos do score e blocos "em comum". Mostra só o que o servidor entrega a quem vê
+ * (campos ocultos e conteúdo em análise nem chegam). Restrições alimentares e gênero nunca
+ * aparecem (OQ-06/06b). Cada foto e resposta tem "Curtir isto" com comentário opcional (US-64).
  */
 export function ProfileDetail({
   candidate,
@@ -95,30 +161,174 @@ export function ProfileDetail({
   onReport,
   busy,
   preview,
+  previewHint,
+  onLikeTarget,
+  likesExhausted,
+  likedMeTargetLabel,
 }: ProfileDetailProps) {
   const reduced = useReducedMotion();
   const urls = usePhotoUrls(candidate?.photo_paths ?? []);
+  const [pendingState, setPending] = useState<(PendingLike & { owner: string }) | null>(null);
+  const [comment, setComment] = useState('');
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const [likeError, setLikeError] = useState<string | null>(null);
+  // outro perfil: o formulário de curtida não passa de um para o outro
+  const pending =
+    pendingState && pendingState.owner === candidate?.profile_id ? pendingState : null;
   if (!candidate) return null;
 
   const name = candidate.display_name ?? 'Sem nome';
   const blocks = deriveProfileBlocks(candidate.reasons, candidate.has_common_slot);
   const distance = distanceLabel(candidate.distance_km);
+  const canLikeTarget = !preview && !!onLikeTarget;
+  const likeDisabled = !!busy || !!likesExhausted;
+  // ids das fotos (M9-A1) na mesma ordem de photo_paths; sem id, a foto não tem "Curtir isto"
+  const photoIds = [...(candidate.photos ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((p) => p.id);
+  const prompts = [...(candidate.prompts ?? [])]
+    .filter((p) => p.kind === 'texto' && p.answer)
+    .sort((a, b) => a.position - b.position);
+  const intent = isIntent(candidate.intent) ? candidate.intent : null;
+  const chips = detailChips(candidate.details);
 
-  // blocos na ordem de leitura; uma foto extra entra a cada dois blocos
+  function startLike(target: PendingLike) {
+    if (!candidate) return;
+    setLikeError(null);
+    setComment('');
+    setPending({ ...target, owner: candidate.profile_id });
+  }
+
+  async function sendLike() {
+    if (!pending || !onLikeTarget || sendingRef.current) return;
+    const text = normalizeText(comment);
+    if (text.length > LIKE_COMMENT_MAX) {
+      setLikeError(`O comentário pode ter até ${LIKE_COMMENT_MAX} caracteres.`);
+      return;
+    }
+    sendingRef.current = true;
+    setSending(true);
+    setLikeError(null);
+    try {
+      const err = await onLikeTarget({
+        kind: pending.kind,
+        ref: pending.ref,
+        comment: text || null,
+      });
+      if (err) setLikeError(err);
+      else setPending(null);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
+  const photoNode = (i: number) => {
+    const id = photoIds[i];
+    return (
+      <Photo
+        key={`photo-${i}`}
+        n={i + 1}
+        uri={urls[i]}
+        name={candidate.display_name}
+        likeDisabled={likeDisabled}
+        onLike={
+          canLikeTarget && id
+            ? () => startLike({ kind: 'foto', ref: id, label: `a foto ${i + 1}` })
+            : undefined
+        }
+      />
+    );
+  };
+
+  // US-61: foto 1 → respostas intercaladas com as fotos → intenção e campos → motivos → em comum
   const sections: ReactNode[] = [];
   if (preview) {
     sections.push(
       <View key="preview" style={styles.previewNote}>
         <Ionicons name="eye-outline" size={18} color={colors.text} />
         <Text style={styles.whyText}>
-          Assim as pessoas veem seu perfil. Cozinhas, estilo, favoritos e horários aparecem só
-          quando houver algo em comum com quem vê, junto com a compatibilidade.
+          {`Assim as pessoas veem seu perfil. Cozinhas, estilo, favoritos e horários aparecem só quando houver algo em comum com quem vê, junto com a compatibilidade.${previewHint ? ` ${previewHint}` : ''}`}
         </Text>
       </View>,
     );
   }
-  if (candidate.reasons.length > 0) {
+  if (!preview && likesExhausted) {
     sections.push(
+      <View key="limit" style={styles.previewNote} accessible>
+        <Ionicons name="time-outline" size={18} color={colors.text} />
+        <Text style={styles.whyText}>{`${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`}</Text>
+      </View>,
+    );
+  }
+
+  const content: ReactNode[] = [];
+  if (candidate.liked_me && !preview) {
+    content.push(
+      <LikedMeBanner
+        key="liked-me"
+        likedMe={candidate.liked_me}
+        name={name}
+        targetLabel={likedMeTargetLabel ?? null}
+      />,
+    );
+  }
+  sections.forEach((s) => content.push(s));
+
+  let photo = 1;
+  prompts.forEach((p, i) => {
+    content.push(
+      <View key={`prompt-${p.id}`} style={styles.block} testID="public-prompt">
+        <View style={styles.promptHead}>
+          <Text style={styles.blockTitle}>{p.prompt}</Text>
+          <LikeThis
+            label={`Curtir a resposta: ${p.prompt}`}
+            disabled={likeDisabled}
+            onPress={
+              canLikeTarget
+                ? () =>
+                    startLike({ kind: 'resposta', ref: p.id, label: `a resposta “${p.prompt}”` })
+                : undefined
+            }
+          />
+        </View>
+        <Text style={styles.promptAnswer}>{p.answer}</Text>
+      </View>,
+    );
+    if (i < prompts.length && photo < candidate.photo_paths.length) {
+      content.push(photoNode(photo));
+      photo += 1;
+    }
+  });
+
+  const rest: ReactNode[] = [];
+  if (candidate.bio) {
+    rest.push(
+      <Block key="bio" title="Sobre" icon="chatbubble-ellipses-outline">
+        <Text style={styles.body}>{candidate.bio}</Text>
+      </Block>,
+    );
+  }
+  if (intent || chips.length > 0) {
+    rest.push(
+      <Block key="details" title="Intenção e estilo de vida" icon="person-outline">
+        <View style={styles.tags}>
+          {intent ? (
+            <Tag
+              label={`Procura: ${INTENT_LABEL[intent].toLowerCase()}`}
+              icon={INTENT_ICON[intent]}
+            />
+          ) : null}
+          {chips.map((c) => (
+            <Tag key={c.key} label={c.label} icon={detailIcon(c.key)} />
+          ))}
+        </View>
+      </Block>,
+    );
+  }
+  if (candidate.reasons.length > 0) {
+    rest.push(
       <View key="why" style={styles.why}>
         <Text accessibilityRole="header" style={styles.whyTitle}>
           Por que combinam
@@ -132,15 +342,8 @@ export function ProfileDetail({
       </View>,
     );
   }
-  if (candidate.bio) {
-    sections.push(
-      <Block key="bio" title="Sobre" icon="chatbubble-ellipses-outline">
-        <Text style={styles.body}>{candidate.bio}</Text>
-      </Block>,
-    );
-  }
   if (blocks.commonCuisines.length > 0) {
-    sections.push(
+    rest.push(
       <Block key="cuisines" title="Cozinhas em comum" icon="restaurant-outline">
         <View style={styles.tags}>
           {blocks.commonCuisines.map((c) => (
@@ -151,7 +354,7 @@ export function ProfileDetail({
     );
   }
   if (blocks.commonStyle || blocks.samePrice) {
-    sections.push(
+    rest.push(
       <Block key="style" title="Jeito de sair" icon="sparkles-outline">
         <View style={styles.tags}>
           {blocks.commonStyle ? (
@@ -163,14 +366,14 @@ export function ProfileDetail({
     );
   }
   if (blocks.commonFavorite) {
-    sections.push(
+    rest.push(
       <Block key="fav" title="Restaurantes favoritos" icon="storefront-outline">
         <Text style={styles.body}>Vocês têm pelo menos um restaurante favorito em comum.</Text>
       </Block>,
     );
   }
   if (!preview)
-    sections.push(
+    rest.push(
       <Block key="slot" title="Disponibilidade em comum" icon="calendar-outline">
         {blocks.hasCommonSlot ? (
           <Text style={styles.body}>
@@ -184,32 +387,17 @@ export function ProfileDetail({
       </Block>,
     );
 
-  const content: ReactNode[] = [];
-  let photo = 1;
-  sections.forEach((s, i) => {
+  // fotos que sobraram: uma a cada dois blocos, depois o resto no fim
+  rest.forEach((s, i) => {
     content.push(s);
     if (i % 2 === 1 && photo < candidate.photo_paths.length) {
-      content.push(
-        <Photo
-          key={`photo-${photo}`}
-          n={photo + 1}
-          uri={urls[photo]}
-          name={candidate.display_name}
-        />,
-      );
+      content.push(photoNode(photo));
       photo += 1;
     }
   });
-  for (; photo < candidate.photo_paths.length; photo += 1) {
-    content.push(
-      <Photo
-        key={`photo-${photo}`}
-        n={photo + 1}
-        uri={urls[photo]}
-        name={candidate.display_name}
-      />,
-    );
-  }
+  for (; photo < candidate.photo_paths.length; photo += 1) content.push(photoNode(photo));
+
+  const showActions = !preview && !!onPass && !!onLike;
 
   return (
     <Modal
@@ -230,7 +418,7 @@ export function ProfileDetail({
           )}
         </View>
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Photo n={1} uri={urls[0]} name={candidate.display_name} />
+          {photoNode(0)}
           <View style={styles.identity}>
             <View style={styles.nameRow}>
               <Text accessibilityRole="header" style={styles.name}>
@@ -244,12 +432,18 @@ export function ProfileDetail({
                 <Text style={styles.muted}>{distance}</Text>
               </View>
             ) : null}
+            {intent ? (
+              <View style={styles.meta}>
+                <Ionicons name={INTENT_ICON[intent]} size={16} color={colors.muted} />
+                <Text style={styles.muted}>{INTENT_LABEL[intent]}</Text>
+              </View>
+            ) : null}
           </View>
           {content.map((c, i) => (
             <Fragment key={i}>{c}</Fragment>
           ))}
         </ScrollView>
-        {preview || !onPass || !onLike ? null : (
+        {showActions ? (
           <View style={styles.actions}>
             <IconButton
               icon="close"
@@ -265,11 +459,49 @@ export function ProfileDetail({
               tone="primary"
               accessibilityLabel="Curtir"
               onPress={onLike}
-              disabled={busy}
+              disabled={likeDisabled}
               haptics="medium"
             />
           </View>
-        )}
+        ) : null}
+        <Sheet
+          visible={pending !== null}
+          onClose={() => setPending(null)}
+          title="Curtir com comentário"
+        >
+          {pending ? (
+            <>
+              <Text style={styles.body}>{`Você está curtindo ${pending.label} de ${name}.`}</Text>
+              <Field
+                label="Comentário (opcional)"
+                value={comment}
+                onChangeText={setComment}
+                multiline
+                maxLength={LIKE_COMMENT_MAX + 20}
+                placeholder="Puxe assunto sobre isso"
+                accessibilityHint={`Até ${LIKE_COMMENT_MAX} caracteres. Sem contatos ou redes sociais.`}
+              />
+              <Text
+                style={[
+                  styles.counter,
+                  normalizeText(comment).length > LIKE_COMMENT_MAX && styles.counterOver,
+                ]}
+                accessibilityLabel={`${normalizeText(comment).length} de ${LIKE_COMMENT_MAX} caracteres`}
+              >
+                {`${normalizeText(comment).length}/${LIKE_COMMENT_MAX}`}
+              </Text>
+              {likeError ? <ErrorText>{likeError}</ErrorText> : null}
+              <Button
+                title={normalizeText(comment) ? 'Curtir e comentar' : 'Enviar curtida'}
+                icon="heart"
+                onPress={() => void sendLike()}
+                loading={sending}
+                disabled={!!likesExhausted}
+                haptics="medium"
+              />
+            </>
+          ) : null}
+        </Sheet>
       </SafeAreaView>
     </Modal>
   );
@@ -284,6 +516,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl * 2, gap: spacing.md },
+  photoWrap: { position: 'relative' },
+  photoLike: { position: 'absolute', right: spacing.sm, bottom: spacing.sm },
+  promptHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  promptAnswer: { ...type.heading, color: colors.text },
+  counter: { ...type.caption, color: colors.muted, alignSelf: 'flex-end' },
+  counterOver: { color: colors.error },
   photo: {
     aspectRatio: 4 / 5,
     borderRadius: radii.xl,
@@ -327,7 +565,7 @@ const styles = StyleSheet.create({
     ...shadows.card,
   },
   blockHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  blockTitle: { ...type.label, color: colors.muted },
+  blockTitle: { ...type.label, color: colors.muted, flex: 1 },
   body: { ...type.body, color: colors.text },
   muted: { ...type.small, color: colors.muted },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

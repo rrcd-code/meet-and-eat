@@ -3,8 +3,15 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { signOut } from '@/lib/auth';
-import { MAX_PHOTOS } from '@/lib/onboarding-rules';
+import { INTENT_LABEL, MAX_PHOTOS } from '@/lib/onboarding-rules';
 import { loadOwnSummary, previewCandidate, type OwnSummary } from '@/lib/profile';
+import {
+  loadMyExtras,
+  loadProfileCard,
+  type MyProfileExtras,
+  type PublicCard,
+} from '@/lib/profile-extras';
+import { MAX_PROMPTS } from '@/lib/profile-extras-rules';
 import { Avatar } from '@/ui/Avatar';
 import { Button, type IconName } from '@/ui/Button';
 import { usePhotoUrls } from '@/ui/CandidateCard';
@@ -49,6 +56,9 @@ export default function ProfileScreen() {
   const [summary, setSummary] = useState<OwnSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [extras, setExtras] = useState<MyProfileExtras | null>(null);
+  const [card, setCard] = useState<PublicCard | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const urls = usePhotoUrls(summary?.photoPaths.slice(0, 1) ?? []);
 
   // recarrega ao voltar de uma tela de edição
@@ -59,11 +69,33 @@ export default function ProfileScreen() {
       loadOwnSummary()
         .then((s) => active && setSummary(s))
         .catch(() => active && setError('Não foi possível carregar seu perfil.'));
+      loadMyExtras()
+        .then((e) => active && setExtras(e))
+        .catch(() => undefined); // os atalhos funcionam sem os contadores
       return () => {
         active = false;
       };
     }, []),
   );
+
+  /** "Ver como os outros me veem": o card público do servidor, igual ao que os outros recebem. */
+  async function openPreview() {
+    if (!summary) return;
+    setPreviewError(null);
+    try {
+      setCard(await loadProfileCard(summary.profileId));
+      setPreviewing(true);
+    } catch {
+      setPreviewError('Não foi possível abrir a pré-visualização. Tente novamente.');
+    }
+  }
+
+  const inReview =
+    !!extras &&
+    (extras.prompts.some((p) => p.hidden_by_moderation) ||
+      extras.profession_hidden_by_moderation ||
+      extras.bio_hidden_by_moderation);
+  const promptCount = extras?.prompts.length ?? null;
 
   const name = summary?.displayName ?? 'Seu perfil';
   const photoCount = summary?.photoPaths.length ?? 0;
@@ -83,8 +115,9 @@ export default function ProfileScreen() {
             title="Ver como os outros me veem"
             variant="secondary"
             icon="eye-outline"
-            onPress={() => setPreviewing(true)}
+            onPress={() => void openPreview()}
           />
+          {previewError ? <ErrorText>{previewError}</ErrorText> : null}
         </View>
       ) : null}
 
@@ -104,8 +137,28 @@ export default function ProfileScreen() {
       <EditRow
         icon="restaurant-outline"
         title="Gostos gastronômicos"
-        subtitle="Culinárias, estilo de saída, preço e intenção"
+        subtitle={
+          extras?.intent
+            ? `Intenção: ${INTENT_LABEL[extras.intent]}. Culinárias, estilo e preço`
+            : 'Culinárias, estilo de saída, preço e intenção'
+        }
         href="/edit/food"
+      />
+      <EditRow
+        icon="chatbubble-ellipses-outline"
+        title="Respostas do perfil"
+        subtitle={
+          promptCount === null
+            ? `Até ${MAX_PROMPTS} perguntas, pelo menos 1`
+            : `${promptCount} de ${MAX_PROMPTS}`
+        }
+        href="/edit/prompts"
+      />
+      <EditRow
+        icon="list-outline"
+        title="Mais sobre você"
+        subtitle="Estilo de vida, altura, signo, filhos, profissão e estudo"
+        href="/edit/details"
       />
       <EditRow
         icon="nutrition-outline"
@@ -144,8 +197,15 @@ export default function ProfileScreen() {
 
       {previewing && summary ? (
         <ProfileDetail
-          candidate={previewCandidate(summary)}
+          candidate={previewCandidate(
+            // bio em análise não sai para os outros: a pré-visualização também não mostra
+            extras?.bio_hidden_by_moderation ? { ...summary, bio: null } : summary,
+            card,
+          )}
           preview
+          previewHint={
+            inReview ? 'O que está em análise só aparece para os outros depois de liberado.' : null
+          }
           onClose={() => setPreviewing(false)}
         />
       ) : null}

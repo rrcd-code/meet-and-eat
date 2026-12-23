@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { completeOnboarding, loadSavedAvailability, saveAvailability } from '@/lib/onboarding';
+import { errorMessage } from '@/lib/profile-extras-rules';
 import { useSavedDraft } from '@/lib/use-saved-draft';
 import {
   describeMissing,
@@ -57,7 +58,7 @@ export default function AvailabilityScreen() {
       setError(
         missing.length
           ? `Falta completar: ${missing.join(', ')}.`
-          : 'Não foi possível concluir. Tente novamente.',
+          : errorMessage(e, 'Não foi possível concluir. Tente novamente.'),
       );
     } finally {
       setBusy(false);

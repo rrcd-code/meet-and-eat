@@ -43,7 +43,7 @@ export default function FavoritesScreen() {
       // favorito de restaurante que saiu da lista não volta a ser enviado
       const available = new Set(options.map((o) => o.id));
       await saveFavorites(selected.filter((id) => available.has(id)));
-      router.push('/availability');
+      router.push('/prompts');
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
     } finally {
@@ -61,7 +61,7 @@ export default function FavoritesScreen() {
             disabled={draft.loading || loading}
             loading={busy}
           />
-          <SecondaryButton title="Pular" onPress={() => router.push('/availability')} />
+          <SecondaryButton title="Pular" onPress={() => router.push('/prompts')} />
         </>
       }
     >

@@ -117,9 +117,9 @@ describe('dayParts', () => {
 
 describe('onboardingStep', () => {
   it('cobre o fluxo inteiro, da data de nascimento à disponibilidade', () => {
-    expect(ONBOARDING_STEPS).toHaveLength(7);
-    expect(onboardingStep('birth-date')).toEqual({ step: 1, total: 7 });
-    expect(onboardingStep('basics')).toEqual({ step: 3, total: 7 });
-    expect(onboardingStep('availability')).toEqual({ step: 7, total: 7 });
+    expect(ONBOARDING_STEPS).toHaveLength(9);
+    expect(onboardingStep('birth-date')).toEqual({ step: 1, total: 9 });
+    expect(onboardingStep('basics')).toEqual({ step: 3, total: 9 });
+    expect(onboardingStep('availability')).toEqual({ step: 9, total: 9 });
   });
 });

@@ -104,6 +104,7 @@ export function describeMissing(message: string): string[] {
     termos: 'aceitar os termos e a privacidade',
     gastronomia: 'seus gostos gastronômicos',
     disponibilidade: 'sua disponibilidade',
+    respostas: 'pelo menos uma resposta do perfil',
   };
   return match[1].split(',').map((k) => labels[k] ?? k);
 }
@@ -119,6 +120,8 @@ export const ONBOARDING_STEPS = [
   'food',
   'dietary',
   'favorites',
+  'prompts',
+  'details',
   'availability',
 ] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];

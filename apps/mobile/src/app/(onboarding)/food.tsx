@@ -126,7 +126,10 @@ export default function FoodScreen() {
               ))}
             </ChipGroup>
           </Section>
-          <Section label="O que você procura">
+          <Section
+            label="O que você procura"
+            hint="Obrigatório e sempre visível no seu perfil. Quem escolhe amizade só vê e só é visto por quem também escolheu amizade."
+          >
             <ChipGroup>
               {INTENTS.map((i) => (
                 <Chip

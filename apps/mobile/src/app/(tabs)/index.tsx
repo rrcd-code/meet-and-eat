@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { FadeOut, SlideOutLeft, SlideOutRight } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -10,7 +10,21 @@ import {
   undoLastPass,
   updateApproxLocation,
   type Candidate,
+  type LikeTarget,
 } from '@/lib/discovery';
+import { loadLikeQuota, loadMyExtras } from '@/lib/profile-extras';
+import {
+  consumeLike,
+  errorMessage,
+  isDailyLimit,
+  isUnavailable,
+  LIMIT_REACHED_TEXT,
+  LIMIT_REACHED_TITLE,
+  quotaA11y,
+  quotaLabel,
+  UNAVAILABLE_MESSAGE,
+  type LikeQuota,
+} from '@/lib/profile-extras-rules';
 import { IconButton } from '@/ui/Button';
 import { CandidateCard } from '@/ui/CandidateCard';
 import { ErrorText, PrimaryButton, ScrollScreen } from '@/ui/components';
@@ -19,7 +33,7 @@ import { Logo } from '@/ui/Logo';
 import { ProfileDetail } from '@/ui/ProfileDetail';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { SwipeDeck, type SwipeDeckHandle, type SwipeDirection } from '@/ui/SwipeDeck';
-import { colors, spacing } from '@/ui/theme';
+import { colors, radii, spacing, type as typography } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
 function BrandBar() {
@@ -67,6 +81,31 @@ export default function DiscoverScreen() {
   const inFlight = useRef<string | null>(null);
   const acted = useRef(new Set<string>());
   const undoing = useRef(false);
+  /** Cota do dia (US-63), sempre do servidor; null = ainda não carregou (o servidor garante). */
+  const [quota, setQuota] = useState<LikeQuota | null>(null);
+  /** Rótulos das minhas respostas, para "curtiu sua resposta …" (US-65). */
+  const [myPrompts, setMyPrompts] = useState<Record<string, string>>({});
+  const exhausted = quota !== null && quota.remaining <= 0;
+
+  useEffect(() => {
+    let active = true;
+    loadMyExtras()
+      .then((e) => {
+        if (!active) return;
+        setQuota(e.like_quota);
+        setMyPrompts(Object.fromEntries(e.prompts.map((p) => [p.id, p.prompt])));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const refreshQuota = useCallback(() => {
+    loadLikeQuota()
+      .then(setQuota)
+      .catch(() => undefined);
+  }, []);
 
   const apply = useCallback((r: FeedResult) => {
     setFeed(r.feed);
@@ -93,7 +132,8 @@ export default function DiscoverScreen() {
       loadFeed()
         .then((f) => setFeed(f))
         .catch(() => undefined);
-    }, []),
+      refreshQuota(); // a cota pode ter zerado à meia-noite (America/Recife)
+    }, [refreshQuota]),
   );
 
   function refresh() {
@@ -105,30 +145,65 @@ export default function DiscoverScreen() {
   const current = feed[0];
   const next = feed[1];
 
-  /** Mesmas RPCs de antes (interact / undo_last_pass); gesto e botões passam por aqui. */
-  async function act(type: SwipeDirection, fromGesture = false) {
-    const target = current;
-    if (!target || inFlight.current !== null || acted.current.has(target.profile_id)) {
-      if (fromGesture && target && !acted.current.has(target.profile_id)) deck.current?.reset();
-      return;
+  /**
+   * Mesmas RPCs de antes (interact / undo_last_pass); gesto, botões e "Curtir isto" passam por
+   * aqui. Devolve `null` quando deu certo ou a mensagem de erro (pt-BR, neutra).
+   */
+  async function act(
+    type: SwipeDirection,
+    fromGesture = false,
+    target?: LikeTarget,
+  ): Promise<string | null> {
+    const person = current;
+    if (!person || inFlight.current !== null || acted.current.has(person.profile_id)) {
+      if (fromGesture && person && !acted.current.has(person.profile_id)) deck.current?.reset();
+      return null;
     }
-    inFlight.current = target.profile_id;
+    if (type === 'like' && exhausted) {
+      // curtidas do dia esgotadas: nada é enviado; passar continua liberado
+      if (fromGesture) deck.current?.reset();
+      AccessibilityInfo.announceForAccessibility(`${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`);
+      return `${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`;
+    }
+    inFlight.current = person.profile_id;
     setError(null);
     setBusy(true);
     setExitDir(type);
     try {
-      const matchId = await interact(target.profile_id, type);
-      acted.current.add(target.profile_id);
-      setFeed((f) => f.filter((c) => c.profile_id !== target.profile_id));
+      const matchId = target
+        ? await interact(person.profile_id, type, target)
+        : await interact(person.profile_id, type);
+      acted.current.add(person.profile_id);
+      setFeed((f) => f.filter((c) => c.profile_id !== person.profile_id));
       setCanUndo(type === 'pass');
+      if (type === 'like') {
+        setQuota((q) => (q ? consumeLike(q) : q));
+        refreshQuota();
+      }
+      setDetail(null);
       if (matchId) router.push({ pathname: '/match/[id]', params: { id: matchId, novo: '1' } });
+      return null;
     } catch (e) {
       if (fromGesture) deck.current?.reset();
-      setError(
-        isRateLimited(e)
+      let message: string;
+      if (isDailyLimit(e)) {
+        setQuota((q) => (q ? { ...q, used: q.limit, remaining: 0 } : q));
+        refreshQuota();
+        message = `${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`;
+      } else if (isUnavailable(e)) {
+        // erro único e neutro (QA #40 P2): o cartão sai da pilha sem explicar o motivo
+        acted.current.add(person.profile_id);
+        setFeed((f) => f.filter((c) => c.profile_id !== person.profile_id));
+        setDetail(null);
+        message = UNAVAILABLE_MESSAGE;
+      } else {
+        message = isRateLimited(e)
           ? 'Calma! Muitas ações em pouco tempo. Tente em um minuto.'
-          : 'Não foi possível registrar.',
-      );
+          : errorMessage(e, 'Não foi possível registrar.');
+      }
+      // erro de "Curtir isto" aparece no formulário do comentário; o resto, na tela
+      if (!target || isUnavailable(e)) setError(message);
+      return message;
     } finally {
       inFlight.current = null;
       setBusy(false);
@@ -210,6 +285,11 @@ export default function DiscoverScreen() {
     );
   }
 
+  function likedMeLabel(c: Candidate): string | null {
+    const lm = c.liked_me;
+    return lm && lm.target_kind === 'resposta' ? (myPrompts[lm.target_ref] ?? null) : null;
+  }
+
   const exiting = reduced
     ? FadeOut.duration(150)
     : exitDir === 'like'
@@ -230,6 +310,7 @@ export default function DiscoverScreen() {
           top={
             <CandidateCard
               candidate={current}
+              likedMeTargetLabel={likedMeLabel(current)}
               onOpenProfile={() => setDetail(current)}
               onLike={() => void act('like')}
               onPass={() => void act('pass')}
@@ -241,6 +322,24 @@ export default function DiscoverScreen() {
       {error ? (
         <View style={styles.error}>
           <ErrorText>{error}</ErrorText>
+        </View>
+      ) : null}
+      {exhausted ? (
+        <View style={styles.limit} accessible accessibilityLiveRegion="polite" testID="like-limit">
+          <Text style={styles.limitTitle}>{LIMIT_REACHED_TITLE}</Text>
+          <Text style={styles.limitText}>{LIMIT_REACHED_TEXT}</Text>
+        </View>
+      ) : null}
+      {quota && !exhausted ? (
+        <View style={styles.quotaRow}>
+          <Text
+            testID="like-quota"
+            style={styles.quota}
+            accessibilityLabel={quotaA11y(quota)}
+            accessibilityLiveRegion="polite"
+          >
+            {quotaLabel(quota)}
+          </Text>
         </View>
       ) : null}
       <View style={styles.actions}>
@@ -265,7 +364,7 @@ export default function DiscoverScreen() {
           tone="primary"
           accessibilityLabel="Curtir"
           onPress={() => void act('like')}
-          disabled={busy}
+          disabled={busy || exhausted}
           haptics="medium"
         />
         <IconButton
@@ -287,6 +386,9 @@ export default function DiscoverScreen() {
           setDetail(null);
           void act('pass');
         }}
+        onLikeTarget={(t) => act('like', false, t)}
+        likesExhausted={exhausted}
+        likedMeTargetLabel={detail ? likedMeLabel(detail) : null}
       />
     </SafeAreaView>
   );
@@ -309,4 +411,24 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   undoAlone: { alignItems: 'center' },
+  quotaRow: { alignItems: 'center', paddingTop: spacing.sm },
+  quota: {
+    ...typography.smallStrong,
+    color: colors.text,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.skeleton,
+    overflow: 'hidden',
+  },
+  limit: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    padding: spacing.md,
+    gap: spacing.xxs,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primarySoft,
+  },
+  limitTitle: { ...typography.bodyStrong, color: colors.text },
+  limitText: { ...typography.small, color: colors.text },
 });
