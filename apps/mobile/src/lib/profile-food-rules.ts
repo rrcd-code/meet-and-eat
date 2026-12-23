@@ -146,3 +146,10 @@ export const SIGNUP_SLOTS_NOTICE =
 /** Mesmo aviso, na etapa dos favoritos. */
 export const SIGNUP_FAVORITES_NOTICE =
   'Depois de um match, a outra pessoa vê só os restaurantes favoritos que vocês dois marcaram (até 3). Dá para ocultar depois em Perfil > O que aparece no perfil.';
+
+/**
+ * Conta criada antes do M11-C1 (sem linha de visibilidade, D-26) ou leitura com falha: nada
+ * aparece até a pessoa escolher, então o aviso não pode dizer o contrário (QA #55).
+ */
+export const SIGNUP_HIDDEN_NOTICE =
+  'Por enquanto, seus gostos, horários e favoritos não aparecem no seu perfil. Depois do cadastro, você escolhe o que mostrar em Perfil > O que aparece no perfil.';

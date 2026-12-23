@@ -15,6 +15,7 @@ import {
   itemA11yLabel,
   normalizeFields,
   priceText,
+  SIGNUP_HIDDEN_NOTICE,
   SIGNUP_VISIBILITY_NOTICE,
   slotText,
   toggleField,
@@ -429,6 +430,40 @@ describe('Aviso no cadastro (D-28, D-29 — trava de implantação do M11-C1)', 
     ob.loadRestaurants.mockResolvedValue([]);
     ob.loadSavedFavorites.mockResolvedValue([]);
     ob.loadSavedAvailability.mockResolvedValue({ slots: [], radiusKm: 10 });
+    // conta nova (criada depois do M11-C1): a linha de visibilidade existe
+    from.mockReturnValue({
+      select: () => ({
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            visible_fields: ['common_favorites', 'common_slots', 'cuisines', 'outing_styles'],
+          },
+          error: null,
+        }),
+      }),
+    });
+  });
+
+  it('QA #55: cadastro retomado de antes do M11-C1 (sem linha) não diz que algo aparece', async () => {
+    from.mockReturnValue({
+      select: () => ({ maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }) }),
+    });
+    await render(<FoodScreen />);
+    const notice = await screen.findByTestId('visibility-notice');
+    expect(notice.props.accessibilityLabel).toBe(`Aviso: ${SIGNUP_HIDDEN_NOTICE}`);
+    expect(screen.queryByText(SIGNUP_VISIBILITY_NOTICE)).toBeNull();
+    expect(SIGNUP_HIDDEN_NOTICE).toMatch(/não aparecem/);
+  });
+
+  it('falha ao ler a visibilidade: texto neutro, nunca "aparece"', async () => {
+    from.mockReturnValue({
+      select: () => ({
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: { message: 'rede' } }),
+      }),
+    });
+    await render(<AvailabilityScreen />);
+    expect((await screen.findByTestId('visibility-notice')).props.accessibilityLabel).toBe(
+      `Aviso: ${SIGNUP_HIDDEN_NOTICE}`,
+    );
   });
 
   it('etapa dos gostos: diz o que aparece, que o preço fica oculto e onde ocultar', async () => {

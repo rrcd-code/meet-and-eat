@@ -56,8 +56,8 @@ export default function EditFoodVisibilityScreen() {
     >
       <Body>
         Escolha o que outras pessoas veem dos seus gostos. Desligar esconde na próxima vez que
-        alguém abrir seu perfil. A compatibilidade continua usando tudo (os motivos de “Por que
-        combinam” seguem aparecendo), e suas restrições alimentares nunca aparecem.
+        alguém abrir seu perfil. A compatibilidade continua usando tudo, e suas restrições
+        alimentares nunca aparecem.
       </Body>
       {form.status === 'loading' ? (
         <SkeletonGroup accessibilityLabel="Carregando o que aparece no seu perfil" />
