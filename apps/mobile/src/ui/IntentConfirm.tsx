@@ -54,7 +54,14 @@ export function IntentConfirm() {
   }
 
   return (
-    <Sheet visible={visible} onClose={() => setVisible(false)} title="Confirme sua intenção">
+    <Sheet
+      visible={visible}
+      onClose={() => {
+        // confirmação em andamento: espera a resposta do servidor (não some no meio)
+        if (!busyRef.current) setVisible(false);
+      }}
+      title="Confirme sua intenção"
+    >
       <Text style={styles.body}>
         Atualizamos as opções do que você procura. Ela aparece no seu perfil para todo mundo.
         Confira se continua valendo:

@@ -306,4 +306,8 @@ Mensagens de voz no chat (não pedido), vídeo, transcrição automática, moder
 | OQ-D21-11 | Outros campos viram filtro depois (altura, filhos, hábitos)? (PROPOSTA: não neste marco.) |
 | OQ-D21-12 | Avisos de curtida com comentário e de pergunta do jogo dependem de push (FCM, PENDENTE DE APROVAÇÃO). (PROPOSTA: sem push; só no app.) |
 | OQ-D21-14 | Para `amizade`, o "quero conhecer" (gênero) continua valendo (PROPOSTA) ou é ignorado? |
+| OQ-M9E-01 | O jogo não tem tempo real (as tabelas não são lidas direto; só RPC): o app atualiza ao abrir o jogo e depois de cada ação. Basta, ou queremos aviso em tempo real (exige canal/broadcast novo no backend)? (PROPOSTA: basta no piloto.) |
+| OQ-M9E-02 | Jogo ocultado inteiro pelo admin some da lista (`get_icebreaker_games`) mas ocupa o limite do dia (P3-GK3); o app então pode mostrar "Mandar uma pergunta" e receber `game_limit`, que vira a frase neutra "Por agora não dá…". Aceitável (PROPOSTA: sim — não revela a moderação)? |
+
+**Nomenclatura dos PRs do app (GK #43 GK-P3-1):** M9-B = PR #43 (perfil/onboarding + parte do Descobrir); M9-C (áudio) ADIADO (D-23); **M9-E** = PR do chat (`feat/m9e-app-jogo-chat`), que também entrega o restante do M9-D (US-62 filtro de intenção e US-65 comentário no topo do chat); o painel de moderação (M9-F) saiu no PR #42.
 | ~~OQ-D21-13~~ | **FECHADA (C-9):** até resolver a denúncia, máx. 90 dias. |
