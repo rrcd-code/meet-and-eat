@@ -7,6 +7,7 @@ import {
   pendingLabel,
   sendBlock,
   shouldReloadGames,
+  visibleGame,
   type Game,
 } from '@/lib/game-rules';
 import { likeContextSummary, resolveLikeTarget } from '@/lib/like-context';
@@ -162,5 +163,61 @@ describe('Comentário da curtida (US-65)', () => {
         {},
       ),
     ).toBe('Bia curtiu algo que não está mais no seu perfil');
+  });
+});
+
+describe('visibleGame (M11-J §8.3-1): segunda tranca contra vazamento', () => {
+  const base = {
+    game_id: 'g1',
+    question_key: 'k',
+    question: 'Q?',
+    sent_by_me: true,
+    my_answer: 'minha',
+    pending_for_me: false,
+    created_at: '2026-12-22T12:00:00Z',
+    expires_at: '2026-12-29T12:00:00Z',
+  };
+
+  it('sem revealed_at, a resposta do outro é descartada e o jogo não conta como revelado', () => {
+    const v = visibleGame({
+      ...base,
+      status: 'revelada',
+      other_answer: 'vazou',
+      revealed_at: null,
+    });
+    expect(v.other_answer).toBeNull();
+    expect(v.status).toBe('aguardando');
+  });
+
+  it('aguardando com other_answer (linha maliciosa): descartada', () => {
+    const v = visibleGame({
+      ...base,
+      status: 'aguardando',
+      other_answer: 'vazou',
+      revealed_at: null,
+    });
+    expect(v.other_answer).toBeNull();
+  });
+
+  it('revelada de verdade: mantém as duas respostas', () => {
+    const v = visibleGame({
+      ...base,
+      status: 'revelada',
+      other_answer: 'dela',
+      revealed_at: '2026-12-22T13:00:00Z',
+    });
+    expect(v).toMatchObject({ status: 'revelada', other_answer: 'dela' });
+  });
+
+  it('expirada nunca mostra a resposta do outro e campos extras saem', () => {
+    const v = visibleGame({
+      ...base,
+      status: 'expirada',
+      other_answer: 'vazou',
+      revealed_at: null,
+      answer_b_pending: true,
+    } as never);
+    expect(v.other_answer).toBeNull();
+    expect('answer_b_pending' in v).toBe(false);
   });
 });
