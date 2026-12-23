@@ -126,6 +126,8 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 - Resposta 1–200 caracteres, filtro de contatos; sem edição depois de enviada.
 - Dado que só eu respondi, quando eu ou o outro lemos o jogo (app ou API), então ninguém recebe a resposta do outro — só "aguardando" (teste de API).
 - Quando a segunda resposta chega, as duas aparecem para os dois ao mesmo tempo.
+- (PROPOSTA, Gatekeeper PR #41) Resposta **pendente de revisão** ou **oculta pela moderação** conta, para os dois, como "ainda não respondeu": a leitura não tem nenhum campo, contagem ou erro diferente; a revelação só acontece quando as duas respostas estão liberadas. O autor vê a própria resposta como enviada (aguardando), sem aviso de moderação. Resposta oculta para sempre: o jogo expira em 7 dias sem revelação e entra na retenção de 30 dias. Aprovada depois do prazo: continua expirada. A denúncia copia só o que foi revelado.
+- (PROPOSTA, P3-GK3) Jogo ocultado inteiro pelo admin continua contando no limite do dia e ocupando a pergunta no match (evita reenvio para burlar a moderação).
 
 **US-68 — Sem spam de não lidas.**
 - Dado que recebi uma pergunta, quando abro a lista de matches, então o contador de não lidas **não muda** e não há aviso; na conversa aparece o indicador discreto "1 pergunta para você".
@@ -135,7 +137,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 ### 2.6 Moderação e dados
 
-**US-70 — Admin modera conteúdo do perfil.** No painel admin: denúncia com contexto `card` mostra respostas, profissão, comentário e áudio — **sempre a cópia de `report-evidence`** (nunca o arquivo atual do perfil, que pode ter sido trocado ou apagado), por link assinado curto emitido por RPC só para admin, com `admin_audit('report_audio_played', …)`; cópia ainda pendente ou falha → o painel mostra "Cópia do áudio pendente"/"Cópia falhou" sem tocar nada; ações: ocultar resposta/áudio/comentário/profissão (nota obrigatória), reexibir, e as ações existentes (advertir, suspender, banir). Conteúdo oculto não sai para outros usuários; o autor vê "oculto pela moderação". **Sem moderação automática** (texto: só filtro de contatos; áudio: nenhuma).
+**US-70 — Admin modera conteúdo do perfil.** (Partes de áudio ADIADAS, D-23.) No painel admin: denúncia com contexto `card` mostra respostas, profissão, comentário e áudio (ADIADO, D-23) — **sempre a cópia de `report-evidence`** (nunca o arquivo atual do perfil, que pode ter sido trocado ou apagado), por link assinado curto emitido por RPC só para admin, com `admin_audit('report_audio_played', …)`; cópia ainda pendente ou falha → o painel mostra "Cópia do áudio pendente"/"Cópia falhou" sem tocar nada; ações: ocultar resposta/áudio/comentário/profissão (nota obrigatória), reexibir, e as ações existentes (advertir, suspender, banir). Conteúdo oculto não sai para outros usuários; o autor vê "oculto pela moderação". **Sem moderação automática** (texto: só filtro de contatos; áudio: nenhuma).
 
 **US-71 — Arquivos de áudio guardados e apagados de verdade.** **ADIADO (D-23).** (C-9 CONFIRMADO; mecanismo PROPOSTA, §5.1)
 - Dado um áudio denunciado, quando a denúncia é criada, então ela fica registrada mesmo que a cópia falhe; a evidência nasce `pendente` e vira `copiada` quando o arquivo existe em `report-evidence` (conferido pela API do Storage).
@@ -206,7 +208,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas de concorrentes (QA confere).
 
-## 5. Modelo de dados (esboço PROPOSTA, sem SQL)
+## 5. Modelo de dados (esboço PROPOSTA, sem SQL; itens de áudio ADIADOS, D-23)
 
 - `catalog_profile_prompts` (chave, texto, posição, ativo) e `catalog_icebreaker_questions` (idem) — seed com as §3/§4.
 - `profile_prompt_answers`: perfil, chave da pergunta, posição 1–3, tipo `texto|audio`, texto, caminho do áudio, duração em ms, oculto pela moderação (+ nota, quem, quando), datas. Únicos: (perfil, pergunta), (perfil, posição); no máximo 1 `audio`.
@@ -219,7 +221,7 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 - Cópia de áudio denunciado (C-9): bucket privado `report-evidence` (`audio/<denúncia>/…`); sem políticas de leitura/escrita para usuários (só service role); admin ouve por link assinado emitido por RPC auditada. `report_evidence` guarda caminho, pergunta, `evidence_status` (`pendente`, `copiada`, `indisponivel`, `expirada`) e `purge_after` = cópia + 85 dias (prazo duro: 90). Mecanismo em §5.1.
 - Novos códigos de erro: `prompt_required`, `prompt_limit`, `prompt_duplicate`, `answer_not_allowed`, `audio_limit`, `audio_invalid`, `audio_too_long`, `audio_too_short`, `audio_too_large`, `invalid_option`, `height_invalid`, `profession_invalid`, `daily_like_limit`, `game_limit`, `game_expired`, `question_unavailable`.
 
-### 5.1 Operações de arquivo (PROPOSTA, sem custo)
+### 5.1 Operações de arquivo (ADIADO, D-23 — só para o áudio)
 
 SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects` deixa o arquivo). Por isso:
 
@@ -249,7 +251,7 @@ SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects
 
 - Servidor: tamanhos, listas fechadas e filtro de contatos em respostas, profissão, comentários e jogo (limite conhecido do M8C-11: ofuscações passam).
 - Admin: fila por denúncia (contexto `card`/`chat`), ocultar/reexibir com nota, ações existentes; tudo em auditoria.
-- Ocultação da moderação **não volta com edição** do autor (texto, profissão ou áudio regravado): continua oculto até o admin reexibir (QA PR #40 P1). Depois de uma ocultação a pessoa fica **em revisão** por 30 dias (texto livre novo/editado e áudio novo nascem ocultos até o admin aprovar) e o mesmo texto ocultado, com qualquer variação de maiúsculas/acentos/pontuação, nasce oculto em qualquer lugar (PROPOSTA, DECISION-LOG M9A1-03).
+- Ocultação da moderação **não volta com edição** do autor (texto, profissão; áudio regravado ADIADO, D-23): continua oculto até o admin reexibir (QA PR #40 P1). Depois de uma ocultação a pessoa fica **em revisão** por 30 dias (texto livre novo/editado e áudio novo nascem ocultos até o admin aprovar) e o mesmo texto ocultado, com qualquer variação de maiúsculas/acentos/pontuação, nasce oculto em qualquer lugar (PROPOSTA, DECISION-LOG M9A1-03).
 - **Áudio sem moderação automática** (risco R-D21-03): só denúncia + escuta do admin.
 - Comentário antes do match é contato sem consentimento (risco R-D21-02): 140 caracteres, filtro, denúncia e bloqueio no card.
 

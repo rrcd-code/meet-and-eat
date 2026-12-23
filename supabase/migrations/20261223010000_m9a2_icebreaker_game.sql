@@ -26,6 +26,66 @@ as $$
       when 'game_per_day_per_match' then 3 when 'game_expiry_days' then 7 end);
 $$;
 
+-- D-23: profile_rules não aceita mais a chave do link de áudio (GK #41 P3-GK1). Reescrita do M9-A1.
+create or replace function private.validate_app_config()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  k text;
+begin
+  if new.key = 'score_weights' and not private.valid_score_weights(new.value) then
+    raise exception 'invalid score weights' using errcode = '22023';
+  end if;
+  if new.key in ('retention_events_months', 'retention_reservations_months') and not (
+    jsonb_typeof(new.value) = 'number' and (new.value #>> '{}')::numeric = trunc((new.value #>> '{}')::numeric)
+    and (new.value #>> '{}')::numeric between 1 and 120
+  ) then
+    raise exception 'invalid retention period' using errcode = '22023';
+  end if;
+  if new.key = 'retention_deleted_archive_days' and not (
+    jsonb_typeof(new.value) = 'number' and (new.value #>> '{}')::numeric = trunc((new.value #>> '{}')::numeric)
+    and (new.value #>> '{}')::numeric between 1 and 3650
+  ) then
+    raise exception 'invalid retention period' using errcode = '22023';
+  end if;
+  if new.key = 'surprise_rules' then
+    if jsonb_typeof(new.value) <> 'object' then raise exception 'invalid surprise rules' using errcode = '22023'; end if;
+    foreach k in array array['create_min_hours', 'invitee_max_hours', 'invitee_min_hours_before',
+        'restaurant_min_hours_before', 'revoke_min_hours_before', 'per_user_30_days', 'notes_retention_days'] loop
+      if jsonb_typeof(new.value -> k) is distinct from 'number'
+         or (new.value ->> k)::numeric <> trunc((new.value ->> k)::numeric)
+         or (new.value ->> k)::numeric not between 1 and 720 then
+        raise exception 'invalid surprise rules' using errcode = '22023';
+      end if;
+    end loop;
+    if (new.value ->> 'invitee_min_hours_before')::int < (new.value ->> 'restaurant_min_hours_before')::int
+       or (new.value ->> 'restaurant_min_hours_before')::int < (new.value ->> 'revoke_min_hours_before')::int
+       or (new.value ->> 'create_min_hours')::int <= (new.value ->> 'invitee_min_hours_before')::int then
+      raise exception 'invalid surprise rules' using errcode = '22023';
+    end if;
+  end if;
+  -- M9: regras do perfil/curtidas (e do jogo/áudio no M9-A2): objeto só com chaves conhecidas, inteiros 1–1000
+  if new.key = 'profile_rules' then
+    if jsonb_typeof(new.value) <> 'object' then raise exception 'invalid profile rules' using errcode = '22023'; end if;
+    for k in select jsonb_object_keys(new.value) loop
+      if k not in ('daily_like_limit', 'prompt_answer_max_chars', 'like_comment_max_chars',
+                   'game_open_per_match', 'game_per_day_per_match', 'game_expiry_days')
+         or jsonb_typeof(new.value -> k) <> 'number'
+         or (new.value ->> k)::numeric <> trunc((new.value ->> k)::numeric)
+         or (new.value ->> k)::numeric not between 1 and 1000
+         -- nunca acima do CHECK da coluna (QA #40 P2): comentário ≤ 140 (like_comments.comment), resposta 2–1000
+         or (k = 'like_comment_max_chars' and (new.value ->> k)::numeric > 140)
+         or (k = 'prompt_answer_max_chars' and (new.value ->> k)::numeric < 2) then
+        raise exception 'invalid profile rules' using errcode = '22023';
+      end if;
+    end loop;
+  end if;
+  return new;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 2. D-23: sem resposta em áudio. Só texto nas respostas; curtida não mira áudio; nenhuma RPC expõe áudio.
 --    (Sem usuários reais: linhas de áudio de teste, se houver, são apagadas.)
@@ -487,6 +547,25 @@ $$;
 revoke all on function public.send_icebreaker(uuid, text) from public, anon;
 grant execute on function public.send_icebreaker(uuid, text) to authenticated;
 
+-- Revela quando as duas respostas existem, nenhuma está pendente de revisão nem oculta, e o jogo não expirou.
+create function private.game_try_reveal(p_game uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.icebreaker_games set revealed_at = now()
+    where id = p_game and revealed_at is null and expires_at > now()
+      and answer_a is not null and answer_b is not null
+      and not answer_a_pending and not answer_b_pending
+      and answer_a_hidden_at is null and answer_b_hidden_at is null;
+  return found;
+end;
+$$;
+
+revoke all on function private.game_try_reveal(uuid) from public, anon, authenticated;
+
 -- Responde (1–200, filtro de contatos, sem edição). Quando a segunda chega, revela para os dois.
 -- Erros: game_unavailable, game_expired, game_answered, answer_invalid, answer_not_allowed.
 create function public.answer_icebreaker(p_game uuid, p_answer text)
@@ -520,10 +599,9 @@ begin
     update public.icebreaker_games set answer_b = v_text, answered_b_at = now(),
       answer_b_pending = private.needs_review(v_uid, v_text) where id = g.id returning * into g;
   end if;
-  if g.answer_a is not null and g.answer_b is not null then
-    update public.icebreaker_games set revealed_at = now() where id = g.id;
-    return 'revelada';
-  end if;
+  -- revela só quando as duas respostas estão liberadas (GK #41 P2): resposta pendente/oculta conta como "não
+  -- respondeu" para todos, então o retorno e a leitura são iguais aos de quem ainda espera o outro
+  if private.game_try_reveal(g.id) then return 'revelada'; end if;
   return 'aberta';
 end;
 $$;
@@ -532,11 +610,12 @@ revoke all on function public.answer_icebreaker(uuid, text) from public, anon;
 grant execute on function public.answer_icebreaker(uuid, text) to authenticated;
 
 -- Leitura (US-67, US-68): resposta do outro só depois da revelação; status aguardando/revelada/expirada;
--- pending_for_me alimenta o indicador "1 pergunta para você" (não mexe nas não lidas).
+-- pending_for_me alimenta o indicador "1 pergunta para você" (não mexe nas não lidas). Moderação não aparece aqui
+-- (GK #41 P2): resposta pendente ou oculta é, para os dois, igual a "ainda não respondeu" — sem campo, contagem
+-- ou erro diferente; o autor vê a própria resposta como enviada (aguardando).
 create function public.get_icebreaker_games(p_match uuid)
 returns table (game_id uuid, question_key text, question text, sent_by_me boolean, status text, my_answer text,
-  other_answer text, other_in_review boolean, pending_for_me boolean, created_at timestamptz, expires_at timestamptz,
-  revealed_at timestamptz)
+  other_answer text, pending_for_me boolean, created_at timestamptz, expires_at timestamptz, revealed_at timestamptz)
 language plpgsql
 stable
 security definer
@@ -555,12 +634,7 @@ begin
     select g.id, g.question_key, q.label, g.sender_id = v_uid,
       case private.game_status(g) when 'aberta' then 'aguardando' else private.game_status(g) end,
       case when v_uid = m.user_a then g.answer_a else g.answer_b end,
-      case when g.revealed_at is not null
-          and not (case when v_uid = m.user_a then g.answer_b_pending or g.answer_b_hidden_at is not null
-                   else g.answer_a_pending or g.answer_a_hidden_at is not null end)
-        then (case when v_uid = m.user_a then g.answer_b else g.answer_a end) end,
-      g.revealed_at is not null and (case when v_uid = m.user_a then g.answer_b_pending or g.answer_b_hidden_at is not null
-                                     else g.answer_a_pending or g.answer_a_hidden_at is not null end),
+      case when g.revealed_at is not null then (case when v_uid = m.user_a then g.answer_b else g.answer_a end) end,
       private.game_status(g) = 'aberta' and (case when v_uid = m.user_a then g.answer_a else g.answer_b end) is null,
       g.created_at, g.expires_at, g.revealed_at
     from public.icebreaker_games g
@@ -791,13 +865,18 @@ begin
                            else g.answer_b_pending or g.answer_b_hidden_at is not null end) then
       perform private.biz_error('content_unavailable');
     end if;
+    -- ocultar desfaz a revelação (para o outro, é como se a pessoa nunca tivesse respondido; o jogo expira
+    -- normalmente); aprovar revela se a outra resposta também estiver liberada e o jogo não tiver expirado
     if p_author = m.user_a then
       update public.icebreaker_games set answer_a_pending = false,
-        answer_a_hidden_at = case when p_hide then now() end where id = g.id;
+        answer_a_hidden_at = case when p_hide then now() end,
+        revealed_at = case when p_hide then null else revealed_at end where id = g.id;
     else
       update public.icebreaker_games set answer_b_pending = false,
-        answer_b_hidden_at = case when p_hide then now() end where id = g.id;
+        answer_b_hidden_at = case when p_hide then now() end,
+        revealed_at = case when p_hide then null else revealed_at end where id = g.id;
     end if;
+    if not p_hide then perform private.game_try_reveal(g.id); end if;
     perform private.note_moderation(p_author, v_text, p_hide);
     perform private.admin_audit(case when p_hide then 'content_hidden' else 'content_unhidden' end, 'icebreaker_games',
       p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', p_author, 'admin_id', v_uid, 'note', v_note));
