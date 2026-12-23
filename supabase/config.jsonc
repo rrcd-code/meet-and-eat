@@ -470,6 +470,14 @@
     // },
   },
 
+  // M11-P1: a push-dispatch é chamada pelo agendador do banco (pg_cron + pg_net), sem JWT de usuário; ela
+  // confere o cabeçalho x-push-dispatch-secret (PUSH_DISPATCH_SECRET) no lugar do gateway.
+  "functions": {
+    "push-dispatch": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
