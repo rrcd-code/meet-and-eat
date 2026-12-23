@@ -71,3 +71,5 @@ jobs:
         run: bash supabase/tests/upgrade/m10_upgrade.sh
       - name: Upgrade com dados pré-M11 (contas antigas ocultas, D-26)
         run: bash supabase/tests/upgrade/m11_upgrade.sh
+      - name: Upgrade com dados pré-M11-C3 (motivos respeitam a visibilidade, D-30)
+        run: bash supabase/tests/upgrade/m11c3_upgrade.sh
