@@ -268,13 +268,15 @@ select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 select is(public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg', 'gerente troca e recebe a anterior');
-set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
-select lives_ok($$ delete from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg' $$, 'tenta apagar a capa em uso');
-select lives_ok($$ delete from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg' $$, 'apaga a antiga');
 reset role;
-select results_eq($$ select name from storage.objects where bucket_id = 'restaurant-covers' and name like 'c1100000-0000-4000-8000-000000000001/%' order by name $$,
-  $$ values ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000003.png') $$, 'capa em uso fica; a antiga, fora de uso, foi apagada');
+-- o Storage hospedado/local recusa DELETE direto (só pela API, que aplica a política); conferimos a regra da política
+select results_eq($$ select private.restaurant_cover_in_use('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), private.restaurant_cover_in_use('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg') $$,
+  $$ values (true, false) $$, 'capa em uso não pode ser apagada; a antiga, fora de uso, pode');
+select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+    and policyname = 'restaurant_covers_delete' and cmd = 'DELETE' and qual like '%restaurant_cover_in_use%'
+    and qual like '%can_edit_menu%'), 'política de DELETE: dono/gerente/admin e só arquivo fora de uso');
+select ok(not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+    and policyname like 'restaurant_covers%' and cmd = 'UPDATE'), 'sem política de UPDATE (sem sobrescrever)');
 insert into public.restaurant_covers (restaurant_id, path) values ('c1100000-0000-4000-8000-000000000002', 'c1100000-0000-4000-8000-000000000002/c1200000-0000-4000-8000-000000000004.jpg'), ('c1100000-0000-4000-8000-000000000003', 'c1100000-0000-4000-8000-000000000003/c1200000-0000-4000-8000-000000000005.jpg');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
