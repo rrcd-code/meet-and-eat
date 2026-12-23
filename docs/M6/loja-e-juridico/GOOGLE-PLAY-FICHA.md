@@ -24,43 +24,56 @@
 
 > Conheça pessoas pelo que vocês gostam de comer e marquem num restaurante.
 
-(73 caracteres)
+(73 caracteres; mantida do M6.)
 
 ## Descrição completa (até 4000 caracteres)
+
+> **Atualização M10 (2026-12-23, D-24):** texto revisto para as funções do M8 e do M9. Cada frase corresponde a uma função já mergeada na `main` (referência entre colchetes, que **não** vai para o Console). Texto original, sem frases de concorrentes (CLAUDE.md regra 10). Não menciona áudio (D-23) nem notificações (sem push).
 
 > O Meet & Eat é um app de encontros para quem acredita que uma boa conversa começa à mesa. Aqui, a gastronomia é o ponto de partida: você conta do que gosta de comer e como gosta de sair, e o app mostra pessoas com quem você tem mais em comum — e um restaurante para o primeiro encontro.
 >
 > FEITO PARA RECIFE
 > Estamos começando por Recife e região metropolitana, com restaurantes parceiros selecionados.
 >
-> SEU PERFIL GASTRONÔMICO
-> Em 5 passos rápidos: suas fotos, culinárias favoritas, estilo de saída, faixa de preço, o que você procura, restaurantes favoritos e os dias em que topa um encontro.
+> UM PERFIL QUE DIZ QUEM VOCÊ É À MESA
+> • Suas fotos, culinárias favoritas, estilo de saída, faixa de preço e os dias em que topa um encontro. [onboarding]
+> • Diga o que procura — namoro sério, algo casual, amizade ou ainda descobrindo. Quem busca amizade encontra quem também busca amizade. [M9-A1]
+> • Responda até três perguntas sobre o seu jeito à mesa, escritas por nós. [M9-B]
+> • Se quiser, conte mais: hábitos, altura, signo, filhos, profissão e escolaridade — e escolha o que aparece no seu perfil. [M9-B]
 >
 > COMPATIBILIDADE QUE SE EXPLICA
-> Cada perfil vem com uma nota de 0 a 100 e os três principais motivos, como "vocês dois amam comida japonesa" ou "ambos livres na sexta à noite". Sem caixa-preta: a compatibilidade segue regras claras.
+> Cada perfil vem com uma nota de 0 a 100 e os três principais motivos, como "vocês dois amam comida japonesa" ou "ambos livres na sexta à noite". Sem caixa-preta: a compatibilidade segue regras claras. [M3]
 >
-> DO MATCH AO RESTAURANTE
-> Curtiu e foi correspondido? Vocês podem conversar no chat e combinar o encontro no próprio app: escolham um restaurante sugerido, o dia e o horário. O pedido de reserva vai para o restaurante, que confirma ou recusa.
+> CURTIDAS COM INTENÇÃO
+> • Curta uma foto ou uma resposta específica e, se quiser, mande um comentário curto junto. [M9-B]
+> • São até 25 curtidas por dia, para você escolher com calma. [M9-A1]
+> • Filtro opcional por intenção. [M9-E]
+>
+> DO MATCH À MESA
+> • Curtiu e foi correspondido? Conversem no chat. [M3]
+> • Sem assunto? Jogue uma pergunta: cada um responde e as respostas aparecem para os dois ao mesmo tempo. [M9-E]
+> • Combinem o encontro no app: restaurante sugerido, dia e horário. Veja o cardápio antes de escolher. O pedido de reserva vai para o restaurante, que confirma ou recusa. [M4, M8]
+> • Quer fazer uma surpresa? Com a reserva confirmada, você pode preparar uma com o restaurante. A outra pessoa só fica sabendo que existe uma surpresa e decide se aceita, com os limites que quiser. [M8-C]
 >
 > RESTRIÇÕES ALIMENTARES RESPEITADAS
-> Vegano, halal, kosher, alergias? Se quiser, informe suas restrições: elas servem só para filtrar restaurantes, nunca para escolher pessoas, e ninguém mais vê.
+> Vegano, halal, kosher, alergias? Se quiser, informe suas restrições: elas servem só para filtrar restaurantes e destacar pratos para você, nunca para escolher pessoas, e ninguém mais vê. Confirme sempre com a equipe do restaurante. [M3, M8-B]
 >
 > SEGURANÇA EM PRIMEIRO LUGAR
 > • Só maiores de 18 anos.
 > • Chat só depois de match mútuo.
-> • Bloqueie ou denuncie qualquer perfil, conversa ou encontro; a moderação analisa cada denúncia.
+> • Bloqueie ou denuncie qualquer perfil, comentário, conversa, surpresa ou encontro; a moderação analisa cada denúncia.
 > • Sua localização é aproximada: outras pessoas veem só a distância arredondada, nunca onde você está.
 > • Seu gênero e quem você quer conhecer nunca aparecem no seu perfil.
 > • Dicas de encontro seguro antes de cada encontro.
 >
 > SEUS DADOS, SUAS REGRAS
-> Login sem senha, por código no e-mail. Fotos enviadas sem dados de localização. Sem anúncios. Você pode excluir sua conta a qualquer momento, pelo app ou pela web.
+> Login sem senha, por código no e-mail. Fotos enviadas sem dados de localização. Sem anúncios. Edite seu perfil e suas autorizações quando quiser, e exclua sua conta a qualquer momento, pelo app ou pela web.
 >
 > O Meet & Eat está em fase de testes. Conte para a gente o que achou!
 
-(Contar no envio; o texto acima tem cerca de 2.000 caracteres, abaixo do limite. Cada afirmação corresponde a uma função já implementada — conferir de novo se algo mudar até o envio.)
+(Contar no envio, sem as referências entre colchetes; estimativa: cerca de 2.850 caracteres, abaixo do limite.)
 
-Frases evitadas de propósito: "grátis para sempre", "verificado", "seguro garantido", números de usuários e comparações com concorrentes (não há fonte; ver CLAUDE.md regra 10).
+Frases evitadas de propósito: "grátis para sempre", "verificado", "seguro garantido", "perfis reais", números de usuários, "notificações" (não há push), "áudio"/"voz" (D-23) e comparações com concorrentes (não há fonte; CLAUDE.md regra 10). **PROPOSTA:** a palavra "gratuito" só entra depois da decisão de preço (seção Dados básicos).
 
 ## Recursos gráficos
 
@@ -74,14 +87,16 @@ Frases evitadas de propósito: "grátis para sempre", "verificado", "seguro gara
 
 Usar contas e fotos fictícias ou com autorização por escrito; nunca dados de usuários reais.
 
-1. **Login** — "Entre com seu e-mail" (login sem senha).
-2. **Onboarding, passo 2** — culinárias e estilo de saída (identidade gastronômica).
-3. **Descoberta** — card com score 0–100 e os 3 motivos.
+1. **Descoberta** — card com score 0–100, os 3 motivos, intenção e uma resposta do perfil.
+2. **Curtir isto** — folha de curtida de uma resposta com comentário e contador do dia.
+3. **Onboarding** — culinárias e estilo de saída (identidade gastronômica) ou "Mostre seu jeito à mesa".
 4. **Match** — tela de match com restaurante sugerido.
-5. **Chat** — conversa com quebra-gelo.
-6. **Planejar encontro** — restaurante → dia → horário.
-7. **Reserva confirmada** — status + dicas de encontro seguro + "Denunciar".
-8. **Restrições alimentares** — tela com a autorização LGPD (mostra o cuidado com privacidade).
+5. **Chat com jogo de perguntas** — pergunta revelada para os dois.
+6. **Planejar encontro + cardápio** — restaurante → cardápio → dia → horário.
+7. **Surpresa (visão do convidado)** — "preparou uma surpresa… você aceita?" com limites (mostra o consentimento).
+8. **Reserva confirmada / Privacidade e dados** — dicas de encontro seguro ou a tela de autorizações.
+
+Alternativa (se faltar espaço): Login sem senha e Restrições alimentares, do M6.
 
 Não capturar: painel admin, telas com e-mail real, tela de erro.
 
@@ -90,3 +105,5 @@ Não capturar: painel admin, telas com e-mail real, tela de erro.
 - Contato e URLs dependem do domínio e do canal de suporte (**[LACUNA L-02]**).
 - Texto final da descrição só depois da revisão jurídica dos termos (evitar promessas sobre segurança — **[LACUNA L-21]**).
 - Conta de teste para a revisão da Google Play: ver `GOOGLE-PLAY-CLASSIFICACAO-E-CONTEUDO.md`.
+- Capturas só depois do checklist em aparelho (M7–M9) e com dados sintéticos; nenhuma tela do painel.
+- Gratuito ou pago: **OPEN QUESTION** (o piloto foi descrito como gratuito; confirmar antes de marcar "Gratuito", que não pode ser revertido para pago na Google Play — **[INCERTO]** conferir a regra no Console).
