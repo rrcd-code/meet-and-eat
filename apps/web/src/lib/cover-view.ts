@@ -12,9 +12,12 @@ export const COVER_MIN_BYTES = PHOTO_MIN_BYTES;
 export const COVER_TYPES = PHOTO_TYPES;
 export const COVER_ACCEPT = Object.keys(COVER_TYPES).join(',');
 
-/** URL assinada curta (GK #47 P3-3: no máximo 10 min). Renovada antes de vencer. */
-export const COVER_URL_TTL_S = 300;
-export const COVER_URL_REFRESH_MS = 4 * 60 * 1000;
+/**
+ * URL assinada curta: no máximo 60 s (critério M10A-03 no DECISION-LOG; QA #48 P2-1). A URL vale até expirar,
+ * então capa trocada, removida ou oculta deixa de abrir em até 60 s. Renovada a cada 45 s, antes de vencer.
+ */
+export const COVER_URL_TTL_S = 60;
+export const COVER_URL_REFRESH_MS = 45 * 1000;
 
 /** Motivo da ocultação pelo admin (check do banco: 1 a 200 caracteres). */
 export const COVER_REASON_MAX = 200;

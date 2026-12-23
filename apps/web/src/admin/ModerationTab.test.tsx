@@ -298,6 +298,36 @@ describe('Moderação de conteúdo (Marco 9)', () => {
     }
   });
 
+  it('QA #48 P3-2: voltar da conta renova a fila e o relógio do "Restam"', async () => {
+    const start = new Date('2026-12-20T12:00:00Z').getTime();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    try {
+      mocked.listReviewQueue.mockResolvedValue({
+        pending: [],
+        users_in_review: [
+          {
+            user_id: U1,
+            last_hide_at: '2026-12-19T12:00:00Z',
+            review_until: '2026-12-25T12:00:00Z',
+          },
+        ],
+      });
+      const user = setup();
+      expect(
+        await within(await screen.findByRole('table')).findByText('5 dias'),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Ver conteúdo da conta …aaaa0001' }));
+      await screen.findByRole('heading', { name: 'Conteúdo da conta …aaaa0001' });
+      vi.setSystemTime(start + 2 * 24 * 60 * 60 * 1000);
+      await user.click(screen.getByRole('button', { name: 'Voltar à moderação' }));
+      expect(await within(screen.getByRole('table')).findByText('3 dias')).toBeInTheDocument();
+      expect(mocked.listReviewQueue).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('abre direto no conteúdo quando vem da denúncia e volta à fila', async () => {
     const user = setup(U1);
     expect(

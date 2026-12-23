@@ -160,16 +160,15 @@ export function CoverBoard({
         <p className="muted">Como funcionário, você vê a capa. Dono e gerente trocam ou removem.</p>
       ) : null}
 
+      {/* QA #48 P3-3: sucesso na região polite; erro com role="alert" fora dela (sem região aninhada) */}
       <div aria-live="polite">
-        {notice ? (
-          <p
-            className={notice.kind === 'ok' ? 'success' : 'error'}
-            role={notice.kind === 'error' ? 'alert' : 'status'}
-          >
-            {notice.text}
-          </p>
-        ) : null}
+        {notice?.kind === 'ok' ? <p className="success">{notice.text}</p> : null}
       </div>
+      {notice?.kind === 'error' ? (
+        <p className="error" role="alert">
+          {notice.text}
+        </p>
+      ) : null}
 
       {coverHidden ? (
         <div className="notice">
@@ -192,16 +191,20 @@ export function CoverBoard({
             src={image.url}
             alt={`Capa de ${restaurantName}`}
             onError={() => {
-              // URL vencida: renova uma vez por URL (evita laço se o arquivo sumiu)
-              if (retried.current === image.url) return;
+              // URL vencida: descarta e pede outra. A mesma URL falhando de novo (arquivo sumiu) mostra o erro
+              // com "Tentar novamente", sem laço.
+              if (retried.current === image.url) {
+                image.fail();
+                return;
+              }
               retried.current = image.url;
-              image.renew();
+              image.renew(true);
             }}
           />
         ) : image.failed ? (
           <div className="notice error-box" role="alert">
             <p className="error">Não foi possível carregar a capa agora.</p>
-            <button type="button" className="secondary" onClick={image.renew}>
+            <button type="button" className="secondary" onClick={() => image.renew(true)}>
               Tentar novamente
             </button>
           </div>

@@ -19,6 +19,7 @@ vi.mock('./photo', () => ({ reencodePhoto: (f: File) => reencodePhoto(f) }));
 import {
   COVER_BUCKET,
   COVER_GENERIC_ERROR,
+  COVER_URL_REFRESH_MS,
   COVER_URL_TTL_S,
   CoverError,
   canEditCover,
@@ -96,7 +97,7 @@ describe('uploadCover', () => {
     expect(upload).toHaveBeenCalledWith(path, expect.any(Blob), {
       contentType: 'image/webp',
       upsert: false,
-      cacheControl: '300',
+      cacheControl: '60',
     });
     expect(rpc).toHaveBeenCalledWith('restaurant_set_cover', { p_restaurant_id: R, p_path: path });
     expect(remove).toHaveBeenCalledWith([OLD]);
@@ -169,8 +170,10 @@ describe('remover, ocultar, liberar e URL assinada', () => {
     });
   });
 
-  it('URL assinada curta (≤ 10 min) e erro neutro', async () => {
-    expect(COVER_URL_TTL_S).toBeLessThanOrEqual(600);
+  it('URL assinada curta (≤ 60 s, M10A-03), renovada antes de vencer, e erro neutro', async () => {
+    expect(COVER_URL_TTL_S).toBeLessThanOrEqual(60);
+    expect(COVER_URL_REFRESH_MS).toBeLessThan(COVER_URL_TTL_S * 1000);
+    expect(COVER_URL_REFRESH_MS).toBeGreaterThan(0);
     createSignedUrl.mockResolvedValueOnce({
       data: { signedUrl: 'https://example.test/s' },
       error: null,

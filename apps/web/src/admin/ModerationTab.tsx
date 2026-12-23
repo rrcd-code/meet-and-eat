@@ -65,6 +65,8 @@ export function ModerationTab({ initialUserId }: { initialUserId: string | null 
           onChanged={refresh}
           onBack={() => {
             setUserId(null);
+            // QA #48 P3-2: a volta da conta também renova a fila e o relógio do "Restam"
+            refresh();
             requestAnimationFrame(() => openButton.current?.focus());
           }}
         />

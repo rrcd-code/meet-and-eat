@@ -38,7 +38,7 @@ export async function uploadCover(restaurantId: string, file: File): Promise<boo
   const { error: uploadError } = await bucket.upload(path, blob, {
     contentType: type,
     upsert: false,
-    cacheControl: '300',
+    cacheControl: '60',
   });
   if (uploadError) throw new CoverError('photo_upload_failed');
   const { data, error } = await supabase.rpc('restaurant_set_cover', {
@@ -83,7 +83,7 @@ export async function unhideCover(restaurantId: string): Promise<void> {
   if (error) fail(error);
 }
 
-/** URL assinada curta (≤ 10 min, GK #47 P3-3). */
+/** URL assinada curta (≤ 60 s, M10A-03). */
 export async function signedCoverUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage
     .from(COVER_BUCKET)

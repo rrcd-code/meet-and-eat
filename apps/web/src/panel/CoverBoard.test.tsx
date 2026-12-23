@@ -70,11 +70,14 @@ describe('Capa do restaurante (M10-C)', () => {
     expect(mocked.signedCoverUrl).toHaveBeenCalledWith(PATH);
   });
 
-  it('renova a URL assinada antes de vencer e ao voltar para a aba', async () => {
+  it('renova a URL assinada (60 s) a cada 45 s, antes de vencer, e ao voltar para a aba', async () => {
+    expect(COVER_URL_REFRESH_MS).toBe(45_000);
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     setup('dono');
     await screen.findByRole('img');
-    act(() => vi.advanceTimersByTime(COVER_URL_REFRESH_MS));
+    act(() => vi.advanceTimersByTime(COVER_URL_REFRESH_MS - 1));
+    expect(screen.getByRole('img')).toHaveAttribute('src', expect.stringContaining('token=1'));
+    act(() => vi.advanceTimersByTime(1));
     await waitFor(() =>
       expect(screen.getByRole('img')).toHaveAttribute('src', expect.stringContaining('token=2')),
     );
@@ -86,21 +89,51 @@ describe('Capa do restaurante (M10-C)', () => {
     );
   });
 
-  it('imagem que falha (URL vencida) pede nova URL; a mesma URL falhando de novo não entra em laço', async () => {
+  it('imagem que falha (URL vencida) pede nova URL', async () => {
     setup('dono');
     const img = await screen.findByRole('img');
     fireEvent.error(img);
-    await waitFor(() => expect(img).toHaveAttribute('src', expect.stringContaining('token=2')));
-    // arquivo sumiu: o servidor devolve sempre a mesma URL, que falha sempre
+    expect(await screen.findByRole('img')).toHaveAttribute(
+      'src',
+      expect.stringContaining('token=2'),
+    );
+  });
+
+  it('QA #48 P3-1: imagem quebrada e renovação falhando mostram alerta com "Tentar novamente"', async () => {
+    const { user } = setup('dono');
+    const img = await screen.findByRole('img', { name: 'Capa de Bistrô Fictício' });
+    mocked.signedCoverUrl.mockRejectedValueOnce(new CoverError('cover_url_failed'));
+    fireEvent.error(img);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível carregar a capa agora.',
+    );
+    expect(screen.queryByRole('img', { name: 'Capa de Bistrô Fictício' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('img', { name: 'Capa de Bistrô Fictício' })).toHaveAttribute(
+      'src',
+      // o contador só conta assinaturas que deram certo: a falha não gerou token
+      expect.stringContaining('token=2'),
+    );
+    expect(mocked.signedCoverUrl).toHaveBeenCalledTimes(3);
+  });
+
+  it('a mesma URL quebrando de novo mostra o alerta em vez de ficar com a imagem quebrada', async () => {
     mocked.signedCoverUrl.mockResolvedValue('https://example.test/fixa');
-    fireEvent.error(img);
-    await waitFor(() => expect(img).toHaveAttribute('src', 'https://example.test/fixa'));
-    fireEvent.error(img);
-    await waitFor(() => expect(mocked.signedCoverUrl).toHaveBeenCalledTimes(4));
-    fireEvent.error(img);
-    fireEvent.error(img);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(mocked.signedCoverUrl).toHaveBeenCalledTimes(4);
+    setup('dono');
+    fireEvent.error(await screen.findByRole('img'));
+    fireEvent.error(await screen.findByRole('img'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar a capa');
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
+    expect(mocked.signedCoverUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('erro de envio fica fora da região aria-live (sem região aninhada)', async () => {
+    mocked.uploadCover.mockRejectedValueOnce(new CoverError('cover_hidden'));
+    const { user } = setup('dono', { coverPath: null });
+    await user.upload(screen.getByLabelText('Escolher uma capa'), fakeFile('image/png', 4096));
+    await user.click(screen.getByRole('button', { name: 'Salvar capa' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.closest('[aria-live]')).toBeNull();
   });
 
   it('falha ao assinar: mensagem neutra e "Tentar novamente"', async () => {
