@@ -56,11 +56,11 @@ begin
   end if;
   execute 'reset role';
 
-  -- D-28: conta criada depois do upgrade nasce com cozinhas e estilos visíveis
+  -- D-28/D-29: conta criada depois do upgrade nasce com cozinhas, estilos, agenda e favoritos em comum visíveis
   insert into auth.users (id, email) values ('9a000000-0000-4000-8000-000000000004', 'm11u4@example.test');
   if (select visible_fields from public.profile_food_visibility where profile_id = '9a000000-0000-4000-8000-000000000004')
-     is distinct from '{cuisines,outing_styles}'::text[] then
-    raise exception 'upgrade M11: conta nova sem o padrão da D-28';
+     is distinct from '{common_favorites,common_slots,cuisines,outing_styles}'::text[] then
+    raise exception 'upgrade M11: conta nova sem o padrão da D-28/D-29';
   end if;
 end;
 $$;

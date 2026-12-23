@@ -43,7 +43,7 @@ export interface ScoreResult {
 
 /**
  * M11-C1 — campos do bloco `food` com "Mostrar no perfil" (tabela profile_food_visibility, lida só pelo dono).
- * Contas anteriores ao M11 começam sem nenhum (D-26); contas novas com `cuisines` e `outing_styles` (D-28).
+ * Contas anteriores ao M11 começam sem nenhum (D-26); contas novas com todos menos `price_range` (D-28, D-29).
  */
 export type FoodVisibilityField =
   'cuisines' | 'outing_styles' | 'price_range' | 'common_slots' | 'common_favorites';

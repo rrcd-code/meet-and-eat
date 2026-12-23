@@ -2,7 +2,7 @@
 # Teste de upgrade do M11-C1: banco local já em uso no M10 (última migração 20261223030000), com contas sintéticas
 # que têm cozinhas, estilos, preço, agenda e favoritos em comum e um match ativo; aplica o M11-C1 com
 # `supabase migration up`, como o dono do projeto faz, e confere que as contas antigas começam com os campos
-# novos OCULTOS (D-26), que conta nova nasce com cozinhas e estilos visíveis (D-28) e que ligar/desligar vale.
+# novos OCULTOS (D-26), que conta nova nasce com cozinhas, estilos, agenda e favoritos em comum visíveis (D-28/D-29) e que ligar/desligar vale.
 # Uso (CI e local, com `supabase db start` rodando; APAGA o banco local):
 #   bash supabase/tests/upgrade/m11_upgrade.sh
 # Regra (QA/GK #44 P3): migração mergeada não se edita; cada marco com upgrade de dados tem base/fixture próprios.

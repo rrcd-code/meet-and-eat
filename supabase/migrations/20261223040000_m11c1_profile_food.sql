@@ -1,9 +1,9 @@
--- M11-C1 — Perfil completo do candidato (banco). Plano: docs/PRODUCT/M11-PLANO.md §2; decisões D-26 e D-28.
+-- M11-C1 — Perfil completo do candidato (banco). Plano: docs/PRODUCT/M11-PLANO.md §2; decisões D-26, D-28 e D-29.
 --   * Visibilidade por campo do bloco "food" em profile_food_visibility (lista do que APARECE, opt-in):
 --     cuisines, outing_styles, price_range, common_slots, common_favorites.
 --   * Contas que já existem: nenhuma linha = tudo oculto (D-26 item 5). Sem preenchimento retroativo.
---   * Contas novas: cozinhas e estilos começam visíveis (D-28 item 1; o aviso no cadastro sai no M11-C2);
---     preço desligado (D-26 item 4); agenda em comum e favoritos em comum desligados (PROPOSTA, OQ-M11-12).
+--   * Contas novas: cozinhas e estilos (D-28 item 1), agenda em comum e favoritos em comum (D-29; favoritos
+--     continuam só com match) começam visíveis, com o mesmo aviso no cadastro (sai no M11-C2); preço desligado (D-26 item 4).
 --   * Bloco "food" dentro do get_profile_card e do get_discovery_feed, com o mesmo can_view_profile e o mesmo
 --     erro neutro profile_unavailable. Só a interseção é calculada no servidor; o app nunca recebe a agenda
 --     bruta nem os favoritos do outro. Favoritos em comum só com match ativo (D-26 item 6), só restaurantes
@@ -35,7 +35,7 @@ grant select (profile_id, visible_fields, updated_at) on public.profile_food_vis
 create policy profile_food_visibility_select_own on public.profile_food_visibility
   for select to authenticated using (profile_id = (select auth.uid()));
 
--- Conta nova (D-28): cozinhas e estilos visíveis; o resto desligado. Só roda em INSERT: as contas que já
+-- Conta nova (D-28, D-29): cozinhas, estilos, agenda em comum e favoritos em comum visíveis; preço desligado (D-26). Só roda em INSERT: as contas que já
 -- existiam quando esta migração foi aplicada ficam sem linha (tudo oculto).
 create function private.on_profile_created_food_visibility()
 returns trigger
@@ -45,7 +45,7 @@ set search_path = ''
 as $$
 begin
   insert into public.profile_food_visibility (profile_id, visible_fields)
-    values (new.id, array['cuisines', 'outing_styles']::text[])
+    values (new.id, array['common_favorites', 'common_slots', 'cuisines', 'outing_styles']::text[])
     on conflict (profile_id) do nothing;
   return null;
 end;

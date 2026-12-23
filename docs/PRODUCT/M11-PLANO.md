@@ -1,6 +1,6 @@
 # Marco 11 — plano (PENDENTE DE APROVAÇÃO)
 
-Data: 2026-12-23. Autor: Arquiteto (agente). Base: **D-25 (CONFIRMADO)** **D-26** e **D-28** (CONFIRMADOS, 2026-12-23: respostas do dono às OQ-M11-02..04, 06..11) e **D-27** (pedido do jogo na conversa). Foco da D-25 = (1) notificações push, (2) perfil completo do candidato, (3) testes no aparelho com TalkBack, (4) preparar a publicação paga. **Só documento:** nenhum código, migração, conta, gasto ou publicação. O escopo do marco ainda precisa do "aprovado" explícito do dono (seção 7); a D-26 fecha só as escolhas listadas.
+Data: 2026-12-23. Autor: Arquiteto (agente). Base: **D-25 (CONFIRMADO)** **D-26**, **D-28** e **D-29** (CONFIRMADOS, 2026-12-23: respostas do dono às OQ-M11-02..04, 06..12) e **D-27** (pedido do jogo na conversa). Foco da D-25 = (1) notificações push, (2) perfil completo do candidato, (3) testes no aparelho com TalkBack, (4) preparar a publicação paga. **Só documento:** nenhum código, migração, conta, gasto ou publicação. O escopo do marco ainda precisa do "aprovado" explícito do dono (seção 7); a D-26 fecha só as escolhas listadas.
 
 Legenda: **CONFIRMADO** (decisão do dono ou fato conferido) · **PROPOSTA** (recomendação do agente) · **HIPÓTESE** (a conferir) · **PENDENTE DE APROVAÇÃO** (precisa de "sim" do dono) · **OPEN QUESTION** (o dono decide).
 
@@ -148,7 +148,7 @@ Restaurantes nunca recebem nenhum desses dados (US-23, US-60).
 ### 2.4 Privacidade e LGPD (pontos de revisão)
 
 1. Finalidade nova (exibição): aviso na tela e atualização da política (novo L-40) antes do merge.
-2. Consentimento e controle: "Mostrar no perfil" por campo. Para as contas que já existem, os campos novos começam **ocultos** (D-26, opt-in). **D-28 (CONFIRMADO):** nas contas novas, cozinhas e estilos começam visíveis, com aviso no cadastro de que dá para ocultar depois; o preço começa desligado (D-26). Revogar vale na próxima leitura.
+2. Consentimento e controle: "Mostrar no perfil" por campo. Para as contas que já existem, os campos novos começam **ocultos** (D-26, opt-in). **D-28 (CONFIRMADO):** nas contas novas, cozinhas e estilos começam visíveis, com aviso no cadastro de que dá para ocultar depois; **D-29 (CONFIRMADO):** a agenda em comum e os favoritos em comum (estes só após o match) também começam visíveis nas contas novas, com o mesmo aviso. O preço começa desligado (D-26). Revogar vale na próxima leitura.
 3. A faixa de preço e os favoritos permitem inferir renda e rotina; ver a tabela 2.2.
 4. A exportação de dados (UX3-OQ-03) e o inventário LGPD (Z-06) ganham os campos novos.
 5. A cópia do perfil na denúncia `card` passa a incluir o bloco `food` visível na hora (evidência), com a mesma retenção.
@@ -171,7 +171,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-08~~ **Respondida (D-26):** contas antigas começam ocultas.
 - ~~OQ-M11-09~~ **Respondida (D-26):** só depois do match.
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
-- **OQ-M11-12 (OPEN QUESTION, M11-C1):** em contas novas, a agenda em comum (`common_slots`) e os favoritos em comum (`common_favorites`) começam ligados? A D-28 só fala de cozinhas e estilos; até a resposta, começam **desligados** (DECISION-LOG M11C1-02).
+- ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
 
 ---
 
@@ -266,7 +266,7 @@ Responda "aprovado" ou ajuste item por item:
 3. **Criar o projeto Firebase gratuito** (você, seção 1.3), conta externa com dados.
 4. **Criar a conta Expo gratuita** (você; D-26 escolheu o EAS gratuito).
 5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26). Aprovar também a PROPOSTA de a pessoa poder trocar a tela bloqueada para `tipo` (GK52-3), ou manter só "Novidade no Meet & Eat" sem opção.
-6. Campos do perfil já decididos (D-26, D-28). Falta a OQ-M11-12 (agenda e favoritos em comum ligados nas contas novas?); até lá, desligados.
+6. Campos do perfil já decididos (D-26, D-28, D-29).
 7. **Agendar a sessão de aparelho** (seção 3).
 8. **Jogo dentro da conversa** (seção 8, D-27): aprovar o desenho PROPOSTA (a posição do card já foi decidida na D-28).
 9. **Nenhum item pago da seção 4** é aprovado por este pedido. Cada um terá o próprio "aprovado".

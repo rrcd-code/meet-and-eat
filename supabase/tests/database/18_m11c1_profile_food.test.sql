@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(53);
+select plan(57);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro (quem vê) · B homem namoro (Descobrir, sem match) · C homem namoro (match ativo)
@@ -25,9 +25,10 @@ insert into auth.users (id, email) values
 create temp table ref (k text primary key, v jsonb);
 grant select, insert, update on ref to authenticated;
 
--- D-28: toda conta criada (inclusive estas) nasce com cozinhas e estilos visíveis e o resto desligado
+-- D-28/D-29: toda conta criada (inclusive estas) nasce com cozinhas e estilos visíveis e o resto desligado
 select is((select visible_fields from public.profile_food_visibility where profile_id = 'c1100000-0000-4000-8000-00000000000b'),
-  '{cuisines,outing_styles}'::text[], 'D-28: conta nova começa com cozinhas e estilos visíveis (preço, agenda e favoritos desligados)');
+  '{common_favorites,common_slots,cuisines,outing_styles}'::text[],
+  'D-28/D-29: conta nova começa com cozinhas, estilos, agenda em comum e favoritos em comum visíveis (preço desligado)');
 select is((select count(*)::int from public.profile_food_visibility where profile_id::text like 'c1100000%'), 9,
   'o padrão vale para toda conta criada depois da migração');
 
@@ -148,7 +149,7 @@ select is((select v->'outing_styles' from ref where k = 'b1'),
   'US-83: estilos de saída com "em comum"');
 select is((select (v->>'price_range')::int from ref where k = 'b1'), 3, 'faixa de preço aparece depois que o dono liga');
 select ok((select not (v ? 'common_slots') and not (v ? 'common_favorites') from ref where k = 'b1'),
-  'agenda e favoritos desligados: chaves ausentes');
+  'agenda e favoritos desligados pelo dono: chaves ausentes');
 select ok((select v::text !~ 'vegano|restri|homem|mulher|gender|seeking|lat|lng' from ref where k = 'b1'),
   'nenhuma restrição alimentar, gênero ou coordenada no bloco');
 select is((select food from public.get_discovery_feed(50) where profile_id = 'c1100000-0000-4000-8000-00000000000b'),
@@ -185,9 +186,12 @@ select is((select jsonb_array_length(v->'common_slots') from ref where k = 'c1')
 select ok((select v::text !~ '"manha"' from ref where k = 'c1'), 'horário só do outro (dom. de manhã) não aparece');
 select ok((select (v->>'price_range')::int = 3 from ref where k = 'c1'), 'preço ligado por C aparece');
 -- o lado de C: os favoritos em comum são os mesmos dos dois lados
+select ok((public.get_profile_card('c1100000-0000-4000-8000-00000000000c')->'food') ? 'common_favorites', 'controle: C ainda mostra favoritos a A');
+select set_config('request.jwt.claims', '{"sub":"c1100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select is(public.set_food_visibility(array['cuisines', 'outing_styles']), '{cuisines,outing_styles}'::text[], 'A desliga agenda e favoritos');
 select set_config('request.jwt.claims', '{"sub":"c1100000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
 select ok(not ((public.get_profile_card('c1100000-0000-4000-8000-00000000000a')->'food') ? 'common_favorites'),
-  'A não ligou favoritos: C não vê os de A (vale o controle do dono)');
+  'A desligou favoritos: C não vê os de A (vale o controle de cada dono, não do par)');
 reset role;
 
 -- ---------------------------------------------------------------- match desfeito e bloqueio (US-85)
@@ -277,6 +281,33 @@ reset role;
 select is((select e.snapshot->'gastronomia' from public.report_evidence e
            where e.report_id = (select (v #>> '{}')::uuid from ref where k = 'rep') and e.kind = 'perfil'),
   (select v from ref where k = 'b2'), 'denúncia `card`: a cópia leva o bloco food que quem denunciou via');
+
+-- ---------------------------------------------------------------- D-29: padrão da conta nova sem mexer em nada
+-- C volta ao padrão de conta nova (o match com A está ativo de novo)
+update public.profile_food_visibility set visible_fields = '{common_favorites,common_slots,cuisines,outing_styles}'
+  where profile_id = 'c1100000-0000-4000-8000-00000000000c';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select ok((select f ? 'common_slots' and f ? 'common_favorites' and not (f ? 'price_range')
+           from (select public.get_profile_card('c1100000-0000-4000-8000-00000000000c')->'food' f) s),
+  'D-29: com o padrão da conta nova e match ativo, agenda e favoritos em comum aparecem; preço não');
+reset role;
+insert into auth.users (id, email) values ('c1100000-0000-4000-8000-000000000012', 'm11c1-novo@example.test');
+update public.profiles set status = 'active', display_name = 'Pessoa M11' where id = 'c1100000-0000-4000-8000-000000000012';
+insert into public.consents (profile_id, type, version) values ('c1100000-0000-4000-8000-000000000012', 'genero_preferencia', 'v1');
+update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat_rounded = -8.12, lng_rounded = -34.90,
+  gender = 'homem', seeking = '{mulher}' where profile_id = 'c1100000-0000-4000-8000-000000000012';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
+  values ('c1100000-0000-4000-8000-000000000012', '{japonesa}', '{boteco}', 4, 'namoro_serio');
+insert into public.availability (profile_id, weekday, period) values ('c1100000-0000-4000-8000-000000000012', 5, 'noite');
+insert into public.favorite_restaurants (profile_id, restaurant_id)
+  values ('c1100000-0000-4000-8000-000000000012', 'c1200000-0000-4000-8000-000000000001');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select is(public.get_profile_card('c1100000-0000-4000-8000-000000000012')->'food',
+  '{"cuisines":[{"key":"japonesa","label":"Japonesa","common":true}],"outing_styles":[{"key":"boteco","label":"Boteco descontraído","common":true}],"common_slots":[{"weekday":5,"period":"noite"}]}'::jsonb,
+  'D-29: conta nova sem match mostra agenda em comum, mas favoritos só depois do match e preço desligado');
+reset role;
 
 -- ---------------------------------------------------------------- exclusão
 update public.profiles set status = 'deleted' where id = 'c1100000-0000-4000-8000-00000000000e';
