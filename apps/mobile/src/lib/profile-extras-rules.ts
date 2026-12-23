@@ -399,3 +399,51 @@ export function isUnavailable(error: unknown): boolean {
   const c = errorCode(error);
   return c === 'target not available' || c === 'profile_unavailable' || c === 'already interacted';
 }
+
+// ---------------------------------------------------------------------------
+// Resultado de uma ação do Descobrir (GK #43 P3-3/P3-4)
+// ---------------------------------------------------------------------------
+/**
+ * `ok` = registrado; `busy` = outra ação ainda em andamento (nada foi enviado — quem chamou
+ * mantém o formulário aberto); `error` = recusado, com a mensagem pt-BR neutra.
+ */
+export type ActOutcome =
+  { status: 'ok' } | { status: 'busy' } | { status: 'error'; message: string };
+
+export const BUSY_MESSAGE = 'Aguarde um instante: ainda estamos registrando sua última ação.';
+
+/**
+ * Quanto esperar (ms) para recarregar a cota quando o dia vira (meia-noite de America/Recife,
+ * `resets_at` do servidor). `null` quando não há o que agendar (data inválida, já passou ou longe
+ * demais para um timer). +1 s de folga para o servidor já estar no dia novo.
+ */
+export function quotaRefreshDelay(resetsAt: string | null | undefined, now: number): number | null {
+  if (!resetsAt) return null;
+  const at = Date.parse(resetsAt);
+  if (Number.isNaN(at)) return null;
+  const delay = at - now + 1000;
+  if (delay <= 0 || delay > 2_000_000_000) return null;
+  return delay;
+}
+
+// ---------------------------------------------------------------------------
+// Filtro de intenção do Descobrir (US-62): opcional, desligado por padrão, só para quem não é amizade
+// ---------------------------------------------------------------------------
+export const FILTER_INTENTS: Intent[] = ['namoro_serio', 'casual', 'ainda_descobrindo'];
+
+/** Normaliza o que veio do servidor: só valores aceitos, sem repetição, na ordem da lista. */
+export function cleanIntentFilter(values: readonly string[] | null | undefined): Intent[] {
+  const set = new Set(values ?? []);
+  return FILTER_INTENTS.filter((i) => set.has(i));
+}
+
+/** O filtro só aparece para quem não escolheu amizade (amizade já só vê amizade). */
+export function canUseIntentFilter(intent: Intent | null | undefined): boolean {
+  return !!intent && intent !== 'amizade';
+}
+
+export function intentFilterA11y(filter: readonly Intent[]): string {
+  return filter.length === 0
+    ? 'Filtrar por intenção. Desligado'
+    : `Filtrar por intenção. Ligado: ${filter.length} de ${FILTER_INTENTS.length}`;
+}

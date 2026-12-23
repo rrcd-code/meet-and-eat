@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   FlatList,
@@ -25,10 +26,29 @@ import {
 } from '@/lib/chat';
 import { chatItems, clockTime, icebreakerChips, type ChatItem } from '@/lib/chat-format';
 import { blockUser, isRateLimited, unmatch } from '@/lib/discovery';
+import {
+  answerGame,
+  loadGameCatalog,
+  loadGames,
+  loadMatchLikeComments,
+  sendGame,
+} from '@/lib/game';
+import {
+  gameErrorMessage,
+  pendingForMe,
+  pendingLabel,
+  shouldReloadGames,
+  type Game,
+  type GameQuestion,
+} from '@/lib/game-rules';
+import { resolveLikeTarget } from '@/lib/like-context';
+import { loadProfileCard } from '@/lib/profile-extras';
 import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, pressedStyle } from '@/ui/Button';
 import { Chip, ErrorText } from '@/ui/components';
+import { GameSheet } from '@/ui/GameSheet';
+import { LikeCommentContext, type LikeCommentItem } from '@/ui/LikeCommentContext';
 import { Sheet } from '@/ui/Sheet';
 import { colors, radii, shadows, spacing, touch, type } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
@@ -47,6 +67,103 @@ export default function ChatScreen() {
   const [menu, setMenu] = useState(false);
   const list = useRef<FlatList<ChatItem>>(null);
   const person = name || 'Outra pessoa';
+  /** Jogo de perguntas (M9-E): só por RPC; a resposta do outro só chega depois da revelação. */
+  const [games, setGames] = useState<Game[]>([]);
+  const [gamesLoading, setGamesLoading] = useState(true);
+  const [gamesError, setGamesError] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<GameQuestion[] | null>(null);
+  const [gameOpen, setGameOpen] = useState(false);
+  /** "Comentário da curtida" (US-65): contexto no topo, não é mensagem. */
+  const [likeItems, setLikeItems] = useState<LikeCommentItem[]>([]);
+
+  const reloadGames = useCallback(async () => {
+    if (!id) return;
+    try {
+      setGames(await loadGames(id));
+      setGamesError(null);
+    } catch {
+      setGamesError('Não foi possível carregar as perguntas agora.');
+    } finally {
+      setGamesLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    loadGames(id)
+      .then((g) => alive && setGames(g))
+      .catch(() => alive && setGamesError('Não foi possível carregar as perguntas agora.'))
+      .finally(() => alive && setGamesLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    (async () => {
+      const comments = await loadMatchLikeComments(id);
+      if (!alive || comments.length === 0) return;
+      // o alvo está no card de quem é dono do conteúdo: o meu (a outra pessoa curtiu) ou o dela
+      const needMine = comments.some((c) => !c.from_me && !c.target_removed);
+      const needOther = comments.some((c) => c.from_me && !c.target_removed);
+      const [mine, theirs] = await Promise.all([
+        needMine && me ? loadProfileCard(me).catch(() => null) : Promise.resolve(null),
+        needOther && other ? loadProfileCard(other).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (!alive) return;
+      setLikeItems(
+        comments.map((c) => ({
+          comment: c,
+          target: resolveLikeTarget(c, c.from_me ? theirs : mine),
+        })),
+      );
+    })().catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id, me, other]);
+
+  function openGame() {
+    setGameOpen(true);
+    void reloadGames();
+    if (catalog === null || catalog.length === 0) {
+      loadGameCatalog()
+        .then(setCatalog)
+        .catch(() => setCatalog([]));
+    }
+  }
+
+  async function onSendGame(key: string | null): Promise<string | null> {
+    if (!id) return 'Esta conversa não está mais disponível.';
+    try {
+      await sendGame(id, key);
+      await reloadGames();
+      return null;
+    } catch (e) {
+      if (shouldReloadGames(e)) void reloadGames();
+      return gameErrorMessage(e, 'Não foi possível enviar a pergunta. Tente novamente.');
+    }
+  }
+
+  async function onAnswerGame(gameId: string, answer: string): Promise<string | null> {
+    try {
+      const status = await answerGame(gameId, answer);
+      await reloadGames();
+      AccessibilityInfo.announceForAccessibility(
+        status === 'revelada' ? 'Respostas reveladas' : 'Resposta enviada',
+      );
+      return null;
+    } catch (e) {
+      if (shouldReloadGames(e)) void reloadGames();
+      return gameErrorMessage(e, 'Não foi possível enviar a resposta. Tente novamente.');
+    }
+  }
+
+  const pendingGames = pendingForMe(games);
+  const pendingText = pendingLabel(pendingGames);
 
   useEffect(() => {
     if (!id) return;
@@ -137,6 +254,16 @@ export default function ChatScreen() {
           ) : null}
           {id ? (
             <IconButton
+              icon="dice-outline"
+              accessibilityLabel={
+                pendingText ? `Jogo de perguntas, ${pendingText}` : 'Jogo de perguntas'
+              }
+              onPress={openGame}
+              testID="open-game"
+            />
+          ) : null}
+          {id ? (
+            <IconButton
               icon="shield-checkmark-outline"
               accessibilityLabel="Segurança: denunciar, desfazer match ou bloquear"
               onPress={() => setMenu(true)}
@@ -144,11 +271,41 @@ export default function ChatScreen() {
           ) : null}
         </View>
 
+        {pendingText ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${pendingText}. Abrir o jogo de perguntas`}
+            onPress={openGame}
+            style={({ pressed }) => [styles.pending, pressed && pressedStyle(reduced)]}
+            testID="game-pending"
+          >
+            <Ionicons name="dice-outline" size={18} color={colors.primary} />
+            <Text style={styles.pendingText}>{pendingText}</Text>
+          </Pressable>
+        ) : null}
+
         <FlatList
           ref={list}
           data={items}
           keyExtractor={(it) => it.key}
           contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            likeItems.length > 0 ? (
+              <LikeCommentContext
+                items={likeItems}
+                otherName={person}
+                onReport={
+                  other
+                    ? () =>
+                        router.push({
+                          pathname: '/report',
+                          params: { target: other, context: 'card' },
+                        })
+                    : undefined
+                }
+              />
+            ) : undefined
+          }
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: !reduced })}
           ListEmptyComponent={
             loaded ? (
@@ -261,6 +418,24 @@ export default function ChatScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {id ? (
+        <GameSheet
+          visible={gameOpen}
+          onClose={() => setGameOpen(false)}
+          otherName={person}
+          games={games}
+          catalog={catalog}
+          loading={gamesLoading}
+          loadError={gamesError}
+          onSend={onSendGame}
+          onAnswer={onAnswerGame}
+          onSafety={() => {
+            setGameOpen(false);
+            setMenu(true);
+          }}
+        />
+      ) : null}
 
       {id ? (
         <Sheet visible={menu} onClose={() => setMenu(false)} title="Segurança">
@@ -377,4 +552,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   sendOff: { opacity: 0.45 },
+  pending: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    minHeight: touch.min,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.primarySoft,
+  },
+  pendingText: { ...type.smallStrong, color: colors.primary },
 });

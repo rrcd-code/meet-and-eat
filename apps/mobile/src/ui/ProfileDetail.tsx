@@ -7,6 +7,7 @@ import type { Candidate, LikeTarget, LikeTargetKind } from '@/lib/discovery';
 import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { deriveProfileBlocks, reasonIcon } from '@/lib/profile-blocks';
 import {
+  BUSY_MESSAGE,
   detailChips,
   detailIcon,
   INTENT_ICON,
@@ -15,6 +16,7 @@ import {
   LIMIT_REACHED_TEXT,
   LIMIT_REACHED_TITLE,
   normalizeText,
+  type ActOutcome,
 } from '@/lib/profile-extras-rules';
 import { initials } from './Avatar';
 import { Button, IconButton } from './Button';
@@ -41,10 +43,11 @@ export interface ProfileDetailProps {
   /** Aviso extra da pré-visualização (ex.: respostas em análise não aparecem para os outros). */
   previewHint?: string | null;
   /**
-   * "Curtir isto" (US-64): curte uma foto/resposta com comentário opcional. Resolve com `null`
-   * quando deu certo ou com a mensagem de erro (pt-BR, neutra) para mostrar no formulário.
+   * "Curtir isto" (US-64): curte uma foto/resposta com comentário opcional. `ok` fecha o
+   * formulário; `busy` (outra ação ainda em andamento, nada enviado) e `error` mantêm o
+   * formulário aberto com o aviso (GK #43 P3-3).
    */
-  onLikeTarget?: (target: LikeTarget) => Promise<string | null>;
+  onLikeTarget?: (target: LikeTarget) => Promise<ActOutcome>;
   /** Curtidas do dia esgotadas (US-63): curtir fica desativado; passar continua. */
   likesExhausted?: boolean;
   /** Rótulo da minha resposta curtida (cartão de quem curtiu com comentário). */
@@ -211,13 +214,16 @@ export function ProfileDetail({
     setSending(true);
     setLikeError(null);
     try {
-      const err = await onLikeTarget({
+      const out = await onLikeTarget({
         kind: pending.kind,
         ref: pending.ref,
         comment: text || null,
       });
-      if (err) setLikeError(err);
-      else setPending(null);
+      if (out.status === 'ok') setPending(null);
+      else if (out.status === 'busy') setLikeError(BUSY_MESSAGE);
+      else setLikeError(out.message);
+    } catch {
+      setLikeError('Não foi possível registrar. Tente novamente.');
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -466,7 +472,10 @@ export function ProfileDetail({
         ) : null}
         <Sheet
           visible={pending !== null}
-          onClose={() => setPending(null)}
+          onClose={() => {
+            // com o envio em andamento a folha não fecha: o resultado ainda vai aparecer nela
+            if (!sendingRef.current) setPending(null);
+          }}
           title="Curtir com comentário"
         >
           {pending ? (
@@ -496,7 +505,7 @@ export function ProfileDetail({
                 icon="heart"
                 onPress={() => void sendLike()}
                 loading={sending}
-                disabled={!!likesExhausted}
+                disabled={!!likesExhausted || (!!busy && !sending)}
                 haptics="medium"
               />
             </>

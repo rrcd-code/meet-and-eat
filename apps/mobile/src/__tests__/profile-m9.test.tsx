@@ -284,6 +284,36 @@ describe('Confirme sua intenção (US-55, uma vez)', () => {
     await waitFor(() => expect(screen.queryByText('Confirme sua intenção')).toBeNull());
   });
 
+  it('fechar sem confirmar não grava nada e a folha volta na próxima abertura (P3-5)', async () => {
+    ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: true }));
+    const first = await render(<IntentConfirm />);
+    expect(await screen.findByText('Confirme sua intenção')).toBeTruthy();
+    const closes = screen.getAllByRole('button', { name: 'Fechar' });
+    await fireEvent.press(closes[closes.length - 1]!);
+    await waitFor(() => expect(screen.queryByText('Confirme sua intenção')).toBeNull());
+    expect(ex.confirmIntent).not.toHaveBeenCalled();
+    // próxima abertura do app: o servidor ainda pede a confirmação
+    await first.unmount();
+    await render(<IntentConfirm />);
+    expect(await screen.findByText('Confirme sua intenção')).toBeTruthy();
+    expect(ex.loadMyExtras).toHaveBeenCalledTimes(2);
+  });
+
+  it('com a confirmação em andamento, fechar não esconde a folha', async () => {
+    ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: true }));
+    let done!: () => void;
+    ex.confirmIntent.mockReturnValue(new Promise<void>((r) => (done = r)));
+    await render(<IntentConfirm />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Confirmar' }));
+    const closes = screen.getAllByRole('button', { name: 'Fechar' });
+    await fireEvent.press(closes[closes.length - 1]!);
+    expect(screen.getByText('Confirme sua intenção')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(ex.confirmIntent).toHaveBeenCalledTimes(1);
+    done();
+    await waitFor(() => expect(screen.queryByText('Confirme sua intenção')).toBeNull());
+  });
+
   it('erro ao confirmar fica na tela em pt-BR', async () => {
     ex.loadMyExtras.mockResolvedValue(base({ intent: 'casual', intent_confirm_needed: true }));
     ex.confirmIntent.mockRejectedValue(new Error('network'));

@@ -142,3 +142,8 @@ export async function loadProfileCard(profileId: string): Promise<PublicCard> {
     photos: raw.photos ?? [],
   };
 }
+
+/** Filtro de intenção do Descobrir (US-62). Lista vazia desliga. Só o dono vê. */
+export async function saveIntentFilter(intents: readonly Intent[]): Promise<void> {
+  check(await supabase.rpc('set_discovery_intent_filter', { p_intents: [...intents] }));
+}

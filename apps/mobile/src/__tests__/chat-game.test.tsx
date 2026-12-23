@@ -1,0 +1,475 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
+import ChatScreen from '@/app/chat/[id]';
+import { loadIcebreakers, loadMessages } from '@/lib/chat';
+import {
+  answerGame,
+  loadGameCatalog,
+  loadGames,
+  loadMatchLikeComments,
+  sendGame,
+  type MatchLikeComment,
+} from '@/lib/game';
+import type { Game } from '@/lib/game-rules';
+import { loadProfileCard, type PublicCard } from '@/lib/profile-extras';
+import { GameCard } from '@/ui/GameCard';
+
+// Marco 9-E: jogo de perguntas com revelação no chat e "Comentário da curtida" (US-65).
+// Fixtures sintéticas (regra 9): pessoas, ids e textos fictícios.
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  useLocalSearchParams: () => ({ id: 'm1', name: 'Bia Teste', other: 'u2' }),
+}));
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/chat', () => {
+  const actual = jest.requireActual('@/lib/chat');
+  return {
+    MAX_MESSAGE: actual.MAX_MESSAGE,
+    mergeMessages: actual.mergeMessages,
+    loadMessages: jest.fn(),
+    loadIcebreakers: jest.fn(),
+    sendMessage: jest.fn(),
+    subscribeMessages: jest.fn(() => () => undefined),
+  };
+});
+jest.mock('@/lib/game', () => ({
+  loadGames: jest.fn(),
+  loadGameCatalog: jest.fn(),
+  sendGame: jest.fn(),
+  answerGame: jest.fn(),
+  loadMatchLikeComments: jest.fn(),
+}));
+jest.mock('@/lib/profile-extras', () => ({ loadProfileCard: jest.fn() }));
+jest.mock('@/lib/discovery', () => ({
+  unmatch: jest.fn().mockResolvedValue(undefined),
+  blockUser: jest.fn().mockResolvedValue(undefined),
+  isRateLimited: (e: { code?: string }) => e?.code === '53400',
+  photoUrl: jest.fn((p: string) => Promise.resolve(`https://signed.test/${p}`)),
+}));
+jest.mock('@/providers/session', () => ({
+  useSession: () => ({ session: { user: { id: 'eu-sintetico' } } }),
+}));
+jest.mock('react-native-safe-area-context', () => {
+  const { View } = jest.requireActual('react-native');
+  return { SafeAreaView: View };
+});
+
+const m = {
+  messages: jest.mocked(loadMessages),
+  ice: jest.mocked(loadIcebreakers),
+  games: jest.mocked(loadGames),
+  catalog: jest.mocked(loadGameCatalog),
+  send: jest.mocked(sendGame),
+  answer: jest.mocked(answerGame),
+  comments: jest.mocked(loadMatchLikeComments),
+  card: jest.mocked(loadProfileCard),
+};
+const biz = (message: string) => ({ message, code: 'P0001' });
+
+const nowIso = new Date().toISOString();
+const game = (over: Partial<Game> = {}): Game => ({
+  game_id: 'g1',
+  question_key: 'cafe',
+  question: 'Como você toma seu café?',
+  sent_by_me: false,
+  status: 'aguardando',
+  my_answer: null,
+  other_answer: null,
+  pending_for_me: true,
+  created_at: nowIso,
+  expires_at: new Date(Date.now() + 7 * 86400_000).toISOString(),
+  revealed_at: null,
+  ...over,
+});
+const catalog = [
+  { key: 'cafe', label: 'Como você toma seu café?' },
+  { key: 'pimenta', label: 'Pimenta: até onde você vai?' },
+  { key: 'domingo', label: 'Qual é o seu prato de domingo?' },
+];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  // uma mensagem já trocada: os quebra-gelos da conversa vazia (também "radio") não aparecem
+  m.messages.mockResolvedValue([
+    { id: 1, match_id: 'm1', sender_id: 'u2', body: 'Oi!', created_at: nowIso },
+  ]);
+  m.ice.mockResolvedValue([]);
+  m.games.mockResolvedValue([]);
+  m.catalog.mockResolvedValue(catalog);
+  m.comments.mockResolvedValue([]);
+});
+
+async function openGame() {
+  await render(<ChatScreen />);
+  await waitFor(() => expect(m.games).toHaveBeenCalled());
+  await fireEvent.press(await screen.findByTestId('open-game'));
+  expect(await screen.findByText('Jogo de perguntas')).toBeTruthy();
+}
+
+describe('Entrada e envio (US-66)', () => {
+  it('"Jogo de perguntas" no cabeçalho; escolher da lista fechada e enviar', async () => {
+    m.send.mockResolvedValue('g9');
+    await openGame();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mandar uma pergunta' }));
+    expect(await screen.findByText('Escolha uma pergunta')).toBeTruthy();
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((r) => r.props.accessibilityLabel)).toEqual(catalog.map((c) => c.label));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Pimenta: até onde você vai?' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar pergunta' }));
+    await waitFor(() => expect(m.send).toHaveBeenCalledWith('m1', 'pimenta'));
+    await waitFor(() => expect(screen.getByText('Jogo de perguntas')).toBeTruthy());
+  });
+
+  it('"Surpreenda-me" deixa o servidor sortear (chave nula)', async () => {
+    m.send.mockResolvedValue('g9');
+    await openGame();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mandar uma pergunta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Surpreenda-me' }));
+    await waitFor(() => expect(m.send).toHaveBeenCalledWith('m1', null));
+  });
+
+  it('perguntas já usadas na conversa não aparecem na lista', async () => {
+    m.games.mockResolvedValue([
+      game({ status: 'revelada', my_answer: 'a', other_answer: 'b', pending_for_me: false }),
+    ]);
+    await openGame();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mandar uma pergunta' }));
+    await screen.findByText('Escolha uma pergunta');
+    expect(screen.queryByRole('radio', { name: 'Como você toma seu café?' })).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
+  it('duplo toque em "Enviar pergunta": uma chamada só', async () => {
+    let done!: (v: string) => void;
+    m.send.mockReturnValue(new Promise((r) => (done = r)));
+    await openGame();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mandar uma pergunta' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Pimenta: até onde você vai?' }));
+    const btn = screen.getByRole('button', { name: 'Enviar pergunta' });
+    await fireEvent.press(btn);
+    await fireEvent.press(btn);
+    expect(m.send).toHaveBeenCalledTimes(1);
+    done('g9');
+    await waitFor(() => expect(screen.getByText('Jogo de perguntas')).toBeTruthy());
+  });
+});
+
+describe('Limites com mensagem amigável', () => {
+  it('pergunta minha ainda em jogo: sem botão de enviar, com explicação', async () => {
+    m.games.mockResolvedValue([
+      game({ sent_by_me: true, my_answer: 'Puro', pending_for_me: false }),
+    ]);
+    await openGame();
+    expect(screen.queryByRole('button', { name: 'Mandar uma pergunta' })).toBeNull();
+    expect(screen.getByText(/Sua pergunta ainda está em jogo/)).toBeTruthy();
+  });
+
+  it('3 perguntas minhas hoje: "Amanhã tem mais"', async () => {
+    const done = (id: string, key: string) =>
+      game({
+        game_id: id,
+        question_key: key,
+        sent_by_me: true,
+        status: 'revelada',
+        my_answer: 'a',
+        other_answer: 'b',
+        pending_for_me: false,
+      });
+    m.games.mockResolvedValue([done('a', 'k1'), done('b', 'k2'), done('c', 'k3')]);
+    await openGame();
+    expect(screen.getByText(/Você já mandou 3 perguntas hoje nesta conversa/)).toBeTruthy();
+  });
+
+  it('o servidor recusa com game_limit: frase neutra, sem detalhe técnico', async () => {
+    m.send.mockRejectedValue(biz('game_limit'));
+    await openGame();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mandar uma pergunta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Surpreenda-me' }));
+    expect(await screen.findByText(/Por agora não dá para mandar outra pergunta/)).toBeTruthy();
+    expect(screen.queryByText(/game_limit/)).toBeNull();
+  });
+});
+
+describe('Responder e revelar (US-67)', () => {
+  it('responde com o texto aparado; a espera aparece depois', async () => {
+    m.games.mockResolvedValue([game()]);
+    m.answer.mockImplementation(async () => {
+      m.games.mockResolvedValue([game({ my_answer: 'Com leite.', pending_for_me: false })]);
+      return 'aberta';
+    });
+    await openGame();
+    const field = await screen.findByLabelText('Sua resposta');
+    await fireEvent.changeText(field, '  Com   leite.  ');
+    expect(screen.getByLabelText('10 de 200 caracteres')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Responder' }));
+    await waitFor(() => expect(m.answer).toHaveBeenCalledWith('g1', 'Com leite.'));
+    expect(await screen.findByTestId('game-aguardando')).toBeTruthy();
+    expect(screen.getByLabelText('Sua resposta (enviada): Com leite.')).toBeTruthy();
+  });
+
+  it('revelada: as duas respostas, com nomes', async () => {
+    m.games.mockResolvedValue([
+      game({
+        status: 'revelada',
+        my_answer: 'Puro.',
+        other_answer: 'Com canela.',
+        pending_for_me: false,
+      }),
+    ]);
+    await openGame();
+    const card = await screen.findByTestId('game-revelada');
+    expect(within(card).getByLabelText('Você: Puro.')).toBeTruthy();
+    expect(within(card).getByLabelText('Bia Teste: Com canela.')).toBeTruthy();
+  });
+
+  it('erro de contato na resposta: mensagem pt-BR e o texto continua', async () => {
+    m.games.mockResolvedValue([game()]);
+    m.answer.mockRejectedValue(biz('answer_not_allowed'));
+    await openGame();
+    await fireEvent.changeText(await screen.findByLabelText('Sua resposta'), 'me chama no insta');
+    await fireEvent.press(screen.getByRole('button', { name: 'Responder' }));
+    expect(
+      await screen.findByText(
+        'Não use contatos, links, @ ou nomes de redes sociais. Combine pelo chat.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Sua resposta').props.value).toBe('me chama no insta');
+  });
+
+  it('expirada: aviso neutro e sem campo de resposta', async () => {
+    m.games.mockResolvedValue([game({ status: 'expirada', pending_for_me: false })]);
+    await openGame();
+    expect(await screen.findByText(/O prazo desta pergunta acabou/)).toBeTruthy();
+    expect(screen.queryByLabelText('Sua resposta')).toBeNull();
+  });
+});
+
+describe('Indicador discreto (US-68) e segurança (US-69)', () => {
+  it('"1 pergunta para você" no chat abre o jogo', async () => {
+    m.games.mockResolvedValue([game()]);
+    await render(<ChatScreen />);
+    const pending = await screen.findByTestId('game-pending');
+    expect(pending.props.accessibilityLabel).toBe(
+      '1 pergunta para você. Abrir o jogo de perguntas',
+    );
+    expect(screen.getByTestId('open-game').props.accessibilityLabel).toBe(
+      'Jogo de perguntas, 1 pergunta para você',
+    );
+    await fireEvent.press(pending);
+    expect(await screen.findByText('Jogo de perguntas')).toBeTruthy();
+  });
+
+  it('sem pergunta pendente, nenhum indicador', async () => {
+    await render(<ChatScreen />);
+    await waitFor(() => expect(m.games).toHaveBeenCalled());
+    expect(screen.queryByTestId('game-pending')).toBeNull();
+  });
+
+  it('denunciar/bloquear a um toque de dentro do jogo', async () => {
+    await openGame();
+    await fireEvent.press(screen.getByRole('button', { name: 'Denunciar ou bloquear' }));
+    expect(await screen.findByText('Segurança')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Denunciar' }));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'chat' },
+    });
+  });
+
+  it('falha ao carregar: frase neutra', async () => {
+    m.games.mockRejectedValue(new Error('network'));
+    await openGame();
+    expect(await screen.findByText('Não foi possível carregar as perguntas agora.')).toBeTruthy();
+  });
+});
+
+/**
+ * Espelho, só para o teste, da projeção que get_icebreaker_games faz no servidor
+ * (20261223010000_m9a2_icebreaker_game.sql). A linha do banco tem os estados internos de
+ * moderação; a RPC devolve só o que está em `Game`.
+ */
+interface DbGame {
+  sent_by_a: boolean;
+  answer_a: string | null;
+  answer_b: string | null;
+  answer_a_pending: boolean;
+  answer_b_pending: boolean;
+  answer_a_hidden_at: string | null;
+  answer_b_hidden_at: string | null;
+  revealed_at: string | null;
+}
+function projectFor(viewer: 'a' | 'b', row: DbGame): Game {
+  const mine = viewer === 'a' ? row.answer_a : row.answer_b;
+  const theirs = viewer === 'a' ? row.answer_b : row.answer_a;
+  const status = row.revealed_at ? 'revelada' : 'aguardando';
+  return game({
+    sent_by_me: (viewer === 'a') === row.sent_by_a,
+    status,
+    my_answer: mine,
+    other_answer: row.revealed_at ? theirs : null,
+    pending_for_me: status === 'aguardando' && mine === null,
+    revealed_at: row.revealed_at,
+  });
+}
+
+describe('Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2)', () => {
+  const answered: DbGame = {
+    sent_by_a: true,
+    answer_a: 'Puro, sem açúcar.',
+    answer_b: null,
+    answer_a_pending: false,
+    answer_b_pending: false,
+    answer_a_hidden_at: null,
+    answer_b_hidden_at: null,
+    revealed_at: null, // game_try_reveal não revela com resposta pendente/oculta
+  };
+  const states: Record<string, DbGame> = {
+    'ainda não respondeu': answered,
+    'resposta em revisão': { ...answered, answer_b: 'Texto do outro.', answer_b_pending: true },
+    'resposta oculta': {
+      ...answered,
+      answer_b: 'Texto do outro.',
+      answer_b_hidden_at: '2026-12-23T10:00:00Z',
+    },
+  };
+
+  function renderFor(viewer: 'a' | 'b', row: DbGame) {
+    return render(<GameCard game={projectFor(viewer, row)} otherName="Bia Teste" />);
+  }
+
+  it('quem espera vê exatamente a mesma tela nos três casos', async () => {
+    const trees: unknown[] = [];
+    for (const row of Object.values(states)) {
+      const r = await renderFor('a', row);
+      trees.push(r.toJSON());
+      await r.unmount();
+    }
+    expect(trees[1]).toEqual(trees[0]);
+    expect(trees[2]).toEqual(trees[0]);
+    expect(trees[0]).toMatchSnapshot();
+  });
+
+  it('a tela de espera não menciona moderação e não traz a resposta do outro', async () => {
+    await renderFor('a', states['resposta oculta']!);
+    expect(screen.getByTestId('game-aguardando')).toBeTruthy();
+    expect(screen.queryByText(/Texto do outro/)).toBeNull();
+    expect(screen.queryByText(/moder|revis|ocult|análise|pendente/i)).toBeNull();
+  });
+
+  it('o autor de uma resposta em revisão a vê como "enviada", igual a uma liberada', async () => {
+    const free: DbGame = { ...answered, answer_b: 'Com leite.' };
+    const pending: DbGame = { ...free, answer_b_pending: true };
+    const hidden: DbGame = { ...free, answer_b_hidden_at: '2026-12-23T10:00:00Z' };
+    // do lado b: a própria resposta enviada e a do outro (a) já existe, mas nada é revelado
+    const trees: unknown[] = [];
+    for (const row of [free, pending, hidden]) {
+      const r = await renderFor('b', { ...row, revealed_at: null });
+      trees.push(r.toJSON());
+      await r.unmount();
+    }
+    expect(trees[1]).toEqual(trees[0]);
+    expect(trees[2]).toEqual(trees[0]);
+    await renderFor('b', pending);
+    expect(screen.getByLabelText('Sua resposta (enviada): Com leite.')).toBeTruthy();
+    expect(screen.queryByText(/moder|revis|ocult|análise|pendente/i)).toBeNull();
+  });
+
+  it('campos extras (se um dia vierem) não mudam a tela', async () => {
+    const base = projectFor('a', answered);
+    const a = await render(<GameCard game={base} otherName="Bia Teste" />);
+    const t1 = a.toJSON();
+    await a.unmount();
+    const leaky = { ...base, answer_b_pending: true, hidden: true } as Game;
+    const b = await render(<GameCard game={leaky} otherName="Bia Teste" />);
+    expect(b.toJSON()).toEqual(t1);
+  });
+});
+
+describe('Comentário da curtida no topo do chat (US-65)', () => {
+  const myCard: PublicCard = {
+    profile_id: 'eu-sintetico',
+    display_name: 'Eu',
+    intent: 'casual',
+    details: {},
+    photos: [],
+    prompts: [
+      {
+        id: 'r1',
+        prompt_key: 'k',
+        prompt: 'Comida de rua que eu defendo:',
+        position: 1,
+        kind: 'texto',
+      },
+    ],
+  };
+  const herCard: PublicCard = {
+    ...myCard,
+    profile_id: 'u2',
+    prompts: [],
+    photos: [
+      { id: 'f1', path: 'u2/1.jpg', position: 0 },
+      { id: 'f2', path: 'u2/2.jpg', position: 1 },
+    ],
+  };
+  const c = (over: Partial<MatchLikeComment>): MatchLikeComment => ({
+    from_me: false,
+    target_kind: 'resposta',
+    target_ref: 'r1',
+    target_removed: false,
+    comment: 'Também defendo esse acarajé!',
+    created_at: '2026-12-23T12:00:00Z',
+    ...over,
+  });
+
+  it('mostra o comentário recebido com o que foi curtido, antes da conversa', async () => {
+    m.comments.mockResolvedValue([c({})]);
+    m.card.mockImplementation(async (id) => (id === 'u2' ? herCard : myCard));
+    await render(<ChatScreen />);
+    const box = await screen.findByTestId('like-context');
+    expect(
+      await within(box).findByLabelText(
+        'Comentário da curtida. Bia Teste curtiu sua resposta “Comida de rua que eu defendo:” e comentou: Também defendo esse acarajé!',
+      ),
+    ).toBeTruthy();
+    expect(m.card).toHaveBeenCalledWith('eu-sintetico');
+    expect(m.card).not.toHaveBeenCalledWith('u2');
+    // denúncia do comentário: contexto card (o servidor copia o comentário)
+    await fireEvent.press(within(box).getByRole('button', { name: 'Denunciar comentário' }));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/report',
+      params: { target: 'u2', context: 'card' },
+    });
+  });
+
+  it('comentário que eu mandei: foto dela, sem botão de denunciar', async () => {
+    m.comments.mockResolvedValue([
+      c({ from_me: true, target_kind: 'foto', target_ref: 'f2', comment: 'Que lugar é esse?' }),
+    ]);
+    m.card.mockImplementation(async (id) => (id === 'u2' ? herCard : myCard));
+    await render(<ChatScreen />);
+    const box = await screen.findByTestId('like-context');
+    expect(
+      await within(box).findByLabelText(
+        'Comentário da curtida. Você curtiu a foto 2 de Bia Teste e comentou: Que lugar é esse?',
+      ),
+    ).toBeTruthy();
+    expect(within(box).queryByRole('button', { name: 'Denunciar comentário' })).toBeNull();
+  });
+
+  it('alvo removido: frase genérica, sem buscar card', async () => {
+    m.comments.mockResolvedValue([c({ target_removed: true })]);
+    await render(<ChatScreen />);
+    expect(
+      await screen.findByText('Bia Teste curtiu algo que não está mais no seu perfil'),
+    ).toBeTruthy();
+    expect(m.card).not.toHaveBeenCalled();
+  });
+
+  it('sem comentários: nada no topo', async () => {
+    await render(<ChatScreen />);
+    await waitFor(() => expect(m.comments).toHaveBeenCalledWith('m1'));
+    expect(screen.queryByTestId('like-context')).toBeNull();
+  });
+});
