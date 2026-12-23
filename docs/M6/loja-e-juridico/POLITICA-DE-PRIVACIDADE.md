@@ -187,7 +187,7 @@ O banco de dados está planejado no Brasil (São Paulo). Alguns prestadores (e-m
 
 | Dado | Prazo implementado | Situação · origem |
 | --- | --- | --- |
-| Dados da conta e do perfil (inclui intenção, respostas, detalhes, filtro, contador diário) | Até a exclusão da conta; ao excluir, são apagados na hora | Implementado · `m9a1_profiles_likes` (`profiles_m9_scrub_on_deleted`) |
+| Dados da conta e do perfil (inclui intenção, respostas, detalhes, filtro) | Até a exclusão da conta; ao excluir, são apagados na hora | Implementado · `m9a1_profiles_likes` (`profiles_m9_scrub_on_deleted`) |
 | Contador diário de curtidas | Só o dia atual (dia de Recife); os dias anteriores são apagados na limpeza diária automática (D-25) | Resolvido no app (L-33) |
 | Restrições alimentares | Até a exclusão da conta ou a retirada da autorização (são apagadas) | Implementado · `onboarding`, UX-3 |
 | Localização aproximada | Só a última posição; sem histórico | Implementado |
