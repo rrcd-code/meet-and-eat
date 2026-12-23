@@ -1,0 +1,70 @@
+-- Verificações depois de aplicar o M10 sobre pre_m10_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+begin;
+do $$
+declare
+  r record;
+begin
+  -- dados preservados
+  if (select count(*) from public.messages where match_id::text like '8d000000%') <> 3
+     or (select count(*) from public.icebreaker_games where id::text like '8e000000%') <> 2
+     or (select revealed_at is null or answer_a <> 'Muita' from public.icebreaker_games where id = '8e000000-0000-4000-8000-000000000001')
+     or (select revealed_at is not null or not answer_b_pending from public.icebreaker_games where id = '8e000000-0000-4000-8000-000000000002')
+     or not exists (select 1 from public.menu_items where id = '8c000000-0000-4000-8000-000000000002')
+     or (select not intent_confirm_needed from public.food_profiles where profile_id = '8a000000-0000-4000-8000-000000000001') then
+    raise exception 'upgrade M10: dados pré-M10 perdidos ou alterados';
+  end if;
+  -- sem preenchimento retroativo: nenhuma marca de leitura, nenhum sinal, nenhuma capa
+  if exists (select 1 from public.match_reads) or exists (select 1 from public.match_signals)
+     or exists (select 1 from public.restaurant_covers) then
+    raise exception 'upgrade M10: tabelas novas deveriam começar vazias';
+  end if;
+  if not exists (select 1 from storage.buckets where id = 'restaurant-covers' and not public) then
+    raise exception 'upgrade M10: bucket restaurant-covers ausente ou público';
+  end if;
+
+  -- usuário 1: tudo que veio antes conta como não lido (2 mensagens do outro), jogo pendente não aparece para ele
+  perform set_config('request.jwt.claims', '{"sub":"8a000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  select * into r from public.get_my_matches() where match_id = '8d000000-0000-4000-8000-000000000001';
+  if r.unread_count <> 2 or not r.has_unread or r.last_message_body <> 'Bora num temaki?' or r.last_message_mine or r.last_message_at is null or r.game_pending_for_me then
+    raise exception 'upgrade M10: get_my_matches inesperado %', r;
+  end if;
+  if public.mark_match_read('8d000000-0000-4000-8000-000000000001') is null then
+    raise exception 'upgrade M10: mark_match_read sem retorno';
+  end if;
+  if (select unread_count from public.get_my_matches() where match_id = '8d000000-0000-4000-8000-000000000001') <> 0 then
+    raise exception 'upgrade M10: marca de leitura não funcionou';
+  end if;
+  if (select status from public.get_icebreaker_games('8d000000-0000-4000-8000-000000000002')
+      where game_id = '8e000000-0000-4000-8000-000000000002') <> 'aguardando' then
+    raise exception 'upgrade M10: resposta pendente vazou';
+  end if;
+  perform public.dismiss_intent_confirm();
+  if (public.get_my_profile_extras() ->> 'intent_confirm_needed')::boolean then
+    raise exception 'upgrade M10: "Confirme sua intenção" não foi dispensada';
+  end if;
+  perform public.send_message('8d000000-0000-4000-8000-000000000001', 'Depois do upgrade');
+  if (select seq from public.match_signals where match_id = '8d000000-0000-4000-8000-000000000001' and kind = 'mensagem') <> 1 then
+    raise exception 'upgrade M10: sinal de mensagem não emitido';
+  end if;
+  execute 'reset role';
+
+  -- operador e admin: listas com as colunas novas
+  perform set_config('request.jwt.claims', '{"sub":"8a000000-0000-4000-8000-000000000008","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  if not exists (select 1 from public.get_operator_restaurants()
+                 where restaurant_id = '8b000000-0000-4000-8000-000000000001' and cover_path is null and not cover_hidden) then
+    raise exception 'upgrade M10: get_operator_restaurants inesperado';
+  end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"sub":"8a000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  if not exists (select 1 from public.admin_list_restaurants() where restaurant_id = '8b000000-0000-4000-8000-000000000001') then
+    raise exception 'upgrade M10: admin_list_restaurants inesperado';
+  end if;
+  execute 'reset role';
+  raise notice 'upgrade M10: ok';
+end;
+$$;
+rollback;

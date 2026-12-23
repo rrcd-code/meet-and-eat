@@ -117,6 +117,26 @@ Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUEST
 | US-70 | Admin modera respostas, áudio (ouve a cópia da denúncia), profissão, comentários e jogo | aprovado no M9 (D-22); detalhes PROPOSTA |
 | US-71 | Arquivos de áudio copiados/apagados de verdade (fila + `storage-janitor`; cópia de denúncia até resolver, máx. 90 dias) | aprovado no M9 (D-22); mecanismo PROPOSTA |
 
+## Épico E12 — Marco 10: publicação sem gasto, fotos de restaurante, chat vivo e acabamento (D-24, CONFIRMADO 2026-12-23)
+
+| ID    | História | Status |
+| ----- | -------- | ------ |
+| US-72 | Ponto de não lida e contagem na lista de conversas (sem confirmação de leitura) | backend M10-A (PR); app no M10-B |
+| US-73 | Chat e jogo atualizam sozinhos (sinal sem conteúdo + recarga pelas RPCs) | backend M10-A (PR); app no M10-B |
+| US-74 | Capa do restaurante: dono/gerente envia/troca/remove; admin oculta com motivo; app mostra no Planejar e no cardápio | backend M10-A (PR); painel e app no M10-B |
+| US-75 | "Confirme sua intenção" uma vez só (fechar no X conta como visto) — CONFIRMADO (D-24) | backend M10-A (`dismiss_intent_confirm`); app no M10-B |
+| US-76 | Preparar a publicação sem gastar | docs (branch próprio) |
+
+Pendências do M10-A (P3 de PRs anteriores que ficam para depois):
+
+- Admin: exigir nota ao reexibir/aprovar e ao encerrar revisão (PR #40 P3-4) — o painel hoje envia nota vazia; mudar junto com o painel.
+- Profissão vazia não pode ser reexibida pelo admin; resposta oculta conta para o mínimo de 1 (PR #40 P3).
+- Painel: "Ver conta" no item `jogo_resposta`; "Atualizar" renovar o `now`; rótulo visível duplo "Liberar"; teste do mapeamento `p_*` com `supabase.rpc` mockado (PR #42 P3).
+- App: P3-1 perfil aberto "preso" com feed vazio; P3-3 recarga da cota sem nova tentativa (PR #45 P3).
+- Ordem dos gatilhos na exclusão de conta × revogação da surpresa (PR #37 P3, informativo; risco de deadlock raro).
+- M10A-OQ-01: tirar `messages` da publicação do Realtime depois que o app usar só o sinal.
+- M10A-OQ-02: ordenar conversas pela última mensagem.
+
 ## Pendências técnicas e OPEN QUESTIONS do M2 (QA/Gatekeeper)
 
 - OQ-12: consentimentos duplicados (mesmo tipo/versão) — manter como log append-only?

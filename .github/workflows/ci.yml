@@ -67,3 +67,5 @@ jobs:
         run: pnpm exec supabase test db
       - name: Upgrade com dados pré-M9 (db reset --version + migration up)
         run: bash supabase/tests/upgrade/m9_upgrade.sh
+      - name: Upgrade com dados pré-M10 (db reset --version + migration up)
+        run: bash supabase/tests/upgrade/m10_upgrade.sh

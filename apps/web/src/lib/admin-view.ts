@@ -232,6 +232,9 @@ export interface AdminRestaurant {
   hours: HoursRange[];
   created_at: string;
   updated_at: string;
+  /** M10-A: capa atual (null sem capa ou oculta) e motivo da ocultação pelo admin. */
+  cover_path?: string | null;
+  cover_hidden_reason?: string | null;
 }
 
 export interface CatalogItem {

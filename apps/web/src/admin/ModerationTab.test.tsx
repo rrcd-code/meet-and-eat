@@ -154,8 +154,9 @@ describe('Moderação de conteúdo (Marco 9)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Liberar' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/não está mais disponível/);
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(button).toHaveFocus();
+    // fecha de forma assíncrona; no CI lento a checagem imediata falhava (instável)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(button).toHaveFocus());
   });
 
   it('liberar revisão chama admin_clear_review com a nota', async () => {

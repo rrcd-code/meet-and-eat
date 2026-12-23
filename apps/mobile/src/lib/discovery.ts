@@ -41,6 +41,17 @@ export interface MatchSummary {
   display_name: string | null;
   photo_path: string | null;
   created_at: string;
+  /** M10-A (get_my_matches): hora da última mensagem do match (null sem mensagens). */
+  last_message_at?: string | null;
+  /** M10-A: texto da última mensagem (null sem mensagens) e se fui eu que mandei. */
+  last_message_body?: string | null;
+  last_message_mine?: boolean;
+  /** M10-A: mensagens do outro depois da minha marca de leitura (teto 99). */
+  unread_count?: number;
+  /** M10-A: unread_count > 0 (ponto de não lida). */
+  has_unread?: boolean;
+  /** M10-A: há pergunta do jogo aberta esperando a minha resposta. */
+  game_pending_for_me?: boolean;
 }
 
 export interface SuggestedRestaurant {
@@ -49,6 +60,8 @@ export interface SuggestedRestaurant {
   neighborhood: string;
   address: string;
   reason: string;
+  /** M10-A: caminho da capa no bucket PRIVADO restaurant-covers (null sem capa): baixar pela API autenticada ou link assinado curto (≤ 60 s), nunca getPublicUrl. */
+  cover_path?: string | null;
 }
 
 export type ReportCategory =
