@@ -224,3 +224,20 @@ Migração `20261223030000_m10e_db_hardening.sql`; pgTAP `17_m10e_db_hardening.t
 | M10E-03 | CONFIRMADO (D-25) + forma PROPOSTA | `purge_expired` apaga `daily_like_counters` com `day < recife_day(now())`; nova chave `daily_like_counters` nas contagens e `periods.daily_like_counters = 'dia_atual'` no audit_log. **Mudança aditiva de contrato:** o JSON devolvido por `purge_expired`/`admin_run_purge` ganha a chave `daily_like_counters` (nenhuma chave removida ou renomeada; o painel não lê as chaves). |
 | M10E-OQ-01 | OPEN QUESTION | As corridas de duas/três sessões (`concurrency/*.sh`) continuam fora do CI (QA37-1). Ligar um job opcional no CI que rode os três scripts contra o `supabase db start`? |
 
+## D-26 — Decisões do dono no plano do Marco 11 (2026-12-23)
+
+Plano: `docs/PRODUCT/M11-PLANO.md`. Respostas do dono a perguntas de múltipla escolha. Nada implementado.
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D26-01 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-02/06: o push usa um *development build* gerado numa conta Expo gratuita (EAS, plano gratuito) criada pelo usuário. Revê, só para o push, o padrão "só libs do Expo Go" da D-17 (PROPOSTA revisável). |
+| D26-02 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-03: todos os eventos avisam por padrão (match, mensagem, reserva, surpresa, curtida com comentário, jogo); cada categoria pode ser desligada. |
+| D26-03 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-04: tela bloqueada só com "Novidade no Meet & Eat" por padrão (`lock_screen_detail = nenhum`). |
+| D26-04 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-07: faixa de preço exibível no perfil, desligada até a pessoa ligar. |
+| D26-05 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-08: contas existentes começam com os campos novos ocultos (opt-in). |
+| D26-06 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-09: favoritos em comum só com match ativo. |
+| D26-OQ | OPEN QUESTION | OQ-M11-01 (FCM HTTP v1 direto, PROPOSTA, × serviço de push da Expo) e OQ-M11-05 (horário de silêncio, PROPOSTA: desligado, opção 22h–8h). |
+| D27-01 | Pedido CONFIRMADO (dono, 2026-12-23 11:25); desenho PROPOSTA | Jogo de perguntas dentro da conversa: botão ao lado do campo, card na linha do tempo por `created_at`, resposta no card, revelação no card, tela separada removida; regras inalteradas. Só app (o `get_icebreaker_games` já devolve `created_at`/`revealed_at`). OPEN QUESTION OQ-M11-11 (posição do card na revelação). |
+| D28-01 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-10: contas novas com `cuisines` e `outing_styles` visíveis por padrão e aviso no cadastro; `price_range` desligado (D26-04); contas existentes ocultas (D26-05). |
+| D28-02 | CONFIRMADO (dono, 2026-12-23) | OQ-M11-11: card do jogo revelado fica na posição do `created_at`, atualizado no lugar; o M11-J segue só app, sem migração. |
+
