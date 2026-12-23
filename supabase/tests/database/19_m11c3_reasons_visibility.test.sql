@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(32);
+select plan(33);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro_serio (quem vê). Cada B divide com A só um campo, para isolar o motivo:
@@ -30,9 +30,9 @@ update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat
   gender = 'homem', seeking = '{mulher}' where profile_id::text like 'c3100000%';
 update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = 'c3100000-0000-4000-8000-00000000000a';
 insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
-  ('c3100000-0000-4000-8000-00000000000a', '{japonesa}', '{boteco}', 2, 'namoro_serio'),
+  ('c3100000-0000-4000-8000-00000000000a', '{japonesa}', '{boteco,cafe}', 2, 'namoro_serio'),
   ('c3100000-0000-4000-8000-0000000000b1', '{japonesa}', '{brunch}', 4, 'casual'),
-  ('c3100000-0000-4000-8000-0000000000b2', '{pizza}', '{boteco}', 4, 'casual'),
+  ('c3100000-0000-4000-8000-0000000000b2', '{pizza}', '{boteco,cafe}', 4, 'casual'),
   ('c3100000-0000-4000-8000-0000000000b3', '{pizza}', '{brunch}', 4, 'casual'),
   ('c3100000-0000-4000-8000-0000000000b4', '{pizza}', '{brunch}', 2, 'casual'),
   ('c3100000-0000-4000-8000-0000000000b5', '{japonesa}', '{brunch}', 4, 'casual'),
@@ -150,9 +150,17 @@ select ok((select not (reasons::text ~ 'Japonesa') and food->'cuisines' = '[]'::
                   and food->'outing_styles' is null
            from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b1'),
   'GK53-1: cozinha desativada sai do motivo e do bloco food');
-select ok((select not (reasons::text ~ 'estilo|boteco') and food->'outing_styles' = '[]'::jsonb
+select ok((select reasons ? 'Mesmo estilo de saída: café' and not (reasons::text ~ 'boteco')
+                  and food->'outing_styles' = '[{"key":"cafe","label":"Café","common":true}]'::jsonb
            from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b2'),
-  'GK53-1: estilo desativado sai do motivo e do bloco food');
+  'GK53-1: com o primeiro estilo em comum inativo, o motivo usa o próximo ativo; o inativo sai do bloco');
+reset role;
+update public.catalog_outing_styles set active = false where key = 'cafe';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c3100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+select ok((select not (reasons::text ~ 'estilo') and food->'outing_styles' = '[]'::jsonb
+           from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b2'),
+  'GK53-1: todos os estilos em comum inativos: sem motivo de estilo e bloco vazio');
 select set_config('request.jwt.claims', '{"sub":"c3100000-0000-4000-8000-0000000000b3","role":"authenticated"}', true);
 select is((public.get_profile_card('c3100000-0000-4000-8000-0000000000b3')->'food'->'outing_styles'), '[]'::jsonb,
   'GK53-1: estilo desativado sai do bloco food (pré-visualização do próprio perfil)');
