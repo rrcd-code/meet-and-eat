@@ -3,6 +3,7 @@
  * curtidas. Só RPCs do M9-A1 (security definer); nenhuma escrita direta em tabela.
  */
 import type { Intent } from './onboarding-rules';
+import type { ProfileFood } from '@meet-and-eat/shared';
 import type { DetailField, LikeQuota, ProfileDetails } from './profile-extras-rules';
 import { supabase } from './supabase';
 
@@ -65,6 +66,8 @@ export interface PublicCard {
   details: ProfileDetails;
   prompts: PublicPrompt[];
   photos: PublicPhoto[];
+  /** M11-C1: bloco gastronômico visível (a interface do app chega no M11-C2). */
+  food?: ProfileFood;
 }
 
 export async function loadMyExtras(): Promise<MyProfileExtras> {

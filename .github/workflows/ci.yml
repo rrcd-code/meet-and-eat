@@ -69,3 +69,5 @@ jobs:
         run: bash supabase/tests/upgrade/m9_upgrade.sh
       - name: Upgrade com dados pré-M10 (db reset --version + migration up)
         run: bash supabase/tests/upgrade/m10_upgrade.sh
+      - name: Upgrade com dados pré-M11 (contas antigas ocultas, D-26)
+        run: bash supabase/tests/upgrade/m11_upgrade.sh

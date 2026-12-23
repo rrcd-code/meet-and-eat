@@ -40,3 +40,45 @@ export interface ScoreResult {
   reasons: ScoreReason[];
   hasCommonSlot: boolean;
 }
+
+/**
+ * M11-C1 — campos do bloco `food` com "Mostrar no perfil" (tabela profile_food_visibility, lida só pelo dono).
+ * Contas anteriores ao M11 começam sem nenhum (D-26); contas novas com todos menos `price_range` (D-28, D-29).
+ */
+export type FoodVisibilityField =
+  'cuisines' | 'outing_styles' | 'price_range' | 'common_slots' | 'common_favorites';
+
+export const FOOD_VISIBILITY_FIELDS: readonly FoodVisibilityField[] = [
+  'cuisines',
+  'outing_styles',
+  'price_range',
+  'common_slots',
+  'common_favorites',
+];
+
+/** Item de catálogo do dono; `common` é calculado no servidor (sempre false na pré-visualização do próprio perfil). */
+export interface FoodCatalogItem {
+  key: string;
+  label: string;
+  common: boolean;
+}
+
+export interface CommonFavorite {
+  restaurant_id: string;
+  name: string;
+  neighborhood: string;
+}
+
+/**
+ * Bloco `food` de get_profile_card e get_discovery_feed (M11-C1). Campo oculto = chave ausente.
+ * Nunca traz a agenda inteira nem os favoritos do outro: só interseções (no máximo 3), e favoritos só com match ativo.
+ */
+export interface ProfileFood {
+  cuisines?: FoodCatalogItem[];
+  outing_styles?: FoodCatalogItem[];
+  /** 1 a 4 ("$" a "$$$$"); desligado por padrão (D-26). */
+  price_range?: 1 | 2 | 3 | 4;
+  /** Lista vazia = "Sem horário em comum ainda" (US-84). */
+  common_slots?: Slot[];
+  common_favorites?: CommonFavorite[];
+}

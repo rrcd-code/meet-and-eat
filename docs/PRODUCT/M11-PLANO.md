@@ -1,6 +1,6 @@
 # Marco 11 — plano (PENDENTE DE APROVAÇÃO)
 
-Data: 2026-12-23. Autor: Arquiteto (agente). Base: **D-25 (CONFIRMADO)** **D-26** e **D-28** (CONFIRMADOS, 2026-12-23: respostas do dono às OQ-M11-02..04, 06..11) e **D-27** (pedido do jogo na conversa). Foco da D-25 = (1) notificações push, (2) perfil completo do candidato, (3) testes no aparelho com TalkBack, (4) preparar a publicação paga. **Só documento:** nenhum código, migração, conta, gasto ou publicação. O escopo do marco ainda precisa do "aprovado" explícito do dono (seção 7); a D-26 fecha só as escolhas listadas.
+Data: 2026-12-23. Autor: Arquiteto (agente). Base: **D-25 (CONFIRMADO)** **D-26**, **D-28** e **D-29** (CONFIRMADOS, 2026-12-23: respostas do dono às OQ-M11-02..04, 06..12) e **D-27** (pedido do jogo na conversa). Foco da D-25 = (1) notificações push, (2) perfil completo do candidato, (3) testes no aparelho com TalkBack, (4) preparar a publicação paga. **Só documento:** nenhum código, migração, conta, gasto ou publicação. O escopo do marco ainda precisa do "aprovado" explícito do dono (seção 7); a D-26 fecha só as escolhas listadas.
 
 Legenda: **CONFIRMADO** (decisão do dono ou fato conferido) · **PROPOSTA** (recomendação do agente) · **HIPÓTESE** (a conferir) · **PENDENTE DE APROVAÇÃO** (precisa de "sim" do dono) · **OPEN QUESTION** (o dono decide).
 
@@ -41,11 +41,11 @@ Fatos externos conferidos em 2026-12-23 (reconferir antes de contratar):
 Desenho (PROPOSTA, vale para A e B):
 
 1. **`push_tokens`** (`profile_id`, `token`, `platform = 'android'`, `created_at`, `last_seen_at`). RLS: a pessoa insere e apaga só os próprios tokens e não faz `select` em tokens alheios. Gravação pela RPC `register_push_token(token)`, idempotente, com no máximo 5 aparelhos por pessoa. `on delete cascade` no perfil (a exclusão da conta apaga os tokens). Sair da conta apaga o token do aparelho. Token não renovado em 60 dias é apagado pela `private.purge_expired`.
-2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum` por padrão** | `tipo`) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
+2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum`**; a opção `tipo` é **PROPOSTA** do agente, GK52-3, e vai à aprovação no §7) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
 3. **`notification_outbox`** (`id`, `recipient`, `kind`, `ref` opaco, `created_at`, `sent_at`, `attempts`), **sem texto, nome ou conteúdo**. Gatilhos `after insert` nos eventos reais (match, mensagem, curtida com comentário, jogo, reserva, surpresa) só inserem uma linha. Nenhuma linha é criada se houver bloqueio ou match desfeito, se a conta estiver suspensa ou banida, ou se a pessoa desligou aquela categoria.
 4. **Edge Function `push-dispatch`**: chamada pelo Database Webhook (pg_net) no insert, mais uma varredura `pg_cron` a cada minuto para novas tentativas. Ela confere de novo a elegibilidade no momento do envio, agrupa por match (no máximo 1 aviso de mensagem por match a cada 5 min enquanto houver não lidas, `collapse_key`/`tag` por match), monta o texto **no servidor** a partir de modelos fixos, envia, apaga o token em `UNREGISTERED` e marca `sent_at`. As linhas enviadas são apagadas em 7 dias.
 5. **Payload**: `notification` com título e corpo genéricos; `data` só com `{ "route": "/matches" }` ou `"/plans"`. Nada de id de pessoa, mensagem, restaurante ou surpresa.
-6. **Canais Android** (um por categoria: Conversas, Matches e curtidas, Encontros), para a pessoa silenciar cada um nas configurações do sistema. `lockscreenVisibility = PRIVATE`: a tela bloqueada mostra só "Meet & Eat".
+6. **Canais Android** (um por categoria: Conversas, Matches e curtidas, Encontros), para a pessoa silenciar cada um nas configurações do sistema. `lockscreenVisibility = PRIVATE` **com uma versão pública da notificação** (`publicVersion`) cujo texto é "Novidade no Meet & Eat": sem ela, o Android mostra só "conteúdo oculto" (GK52-3; definir no M11-P2).
 7. **Permissão**: Android 13+ pede `POST_NOTIFICATIONS` em tempo de execução. O app só pede depois de uma tela própria ("Quer receber avisos?"), nunca na abertura, e funciona igual com a resposta "não".
 
 Textos padrão (PROPOSTA, sem nome e sem conteúdo):
@@ -139,16 +139,16 @@ Restaurantes nunca recebem nenhum desses dados (US-23, US-60).
 
 ### 2.3 Desenho da RPC (PROPOSTA)
 
-- Novo bloco `food` dentro de `private.profile_public_card(p_profile, p_viewer)`, devolvido por `get_profile_card` e `get_discovery_feed`. Sem nova RPC pública, sem nova superfície e com o mesmo `can_view_profile`.
+- Novo bloco `food` (implementado em `private.profile_food_block(p_owner, p_viewer)`, DECISION-LOG M11C1-01), devolvido por `get_profile_card` e `get_discovery_feed`. Sem nova RPC pública, sem nova superfície e com o mesmo `can_view_profile`.
 - `security definer`, `search_path = ''`, `stable`. Se não puder ver, o erro é o neutro `profile_unavailable`, igual ao de hoje.
-- Visibilidade por campo em `profile_detail_visibility` (padrão M9-A1), com chaves novas `cuisines`, `outing_styles`, `price_range`, `common_slots`. Só o "em comum" é calculado no servidor (interseção). O app nunca recebe a lista bruta do outro.
+- Visibilidade por campo em `profile_food_visibility.visible_fields` (lista do que aparece; sem linha = tudo oculto; M11C1-01), com as chaves `cuisines`, `outing_styles`, `price_range`, `common_slots` e `common_favorites` (M11C1-02). Só o "em comum" é calculado no servidor (interseção). O app nunca recebe a lista bruta do outro.
 - Favoritos em comum: só quando há match ativo, só restaurantes ativos, no máximo 3.
 - A pré-visualização do próprio perfil usa o mesmo card. Testes pgTAP: matriz quem vê × campo × visibilidade × bloqueio/amizade, e nenhuma agenda bruta ou favorito antes do match.
 
 ### 2.4 Privacidade e LGPD (pontos de revisão)
 
-1. Finalidade nova (exibição): aviso na tela e atualização da política (novo L-40) antes do merge.
-2. Consentimento e controle: "Mostrar no perfil" por campo. Para as contas que já existem, os campos novos começam **ocultos** (D-26, opt-in). **D-28 (CONFIRMADO):** nas contas novas, cozinhas e estilos começam visíveis, com aviso no cadastro de que dá para ocultar depois; o preço começa desligado (D-26). Revogar vale na próxima leitura.
+1. Finalidade nova (exibição): aviso na tela e atualização da política (novo L-40) antes do merge do M11-C2 e antes de qualquer implantação hospedada do M11-C1 (trava de implantação do §5).
+2. Consentimento e controle: "Mostrar no perfil" por campo. Para as contas que já existem, os campos novos começam **ocultos** (D-26, opt-in). **D-28 (CONFIRMADO):** nas contas novas, cozinhas e estilos começam visíveis, com aviso no cadastro de que dá para ocultar depois; **D-29 (CONFIRMADO):** a agenda em comum e os favoritos em comum (estes só após o match) também começam visíveis nas contas novas, com o mesmo aviso. O preço começa desligado (D-26). Revogar vale na próxima leitura.
 3. A faixa de preço e os favoritos permitem inferir renda e rotina; ver a tabela 2.2.
 4. A exportação de dados (UX3-OQ-03) e o inventário LGPD (Z-06) ganham os campos novos.
 5. A cópia do perfil na denúncia `card` passa a incluir o bloco `food` visível na hora (evidência), com a mesma retenção.
@@ -171,6 +171,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - ~~OQ-M11-08~~ **Respondida (D-26):** contas antigas começam ocultas.
 - ~~OQ-M11-09~~ **Respondida (D-26):** só depois do match.
 - ~~OQ-M11-10~~ **Respondida (D-28):** contas novas com cozinhas e estilos visíveis e aviso no cadastro.
+- ~~OQ-M11-12~~ **Respondida (D-29):** em contas novas, a agenda em comum e os favoritos em comum também começam visíveis (favoritos só após o match), com o mesmo aviso do cadastro.
 
 ---
 
@@ -236,12 +237,14 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | - | - | - | - |
 | M11-0 | Este plano (só docs) | — | QA + Gatekeeper; aprovação do dono |
 | M11-T | Sessão no aparelho + `docs/REPORTS/M11-APARELHO.md` (sem código) | M11-0 aprovado | Relatório PASS/FAIL; FAILs no backlog |
-| M11-C1 | Banco: bloco `food` no card + visibilidade + pgTAP | D-26, D-28 | QA + Gatekeeper, CI verde, teste de upgrade |
+| M11-C1 | Banco: bloco `food` no card + visibilidade + pgTAP (PR #53) | D-26, D-28, D-29 | QA + Gatekeeper, CI verde, teste de upgrade. **Merge na `main` permitido; implantação hospedada só junto com o C2** (trava abaixo) |
 | M11-C2 | App: seções do perfil, "Mostrar no perfil", TalkBack + política (L-40) | C1 | QA + Gatekeeper; item na sessão de aparelho |
 | M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, OQ-M11-01, OQ-M11-05 | QA + Gatekeeper; nenhum segredo no diff |
 | M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, D-26, contas Firebase e Expo criadas pelo usuário | QA no dev build + TalkBack |
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
 | M11-J | Jogo dentro da conversa (D-27, seção 8): só app; o `get_icebreaker_games` já devolve `created_at`/`revealed_at`. Sem migração (D-28: o card fica no lugar) | M11-0 aprovado | QA + Gatekeeper; Jest de linha do tempo e vazamento; T-21 no aparelho |
+
+**Trava de implantação (QA53-1):** a migração do M11-C1 (`20261223040000_m11c1_profile_food.sql`) **não pode ser aplicada em nenhum ambiente hospedado** (Supabase Cloud ou outro com contas reais) antes de o M11-C2 estar pronto para sair junto, com o aviso do cadastro (D-28/D-29), o "Mostrar no perfil" no app e a política com a L-40. Sem isso, contas novas exporiam cozinhas, estilos e agenda em comum pela RPC sem aviso nem controle na tela. C1 e C2 sobem juntos (mesmo `supabase db push` e mesmo build).
 
 Cada PR segue o fluxo do CLAUDE.md: branch curta, QA, Gatekeeper independente, CI verde e merge com autorização (D-10). O push real só é testado ponta a ponta com o projeto hospedado (passo 3 da seção 4). Até lá, o gate do push é local.
 
@@ -264,8 +267,8 @@ Responda "aprovado" ou ajuste item por item:
 2. **Alternativa de push** (OQ-M11-01). Sair do "só Expo Go" já foi decidido (D-26).
 3. **Criar o projeto Firebase gratuito** (você, seção 1.3), conta externa com dados.
 4. **Criar a conta Expo gratuita** (você; D-26 escolheu o EAS gratuito).
-5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26).
-6. Campos do perfil já decididos (D-26, D-28).
+5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26). Aprovar também a PROPOSTA de a pessoa poder trocar a tela bloqueada para `tipo` (GK52-3), ou manter só "Novidade no Meet & Eat" sem opção.
+6. Campos do perfil já decididos (D-26, D-28, D-29).
 7. **Agendar a sessão de aparelho** (seção 3).
 8. **Jogo dentro da conversa** (seção 8, D-27): aprovar o desenho PROPOSTA (a posição do card já foi decidida na D-28).
 9. **Nenhum item pago da seção 4** é aprovado por este pedido. Cada um terá o próprio "aprovado".

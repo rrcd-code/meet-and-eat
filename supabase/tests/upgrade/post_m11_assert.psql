@@ -1,0 +1,67 @@
+-- Verificações depois de aplicar o M11-C1 sobre pre_m11_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+begin;
+do $$
+declare
+  v jsonb;
+begin
+  -- dados preservados
+  if (select count(*) from public.food_profiles where profile_id::text like '9a000000%') <> 3
+     or (select count(*) from public.favorite_restaurants where profile_id::text like '9a000000%') <> 2
+     or (select status from public.matches where id = '9d000000-0000-4000-8000-000000000001') <> 'active' then
+    raise exception 'upgrade M11: dados pré-M11 perdidos ou alterados';
+  end if;
+  -- D-26: contas que já existiam ficam sem linha de visibilidade (tudo oculto), sem preenchimento retroativo
+  if exists (select 1 from public.profile_food_visibility where profile_id::text like '9a000000%') then
+    raise exception 'upgrade M11: contas antigas não deveriam ganhar visibilidade';
+  end if;
+
+  perform set_config('request.jwt.claims', '{"sub":"9a000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  -- match ativo e Descobrir: nenhum campo novo aparece
+  v := public.get_profile_card('9a000000-0000-4000-8000-000000000002');
+  if v->'food' <> '{}'::jsonb or not (v ? 'details') or not (v ? 'intent') then
+    raise exception 'upgrade M11: card da conta antiga (match) inesperado %', v;
+  end if;
+  if (select food from public.get_discovery_feed(20) where profile_id = '9a000000-0000-4000-8000-000000000003') <> '{}'::jsonb then
+    raise exception 'upgrade M11: feed da conta antiga deveria vir com food vazio';
+  end if;
+  execute 'reset role';
+
+  -- a conta 2 liga tudo: aparece na próxima leitura de 1, com os favoritos em comum (há match)
+  perform set_config('request.jwt.claims', '{"sub":"9a000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  perform public.set_food_visibility(array['cuisines', 'outing_styles', 'price_range', 'common_slots', 'common_favorites']);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"sub":"9a000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  v := public.get_profile_card('9a000000-0000-4000-8000-000000000002')->'food';
+  if v->'cuisines' <> '[{"key":"japonesa","label":"Japonesa","common":true}]'::jsonb
+     or (v->>'price_range')::int <> 2
+     or v->'common_slots' <> '[{"weekday":5,"period":"noite"}]'::jsonb
+     or v->'common_favorites'->0->>'restaurant_id' <> '9b000000-0000-4000-8000-000000000001' then
+    raise exception 'upgrade M11: bloco food depois de ligar inesperado %', v;
+  end if;
+  execute 'reset role';
+
+  -- revogar vale na próxima leitura
+  perform set_config('request.jwt.claims', '{"sub":"9a000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  perform public.set_food_visibility('{}');
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"sub":"9a000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  if public.get_profile_card('9a000000-0000-4000-8000-000000000002')->'food' <> '{}'::jsonb then
+    raise exception 'upgrade M11: revogação não valeu na próxima leitura';
+  end if;
+  execute 'reset role';
+
+  -- D-28/D-29: conta criada depois do upgrade nasce com cozinhas, estilos, agenda e favoritos em comum visíveis
+  insert into auth.users (id, email) values ('9a000000-0000-4000-8000-000000000004', 'm11u4@example.test');
+  if (select visible_fields from public.profile_food_visibility where profile_id = '9a000000-0000-4000-8000-000000000004')
+     is distinct from '{common_favorites,common_slots,cuisines,outing_styles}'::text[] then
+    raise exception 'upgrade M11: conta nova sem o padrão da D-28/D-29';
+  end if;
+end;
+$$;
+rollback;
