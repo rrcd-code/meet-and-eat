@@ -215,8 +215,8 @@ Pendências do M10-A (P3 de PRs anteriores que ficam para depois):
 - GK28-3 (PR #28, P3): objetos de 14 bytes gravados antes do PR #28 continuam no bucket/tabela; o usuário precisa remover e readicionar. Limpeza automática junto do N-02. **PENDENTE** — responsável: Backend.
 - UX-4 bug do aparelho (foto nova não entrava no primeiro lugar livre): **CORRIGIDO no cliente** — `uploadPhoto` calcula a posição a partir da lista atual do servidor (não do estado da tela) e tenta de novo uma vez se a posição for ocupada no meio do caminho (`23505`); o onboarding ganhou a mesma guarda contra toque duplo da edição e numera as fotos pela ordem exibida. Verificar no aparelho.
 - UX4-OQ-01 (UX-4, OPEN QUESTION): indicador de "não lida" na lista de conversas — o banco não guarda leitura (`messages` não tem `read_at` nem há tabela de leitura). O app não mostra o ponto. Exige migração + decisão de produto (privacidade: confirmação de leitura visível ou não). **PENDENTE DE APROVAÇÃO**.
-- UX4-OQ-02 (UX-4, OPEN QUESTION): a lista de conversas busca a última mensagem com uma consulta por match (mesma tabela e RLS do chat). Serve ao piloto; com muitos matches, uma RPC agregada (`get_my_matches` com última mensagem) é melhor. **PENDENTE DE APROVAÇÃO** (migração).
-- UX4-OQ-03 (UX-4, OPEN QUESTION, ligada à UX3-OQ-01): com uma foto só na posição 2, a nova vai para a 0 e vira a principal — o banco não deixa mover posições (sem UPDATE em `position`). Compactar/reordenar exige RPC. **PENDENTE DE APROVAÇÃO**.
+- ~~UX4-OQ-02 (UX-4): a lista de conversas busca a última mensagem com uma consulta por match.~~ **RESOLVIDA no M10-A (M10A-01):** `get_my_matches` devolve a última mensagem.
+- UX4-OQ-03 (UX-4, **OPEN QUESTION — PENDENTE DE APROVAÇÃO**, ligada à UX3-OQ-01): com uma foto só na posição 2, a nova vai para a 0 e vira a principal — o banco não deixa mover posições (sem UPDATE em `position`). Compactar/reordenar exige RPC (migração).
 - UX4-OQ-04 (UX-4, OPEN QUESTION): foto real do restaurante nos cards — `get_match_restaurants` não devolve imagem e não há coluna/bucket para isso. Hoje: capa ilustrada própria. Exige migração + regra de direitos de imagem (o restaurante envia pelo painel). **PENDENTE DE APROVAÇÃO**.
 - ~~M8B-OQ-01~~ **FECHADA (D-20, usuário, 2026-12-22): só a etiqueta exata, sem inferência; o app já faz assim.** Texto original: (PR #33, QA P3-3) inferência entre etiquetas no filtro "Compatível comigo" (US-36) — hoje cada restrição só casa com a etiqueta ligada a ela; um item `vegano` não aparece como compatível para quem marcou `vegetariano` (nem `sem_lactose`). Decidir se haverá regras de implicação (ex.: vegano ⇒ vegetariano e sem lactose) e quem as mantém (catálogo no banco vs. app). **PENDENTE DE APROVAÇÃO**.
 - M8C-BL-01 (painel surpresa, OPEN QUESTION M8C-15 item 2): RPC `admin_list_surprises` (fila de moderação entre restaurantes, só metadados — status, restaurante, horário, quais observações existem/estão ocultas — e conteúdo só via `admin_get_surprise` auditada). Hoje a fila é pela denúncia `surpresa` e pelo painel de cada restaurante. **PENDENTE** — responsável: Backend.
@@ -271,6 +271,11 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 
 - M10B-QA-5 ([QA #49](https://github.com/rrcd-code/meet-and-eat/pull/49#issuecomment-7992773862)): conferir no aparelho o Realtime do chat/jogo (sinal, aviso offline, reconexão) e o TalkBack (contador de não lidas, "Atualizar", rádio `checked`, cards da surpresa do GK35-4). Gate de aparelho do M10.
 - QA #49 P3-1..P3-4: corrigidos no próprio PR #49 (teste da guarda de foco do mark-read, nova tentativa da assinatura da capa, cache só em memória, Matches espera a marca de leitura em andamento).
+- ~~GK49-1 / QA #49 P3-R1~~ ([GK #49](https://github.com/rrcd-code/meet-and-eat/pull/49#issuecomment-7993279697)): o teste "uma nova tentativa só" da capa passava sem a guarda. **Corrigido no M10-D:** avança em passos com a promessa terminando; a mutação "tentar sempre" faz o teste falhar.
+- ~~GK49-2~~ ([GK #49](https://github.com/rrcd-code/meet-and-eat/pull/49#issuecomment-7993279697)): o chat marcava como lida com o app em segundo plano. **Corrigido no M10-D:** `useAppActive` — só marca com `AppState` ativo; ao voltar, marca o que está na tela (teste + mutação). Conferir no aparelho junto com o M10B-QA-5.
+- ~~GK49-3~~ (nit): STATUS do M10-B com 566 testes. **Corrigido no M10-D** (572 no merge; 577 com o M10-D).
+- ~~M10-D lista viva~~: Matches só atualizava no foco. **Feito no M10-D:** com a aba em foco, os sinais sem conteúdo de todos os matches da pessoa (canal sem filtro; a RLS de `match_signals` limita) recarregam `get_my_matches` agrupados em 400 ms; sai no blur. PROPOSTA: um canal por pessoa em vez de um por match.
+- M10D-1 (novo, P3): match novo (sem mensagem) não gera sinal, então só aparece em Matches no foco/puxar (e o match desfeito só some assim) — o sinal só existe para `mensagem`/`jogo` (M10-A) e o DELETE chega vazio. Mudar exige migração. **PENDENTE DE APROVAÇÃO**.
 
 ### Painel web
 
@@ -282,6 +287,9 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - ~~QA42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".~~ RESOLVIDO no M10-C.
 - ~~QA42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.~~ RESOLVIDO no M10-C ("Atualizar" e cada ação renovam o relógio).
 - ~~QA42-4 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): texto visível "Liberar" igual para aprovar conteúdo e encerrar revisão.~~ RESOLVIDO no M10-C ("Aprovar" × "Encerrar revisão").
+- ~~GK48-1~~ ([GK #48](https://github.com/rrcd-code/meet-and-eat/pull/48#issuecomment-7993206230)): a trava anti-laço da capa só parava se a URL assinada se repetisse. **Corrigido no M10-D:** uma nova tentativa automática por caminho; depois para de assinar/renovar e mostra "Tentar novamente" (teste com URL nova a cada assinatura + mutação).
+- ~~GK48-3~~ (nit): STATUS do M10-C dizia "Aguarda QA e Gatekeeper". **Corrigido no M10-D.**
+- GK48-2 ([GK #48](https://github.com/rrcd-code/meet-and-eat/pull/48#issuecomment-7993206230)): teste manual no navegador com Supabase local (envio real, URL vencendo, admin ocultando) — gate aberto.
 - GK42-5 ([GK #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981121286)): a fila lista `resposta` sem filtrar `answer_kind` — tratar se o áudio voltar (D-23). OPEN QUESTION do autor: ocultar o jogo inteiro pela denúncia (a cópia não traz id do jogo) e fila sem nome da conta. **PO**.
 
 ### Banco / backend
@@ -305,8 +313,8 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 
 ### Docs
 
-- GK29-1 ([GK #29](https://github.com/rrcd-code/meet-and-eat/pull/29#issuecomment-7954744958)): UX4-OQ-02 e UX4-OQ-03 como `OPEN QUESTION` no DECISION-LOG e `PENDENTE DE APROVAÇÃO` no backlog — usar `OPEN QUESTION — PENDENTE DE APROVAÇÃO` nos dois.
-- GK45-2 ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): `D21-PERFIS-E-QUEBRA-GELO.md` — o parágrafo "Nomenclatura dos PRs…" quebra a tabela de OPEN QUESTIONs antes de `~~OQ-D21-13~~`; mover para depois da tabela. Conferido aberto na `main`.
+- ~~GK29-1~~ ([GK #29](https://github.com/rrcd-code/meet-and-eat/pull/29#issuecomment-7954744958)): UX4-OQ-02 e UX4-OQ-03 como `OPEN QUESTION` no DECISION-LOG e `PENDENTE DE APROVAÇÃO` no backlog — usar `OPEN QUESTION — PENDENTE DE APROVAÇÃO` nos dois. **Corrigido no M10-D:** UX4-OQ-03 com o rótulo único nos dois; UX4-OQ-02 marcada como resolvida (M10A-01) também no backlog.
+- ~~GK45-2~~ ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): `D21-PERFIS-E-QUEBRA-GELO.md` — o parágrafo "Nomenclatura dos PRs…" quebra a tabela de OPEN QUESTIONs antes de `~~OQ-D21-13~~`; mover para depois da tabela. **Conferido no M10-D (`main` 300a377): o parágrafo já está depois da tabela (§12); sem ação.**
 - GK38-5/6 ([GK #38](https://github.com/rrcd-code/meet-and-eat/pull/38#issuecomment-7968519486)): §10 do D21 ainda diz "89/90 dias" e o risco do Storage fora do ar nos dias 85–90 — **ADIADO** junto com o áudio (D-23).
 
 ### Fechados nos PRs seguintes (sem ação)

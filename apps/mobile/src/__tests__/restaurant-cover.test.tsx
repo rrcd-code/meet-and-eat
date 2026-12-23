@@ -95,9 +95,15 @@ describe('link assinado curto (M10A-03: ≤ 60 s)', () => {
     jest.useFakeTimers();
     mockSign.mockResolvedValue({ data: null, error: new Error('Object not found') });
     await render(<RestaurantCover id="r1" coverPath={PATH} testID="c" />);
-    await act(async () => {
-      jest.advanceTimersByTime(COVER_SIGN_RETRY_MS * 10);
-    });
+    // GK49-1 / QA #49 P3-R1: avança em passos, deixando cada assinatura recusada terminar (o
+    // próximo timer só é agendado depois que a promessa resolve). Sem a guarda `failures++ === 0`
+    // haveria uma chamada a cada passo e este teste falha.
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(COVER_SIGN_RETRY_MS);
+      });
+      await act(async () => {});
+    }
     expect(mockSign).toHaveBeenCalledTimes(2);
     expect(photo()).toBeNull();
   });

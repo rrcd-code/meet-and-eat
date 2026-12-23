@@ -51,7 +51,7 @@ import {
 import { resolveLikeTarget } from '@/lib/like-context';
 import { loadProfileCard } from '@/lib/profile-extras';
 import type { SignalKind } from '@/lib/realtime';
-import { useMatchSignals } from '@/lib/use-match-signals';
+import { useAppActive, useMatchSignals } from '@/lib/use-match-signals';
 import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, pressedStyle } from '@/ui/Button';
@@ -234,8 +234,10 @@ export default function ChatScreen() {
       };
     }, []),
   );
+  // GK49-2: com o app em segundo plano a pessoa não está vendo — não marca; ao voltar, marca.
+  const appActive = useAppActive();
   useEffect(() => {
-    if (!id || !focused.current) return;
+    if (!id || !focused.current || !appActive) return;
     const upTo = readMarkFor(messages, me, marked.current);
     if (upTo === null) return;
     const previous = marked.current;
@@ -244,7 +246,7 @@ export default function ChatScreen() {
       // falhou: a próxima mensagem/abertura tenta de novo
       if (marked.current === upTo) marked.current = previous;
     });
-  }, [id, me, messages]);
+  }, [id, me, messages, appActive]);
 
   async function send(body: string) {
     if (!id || !body.trim()) return;

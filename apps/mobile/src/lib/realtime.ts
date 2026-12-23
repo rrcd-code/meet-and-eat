@@ -30,14 +30,42 @@ export function subscribeMatchSignals(
   onSignal: (kind: SignalKind) => void,
   onStatus: (status: SignalStatus) => void,
 ): () => void {
+  return subscribeSignals(`match-signals:${matchId}`, `match_id=eq.${matchId}`, onSignal, onStatus);
+}
+
+/**
+ * M10-D: sinais de TODOS os matches da pessoa, para a lista de Matches ficar viva. Sem filtro: a
+ * RLS de `match_signals` (`match_signals_select_participant`) só entrega linhas de matches ativos
+ * de que a pessoa participa. Continua sem conteúdo: só o tipo chega aqui, e a lista recarrega por
+ * `get_my_matches`. O nome do canal leva só o id da própria conta (nunca vai para outra pessoa).
+ */
+export function subscribeMyMatchSignals(
+  userId: string,
+  onSignal: (kind: SignalKind) => void,
+  onStatus: (status: SignalStatus) => void,
+): () => void {
+  return subscribeSignals(`match-signals:mine:${userId}`, undefined, onSignal, onStatus);
+}
+
+function subscribeSignals(
+  name: string,
+  filter: string | undefined,
+  onSignal: (kind: SignalKind) => void,
+  onStatus: (status: SignalStatus) => void,
+): () => void {
   let closed = false;
   let channel: RealtimeChannel | null = null;
   try {
     channel = supabase
-      .channel(`match-signals:${matchId}`)
+      .channel(name)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'match_signals', filter: `match_id=eq.${matchId}` },
+        {
+          event: '*',
+          schema: 'public',
+          table: 'match_signals',
+          ...(filter ? { filter } : {}),
+        },
         (payload: { new?: unknown }) => {
           if (closed) return;
           const kind = signalKind(payload.new);
