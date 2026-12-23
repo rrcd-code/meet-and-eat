@@ -1,0 +1,49 @@
+-- Dados pré-M10 (100% sintéticos) para o teste de upgrade: banco migrado até 20261223010000 (M9-A2), com conversa,
+-- jogo revelado e jogo com resposta pendente, "Confirme sua intenção" pendente, restaurante com dono e cardápio.
+-- Rodado por supabase/tests/upgrade/m10_upgrade.sh antes de aplicar as migrações do M10.
+\set ON_ERROR_STOP 1
+begin;
+
+insert into auth.users (id, email) values
+  ('8a000000-0000-4000-8000-000000000001', 'm10u1@example.test'),
+  ('8a000000-0000-4000-8000-000000000002', 'm10u2@example.test'),
+  ('8a000000-0000-4000-8000-000000000003', 'm10u3@example.test'),
+  ('8a000000-0000-4000-8000-000000000008', 'm10operador@example.test'),
+  ('8a000000-0000-4000-8000-000000000009', 'm10admin@example.test');
+update public.profiles set display_name = 'Pessoa ' || right(id::text, 1), status = 'active'
+  where id::text like '8a000000%';
+update public.profiles set platform_role = 'restaurant_operator' where id = '8a000000-0000-4000-8000-000000000008';
+update public.profiles set platform_role = 'admin' where id = '8a000000-0000-4000-8000-000000000009';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent, intent_confirm_needed) values
+  ('8a000000-0000-4000-8000-000000000001', '{japonesa}', '{boteco}', 2, 'ainda_descobrindo', true),
+  ('8a000000-0000-4000-8000-000000000002', '{japonesa}', '{boteco}', 2, 'namoro_serio', false),
+  ('8a000000-0000-4000-8000-000000000003', '{japonesa}', '{boteco}', 2, 'casual', false);
+
+insert into public.restaurants (id, name, neighborhood, address, cuisines, price_range, status) values
+  ('8b000000-0000-4000-8000-000000000001', 'Upgrade M10', 'Boa Viagem', 'Rua de Teste, 10', '{japonesa}', 2, 'active');
+insert into public.restaurant_members (restaurant_id, user_id, role)
+  values ('8b000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000008', 'dono');
+insert into public.menu_categories (id, restaurant_id, name, position)
+  values ('8c000000-0000-4000-8000-000000000001', '8b000000-0000-4000-8000-000000000001', 'Pratos', 0);
+insert into public.menu_items (id, restaurant_id, category_id, name, price_cents, position)
+  values ('8c000000-0000-4000-8000-000000000002', '8b000000-0000-4000-8000-000000000001',
+          '8c000000-0000-4000-8000-000000000001', 'Temaki', 3200, 0);
+
+insert into public.matches (id, user_a, user_b) values
+  ('8d000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000002'),
+  ('8d000000-0000-4000-8000-000000000002', '8a000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000003');
+insert into public.messages (match_id, sender_id, body) values
+  ('8d000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000001', 'Oi!'),
+  ('8d000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000002', 'Oi, tudo bem?'),
+  ('8d000000-0000-4000-8000-000000000001', '8a000000-0000-4000-8000-000000000002', 'Bora num temaki?');
+-- jogo revelado (1–2) e jogo com a segunda resposta pendente de revisão (1–3)
+insert into public.icebreaker_games (id, match_id, question_key, sender_id, answer_a, answer_b, answered_a_at, answered_b_at,
+    revealed_at, expires_at) values
+  ('8e000000-0000-4000-8000-000000000001', '8d000000-0000-4000-8000-000000000001', 'pimenta',
+   '8a000000-0000-4000-8000-000000000001', 'Muita', 'Pouca', now(), now(), now(), now() + interval '7 days');
+insert into public.icebreaker_games (id, match_id, question_key, sender_id, answer_a, answer_b, answered_a_at, answered_b_at,
+    answer_b_pending, expires_at) values
+  ('8e000000-0000-4000-8000-000000000002', '8d000000-0000-4000-8000-000000000002', 'tempero',
+   '8a000000-0000-4000-8000-000000000001', 'Alho', 'Cominho', now(), now(), true, now() + interval '7 days');
+
+commit;

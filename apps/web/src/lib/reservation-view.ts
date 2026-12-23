@@ -8,6 +8,10 @@ export interface OperatorRestaurant {
   name: string;
   /** Papel de quem está logado (Marco 8-A): dono | gerente | funcionario | admin. */
   member_role?: 'dono' | 'gerente' | 'funcionario' | 'admin';
+  /** M10-A: capa (bucket restaurant-covers); oculta pelo admin = null com cover_hidden e motivo. */
+  cover_path?: string | null;
+  cover_hidden?: boolean;
+  cover_hidden_reason?: string | null;
 }
 
 export interface RestaurantRequest {

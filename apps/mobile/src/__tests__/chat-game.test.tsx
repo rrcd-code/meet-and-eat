@@ -300,6 +300,8 @@ interface DbGame {
   answer_b_hidden_at: string | null;
   revealed_at: string | null;
 }
+// Espelha a projeção SQL de get_icebreaker_games em supabase/migrations/20261223010000_m9a2_icebreaker_game.sql
+// (GK #45 P3-4): se a RPC mudar, atualize aqui também.
 function projectFor(viewer: 'a' | 'b', row: DbGame): Game {
   const mine = viewer === 'a' ? row.answer_a : row.answer_b;
   const theirs = viewer === 'a' ? row.answer_b : row.answer_a;
