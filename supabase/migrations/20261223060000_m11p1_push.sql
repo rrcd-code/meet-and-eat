@@ -476,7 +476,10 @@ create trigger profiles_push_scrub_on_deleted
 -- 6. RPCs do app (US-77/US-79): registrar/apagar token, ler/mudar preferências
 -- ---------------------------------------------------------------------------
 -- Registra o token deste aparelho para a conta logada (idempotente). Se o token era de outra conta (mesmo
--- aparelho, outra pessoa), ele passa para esta. Máximo de 5 aparelhos: o mais antigo sai. Erro: invalid_token.
+-- aparelho, outra pessoa), ele só passa para esta se o registro anterior estiver parado há mais de 1 hora
+-- (QA57 P3-1: quem descobrisse o token de alguém não o toma de quem usa o app agora); a troca fica no
+-- audit_log, sem o token. O logout normal apaga o token antes (unregister_push_token), então a troca de conta
+-- no mesmo aparelho não chega aqui. Máximo de 5 aparelhos: o mais antigo sai. Erros: invalid_token, token_in_use.
 create function public.register_push_token(p_token text)
 returns jsonb
 language plpgsql
@@ -487,13 +490,24 @@ declare
   v_uid uuid := private.require_profile_editor();
   v_token text := btrim(coalesce(p_token, ''));
   v_devices int;
+  v_prev_owner uuid;
+  v_prev_seen timestamptz;
 begin
   if char_length(v_token) not between 32 and 4096 or v_token !~ '^[A-Za-z0-9_:.-]+$' then
     perform private.biz_error('invalid_token');
   end if;
   -- serializa os registros da mesma conta (teto de aparelhos sob concorrência)
   perform pg_advisory_xact_lock(hashtextextended('push_tokens:' || v_uid::text, 0));
-  delete from public.push_tokens where token = v_token and profile_id <> v_uid;
+  select profile_id, last_seen_at into v_prev_owner, v_prev_seen from public.push_tokens
+    where token = v_token and profile_id <> v_uid for update;
+  if v_prev_owner is not null then
+    if v_prev_seen > now() - interval '1 hour' then
+      perform private.biz_error('token_in_use');
+    end if;
+    delete from public.push_tokens where token = v_token and profile_id = v_prev_owner;
+    insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
+      values (v_uid, 'push_token_transferred', 'push_tokens', null, jsonb_build_object('from_profile', v_prev_owner));
+  end if;
   insert into public.push_tokens as t (profile_id, token) values (v_uid, v_token)
   on conflict (token) do update set last_seen_at = now();
   delete from public.push_tokens where id in (

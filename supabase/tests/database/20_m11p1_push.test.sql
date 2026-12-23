@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(98);
+select plan(100);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher · B homem (match com A) · C homem (match com A; depois bloqueado) · D homem (match com A; suspenso)
@@ -114,13 +114,21 @@ reset role;
 select ok(not exists (select 1 from public.push_tokens where token = 'fcm-A1:' || repeat('a', 40)),
   'o aparelho mais antigo saiu');
 
--- mesmo aparelho, outra conta: o token passa para quem logou agora
+-- mesmo aparelho, outra conta: em uso há menos de 1 h → recusado (QA57 P3-1); parado → passa para quem logou agora
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1500000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+select throws_ok($$ select public.register_push_token('fcm-A6:' || repeat('a', 40)) $$, 'P0001', 'token_in_use',
+  'token de outra conta usado há menos de 1 h não pode ser tomado');
+reset role;
+update public.push_tokens set last_seen_at = now() - interval '2 hours' where token = 'fcm-A6:' || repeat('a', 40);
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1500000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 select public.register_push_token('fcm-A6:' || repeat('a', 40));
 reset role;
 select is((select profile_id from public.push_tokens where token = 'fcm-A6:' || repeat('a', 40)),
-  'c1500000-0000-4000-8000-00000000000b'::uuid, 'token registrado por outra conta passa para ela');
+  'c1500000-0000-4000-8000-00000000000b'::uuid, 'token parado há mais de 1 h passa para a conta que registrou');
+select is((select metadata from public.audit_log where action = 'push_token_transferred' order by created_at desc limit 1),
+  '{"from_profile": "c1500000-0000-4000-8000-00000000000a"}'::jsonb, 'a troca fica no audit_log, sem o token');
 
 -- logout: B não apaga token de A; A apaga o próprio
 set local role authenticated;

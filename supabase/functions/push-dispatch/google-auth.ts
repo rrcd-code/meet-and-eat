@@ -22,9 +22,20 @@ export class AuthError extends Error {}
 // Lê e valida o JSON da conta de serviço. A mensagem de erro nunca inclui o conteúdo do segredo.
 export const parseServiceAccount = (raw: string | undefined | null): ServiceAccount => {
   if (!raw) throw new ConfigError('FCM_SERVICE_ACCOUNT ausente');
+  // Aceita o JSON em uma linha (`jq -c . chave.json`) ou em base64 (`base64 -w0 chave.json`): o JSON baixado do
+  // Firebase tem várias linhas e quebraria um .env (QA57 P3-2).
+  const text = raw.trim();
+  let decoded = text;
+  if (!text.startsWith('{')) {
+    try {
+      decoded = new TextDecoder().decode(Uint8Array.from(atob(text.replace(/\s+/g, '')), (c) => c.charCodeAt(0)));
+    } catch {
+      throw new ConfigError('FCM_SERVICE_ACCOUNT não é JSON nem base64');
+    }
+  }
   let v: Record<string, unknown>;
   try {
-    v = JSON.parse(raw) as Record<string, unknown>;
+    v = JSON.parse(decoded) as Record<string, unknown>;
   } catch {
     throw new ConfigError('FCM_SERVICE_ACCOUNT não é JSON');
   }

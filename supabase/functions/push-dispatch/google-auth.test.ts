@@ -19,6 +19,11 @@ test('parseServiceAccount: valida campos e não ecoa o segredo nos erros', async
   for (const raw of [undefined, '', 'não é json', '{}', JSON.stringify({ type: 'authorized_user' })]) {
     assert.throws(() => parseServiceAccount(raw), ConfigError);
   }
+  // base64 (para .env de uma linha) e JSON compacto também valem
+  const b64sa = btoa(fakeServiceAccountJson(pem));
+  assert.equal(parseServiceAccount(b64sa).client_email, sa.client_email);
+  assert.equal(parseServiceAccount(`  ${b64sa.replace(/(.{60})/g, '$1\n')}  `).project_id, 'meet-and-eat-teste');
+  assert.throws(() => parseServiceAccount('%%%não-base64%%%'), ConfigError);
   const evil = JSON.parse(fakeServiceAccountJson(pem));
   evil.token_uri = 'https://exemplo-malicioso.test/token';
   assert.throws(() => parseServiceAccount(JSON.stringify(evil)), (e: Error) => {
