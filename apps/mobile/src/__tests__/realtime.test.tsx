@@ -1,7 +1,12 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
-import { signalKind, subscribeMatchSignals, type SignalStatus } from '@/lib/realtime';
-import { SIGNAL_DEBOUNCE_MS, useMatchSignals } from '@/lib/use-match-signals';
+import {
+  signalKind,
+  subscribeMatchSignals,
+  subscribeMyMatchSignals,
+  type SignalStatus,
+} from '@/lib/realtime';
+import { SIGNAL_DEBOUNCE_MS, useMatchSignals, useMyMatchSignals } from '@/lib/use-match-signals';
 
 // M10-B: sinal "mudou" SEM conteúdo (match_signals, M10A-02). Canal do Supabase falso.
 type Handler = (payload: { new?: unknown }) => void;
@@ -182,5 +187,69 @@ describe('useMatchSignals (foco, debounce, fallback)', () => {
     expect(onChange).toHaveBeenCalledWith(['mensagem', 'jogo']);
     await leave();
     expect(remove).toHaveBeenCalled();
+  });
+});
+
+describe('M10-D: sinais de todos os matches da pessoa (lista de Matches viva)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('assina match_signals sem filtro (a RLS limita aos matches da pessoa) e repassa só o tipo', () => {
+    const onSignal = jest.fn();
+    const onStatus = jest.fn();
+    const stop = subscribeMyMatchSignals('eu', onSignal, onStatus);
+    expect(mockChannel.name).toBe('match-signals:mine:eu');
+    expect(mockChannel.binding?.opts).toEqual({
+      event: '*',
+      schema: 'public',
+      table: 'match_signals',
+    });
+    mockChannel.binding!.handler({ new: { kind: 'mensagem', match_id: 'm9', body: 'segredo' } });
+    mockChannel.binding!.handler({ new: {} });
+    expect(onSignal.mock.calls).toEqual([['mensagem']]);
+    stop();
+    expect(mockRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('debounce numa recarga só; sem recarga própria ao voltar o foco (a tela já recarrega); blur cancela', async () => {
+    const onChange = jest.fn();
+    await renderHook(() => useMyMatchSignals('eu', onChange));
+    let blur: (() => void) | void = undefined;
+    await act(async () => {
+      blur = mockFocusCb!();
+    });
+    for (let i = 0; i < 4; i++) mockChannel.binding!.handler({ new: { kind: 'mensagem' } });
+    await act(async () => {
+      jest.advanceTimersByTime(SIGNAL_DEBOUNCE_MS);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // blur: assinatura sai e sinais atrasados não recarregam
+    mockChannel.binding!.handler({ new: { kind: 'mensagem' } });
+    await act(async () => {
+      if (blur) blur();
+    });
+    expect(mockRemove).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(SIGNAL_DEBOUNCE_MS);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // volta ao foco: assina de novo, mas não agenda recarga extra
+    await act(async () => {
+      blur = mockFocusCb!();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(SIGNAL_DEBOUNCE_MS * 2);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(mockChannel.name).toBe('match-signals:mine:eu');
+  });
+
+  it('sem conta (sessão ainda carregando): não assina nada', async () => {
+    mockChannel.name = '';
+    await renderHook(() => useMyMatchSignals(undefined, jest.fn()));
+    await act(async () => {
+      mockFocusCb!();
+    });
+    expect(mockChannel.name).toBe('');
   });
 });

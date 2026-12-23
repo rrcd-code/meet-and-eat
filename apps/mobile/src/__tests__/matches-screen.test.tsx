@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
 import MatchesScreen from '@/app/(tabs)/matches';
 import { loadMatches, type MatchSummary } from '@/lib/discovery';
+import { useMyMatchSignals } from '@/lib/use-match-signals';
 import { settleReads, trackRead } from '@/lib/read-sync';
 
 let mockFocus: (() => void) | null = null;
@@ -19,6 +20,17 @@ jest.mock('expo-router', () => {
 jest.mock('@/lib/discovery', () => ({
   loadMatches: jest.fn(),
   photoUrl: jest.fn().mockResolvedValue(null),
+}));
+// M10-D: a lista assina os sinais sem conteúdo dos matches da pessoa. O hook (foco, debounce de
+// 400 ms, blur) é testado em realtime.test.tsx; aqui só o que a tela faz com o aviso.
+let mockOnSignals: ((kinds: readonly string[]) => void) | null = null;
+jest.mock('@/lib/use-match-signals', () => ({
+  useMyMatchSignals: jest.fn(
+    (_me: string | undefined, onChange: (k: readonly string[]) => void) => {
+      mockOnSignals = onChange;
+      return 'live';
+    },
+  ),
 }));
 jest.mock('@/providers/session', () => ({
   useSession: () => ({ session: { user: { id: 'eu-sintetico' } } }),
@@ -188,6 +200,23 @@ describe('M10-B: não lidas e jogo pendente na lista', () => {
     });
     expect(screen.queryByText(/Não foi possível atualizar seus matches/)).toBeNull();
     expect(screen.queryByTestId('unread-m2', { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe('M10-D: lista viva pelos sinais sem conteúdo', () => {
+  it('assina com a própria conta; o aviso (só o tipo) recarrega get_my_matches e o contador muda', async () => {
+    matches.mockResolvedValue([m('m2', 'Bia Teste', said('Oi', false, 1))]);
+    await render(<MatchesScreen />);
+    expect(await screen.findByText('Oi')).toBeTruthy();
+    expect(useMyMatchSignals).toHaveBeenCalledWith('eu-sintetico', expect.any(Function));
+    const before = matches.mock.calls.length;
+    matches.mockResolvedValue([m('m2', 'Bia Teste', said('Tudo bem?', false, 2))]);
+    await act(async () => mockOnSignals!(['mensagem', 'jogo']));
+    expect(await screen.findByText('Tudo bem?')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^Conversa com Bia Teste\. 2 mensagens não lidas\./ }),
+    ).toBeTruthy();
+    expect(matches.mock.calls.length - before).toBe(1); // um aviso agrupado = 1 leitura
   });
 });
 

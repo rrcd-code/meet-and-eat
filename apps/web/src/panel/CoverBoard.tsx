@@ -50,11 +50,18 @@ export function CoverBoard({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const retried = useRef<string | null>(null);
+  /**
+   * GK48-1: trava anti-laço por CAMINHO, não por URL (o token da URL assinada muda a cada
+   * assinatura). Uma nova tentativa automática por caminho; se a imagem quebrar de novo, desiste
+   * (para de assinar e de renovar a cada 45 s) e mostra "Tentar novamente", que zera a trava.
+   */
+  const retriedFor = useRef<string | null>(null);
+  const [gaveUpFor, setGaveUpFor] = useState<string | null>(null);
+  const gaveUp = coverPath !== null && gaveUpFor === coverPath;
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
-  const image = useSignedCoverUrl(coverHidden ? null : coverPath);
+  const image = useSignedCoverUrl(coverHidden || gaveUp ? null : coverPath);
 
   // libera a pré-visualização local quando ela sai da tela
   useEffect(() => {
@@ -185,26 +192,35 @@ export function CoverBoard({
       ) : null}
 
       {hasCover ? (
-        image.url ? (
+        image.url && !gaveUp ? (
           <img
             className="cover-photo"
             src={image.url}
             alt={`Capa de ${restaurantName}`}
             onError={() => {
-              // URL vencida: descarta e pede outra. A mesma URL falhando de novo (arquivo sumiu) mostra o erro
-              // com "Tentar novamente", sem laço.
-              if (retried.current === image.url) {
+              // URL vencida: descarta e pede outra, UMA vez por caminho. Quebrou de novo (arquivo ilegível
+              // ou sumiu): mostra o erro com "Tentar novamente", sem laço.
+              if (retriedFor.current === coverPath) {
+                setGaveUpFor(coverPath);
                 image.fail();
                 return;
               }
-              retried.current = image.url;
+              retriedFor.current = coverPath;
               image.renew(true);
             }}
           />
-        ) : image.failed ? (
+        ) : gaveUp || image.failed ? (
           <div className="notice error-box" role="alert">
             <p className="error">Não foi possível carregar a capa agora.</p>
-            <button type="button" className="secondary" onClick={() => image.renew(true)}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                retriedFor.current = null;
+                setGaveUpFor(null);
+                image.renew(true);
+              }}
+            >
               Tentar novamente
             </button>
           </div>
