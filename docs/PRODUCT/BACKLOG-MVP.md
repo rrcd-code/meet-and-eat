@@ -229,3 +229,61 @@ Restaurante não acessa pedido de outro · operador sem vínculo não altera ped
 - App (M9-E): denunciar **antes** de bloquear — `block_user` apaga os jogos do match e a evidência do jogo se perde se o bloqueio vier primeiro.
 - App (M9-C/M9-D): o player de áudio **para em min(duração devolvida pelo servidor, 30 s)** — mitigação do risco residual do M9A2-03.
 - App (M9-C): acrescentar uma gravação real do Android com `expo-audio` (tom ou silêncio sintético) como fixture em `supabase/functions/_shared/fixtures/`; gravar exatamente AAC-LC mono 44,1/48 kHz, ~64 kbps, M4A não fragmentado.
+
+## Pendências P3 consolidadas dos PRs #25–#45 (M10, 2026-12-23)
+
+Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. Sem duplicar o que já está acima (GK26-1a/3, GK27-1, GK28-3, UX3/UX4-OQ, M8C-BL-01..04, pendências do M9-A1/A2). Itens marcados "a conferir" podem ter sido resolvidos por um PR posterior sem registro. Nenhum bloqueia o beta sozinho; os de aparelho entram nos gates de `docs/M6/PRONTO-PARA-PUBLICAR.md` §3.
+
+### App (mobile)
+
+- GK25-1 ([GK #25](https://github.com/rrcd-code/meet-and-eat/pull/25#issuecomment-7830426422)): `PrimaryButton` dispara háptico leve em todas as telas — registrar como padrão do design system ou retirar. **PO**.
+- GK29-2 ([GK #29](https://github.com/rrcd-code/meet-and-eat/pull/29#issuecomment-7954744958)): `KeyboardAvoidingView behavior="padding"` em todas as `Screen`/`ScrollScreen` pode dobrar o espaço no Android — confirmar no aparelho; se ocorrer, `height`/`undefined` ou `keyboardVerticalOffset`.
+- GK29-3 ([GK #29](https://github.com/rrcd-code/meet-and-eat/pull/29#issuecomment-7954744958)): em Matches, falha na recarga com dados já na tela não mostra aviso (sugestão: `ErrorText` discreto).
+- GK33-1 ([GK #33](https://github.com/rrcd-code/meet-and-eat/pull/33#issuecomment-7960722696)): o parâmetro `name` da rota do cardápio entra no subtítulo sem checagem (deep link mostra nome falso, só visual) — usar o nome do servidor.
+- GK33-2 ([GK #33](https://github.com/rrcd-code/meet-and-eat/pull/33#issuecomment-7960722696)): `loadSavedDietary` lê `dietary_private` em paralelo com a checagem de consentimento — fazer em sequência (minimização).
+- GK35-4 ([GK #35](https://github.com/rrcd-code/meet-and-eat/pull/35#issuecomment-7963218366)): cards da surpresa com `accessibilityLabel` em `View` sem `accessible` — confirmar no TalkBack.
+- GK39-1 ([GK #39](https://github.com/rrcd-code/meet-and-eat/pull/39#issuecomment-7967784041)): `SurpriseMenuPicker` `Option` sem `checked` no `accessibilityState` (TalkBack pode não anunciar "marcado") — igualar ao `RestaurantCard`. Conferido aberto na `main`.
+- GK39-2 ([GK #39](https://github.com/rrcd-code/meet-and-eat/pull/39#issuecomment-7967784041)): no ajuste, prato que esgotou fica pré-selecionado sem rádio marcado — mostrar "indisponível" ou limpar a escolha. A conferir.
+- GK39-3 ([GK #39](https://github.com/rrcd-code/meet-and-eat/pull/39#issuecomment-7967784041)): `surprise-d20.test.tsx` usa a mesma fixture em `before`/`afterRetry` — comentar que a garantia é do servidor (pgTAP 13).
+- GK45-1 ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): Descobrir, ramo `!current`: `detail` continua setado e o perfil aberto reaparece sozinho na próxima carga — renderizar `ProfileDetail` também nesse ramo ou limpar `detail`.
+- GK45-3 ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): recarga da cota no `resets_at` sem nova tentativa se falhar (só UX; o servidor protege o limite).
+- GK45-4 ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): `projectFor` (teste) duplica a projeção SQL de `get_icebreaker_games` — comentar apontando `20261223010000_m9a2_icebreaker_game.sql`.
+
+### Painel web
+
+- GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.
+- GK36-3 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): `ReportSurprise` — `h2` aninhado sob `h3` e o foco não volta a "Moderar a surpresa atual" ao fechar. A conferir.
+- GK36-5 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589), nit): admin que também é dono/gerente vê botões de decisão e cada leitura grava `surprises_listed` — documentar se intencional. **PO**.
+- GK42-1 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): mapeamento para `p_kind`/`p_author` sem teste unitário com `supabase.rpc` mockado.
+- GK42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".
+- GK42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.
+- GK42-4 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): texto visível "Liberar" igual para aprovar conteúdo e encerrar revisão.
+- GK42-5 ([GK #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981121286)): a fila lista `resposta` sem filtrar `answer_kind` — tratar se o áudio voltar (D-23). OPEN QUESTION do autor: ocultar o jogo inteiro pela denúncia (a cópia não traz id do jogo) e fila sem nome da conta. **PO**.
+
+### Banco / backend
+
+- GK31-1 ([GK #31](https://github.com/rrcd-code/meet-and-eat/pull/31#issuecomment-7958647988)): o aceite do convite não reconfere se quem convidou ainda é dono ativo nem se o restaurante está ativo (mitigado por revogação e 7 dias).
+- GK31-2 ([GK #31](https://github.com/rrcd-code/meet-and-eat/pull/31#issuecomment-7958647988)): o aceite confia em `auth.users.email` (seguro só com OTP); se login por senha for ligado, exigir `email_confirmed_at`.
+- GK31-3 ([GK #31](https://github.com/rrcd-code/meet-and-eat/pull/31#issuecomment-7958647988)): conta existente recebe código genérico do Auth sem contexto (até 20/h por dono) — texto do e-mail no projeto hospedado (L-36).
+- GK31-4 / GK32-3 ([GK #31](https://github.com/rrcd-code/meet-and-eat/pull/31#issuecomment-7958647988), [GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): gerente vê e-mails e revoga convites — PROPOSTA (M8A-10/M8A-15) a confirmar. **PO**.
+- GK32-2 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): `invitation_inviter_ok` não trava o vínculo de quem convidou (corrida dono sai × convite aceito) — `for share`.
+- GK34-QA ([QA #34](https://github.com/rrcd-code/meet-and-eat/pull/34#issuecomment-7961927836)): filtro de contatos não pega números por extenso, letras espaçadas, leetspeak e "(at)" — limite conhecido (M8C-11), depende de denúncia.
+- GK36-4 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): pgTAP sem a cascata do bloqueio do recurso (`admin_set_surprise_block`). A conferir.
+- GK37-1 ([GK #37](https://github.com/rrcd-code/meet-and-eat/pull/37#issuecomment-7966920549)): ao excluir a conta, `profiles_cancel_surprises_on_inactive` roda antes de `profiles_scrub_name_on_deleted` (ordem surpresa → pedido, inversa da nova trava) — informativo; revisar se mexer nas travas.
+- QA37-1 ([QA #37](https://github.com/rrcd-code/meet-and-eat/pull/37#issuecomment-7966876291)): o script de concorrência não roda no CI — rodar à mão quando as travas da surpresa mudarem (Z-08).
+- GK41-5 ([GK #41](https://github.com/rrcd-code/meet-and-eat/pull/41#issuecomment-7980726079)): falta teste pgTAP dos dois lados de "revelada → ocultar → aguardando".
+- GK41-6 ([GK #41](https://github.com/rrcd-code/meet-and-eat/pull/41#issuecomment-7980726079)): documentar como PROPOSTA no US-67/68 que ocultar depois de revelar desfaz a revelação e o jogo volta a contar no limite de 1 aberto de quem enviou. **PO** (L-35).
+- GK44-1 ([GK #44](https://github.com/rrcd-code/meet-and-eat/pull/44#issuecomment-7982002291)): a partir do primeiro ambiente hospedado, migração mergeada não se edita; só migração nova (Z-10).
+- GK44-2 ([GK #44](https://github.com/rrcd-code/meet-and-eat/pull/44#issuecomment-7982002291)): teste de upgrade fixa `BASE_VERSION=20261222040000`; marcos futuros com upgrade de dados precisam de base/fixture próprios.
+- M10-01 (este PR, L-33): `daily_like_counters` sem limpeza periódica — PROPOSTA apagar dias anteriores na `purge_expired`. **PENDENTE DE APROVAÇÃO** (migração).
+- M10-02 (este PR, L-14/L-36): `restaurant_invitations` vencidas/revogadas e `surprise_feature_blocks` fora da limpeza. Definir prazo com o jurídico.
+
+### Docs
+
+- GK29-1 ([GK #29](https://github.com/rrcd-code/meet-and-eat/pull/29#issuecomment-7954744958)): UX4-OQ-02 e UX4-OQ-03 como `OPEN QUESTION` no DECISION-LOG e `PENDENTE DE APROVAÇÃO` no backlog — usar `OPEN QUESTION — PENDENTE DE APROVAÇÃO` nos dois.
+- GK45-2 ([GK #45](https://github.com/rrcd-code/meet-and-eat/pull/45#issuecomment-7982198691)): `D21-PERFIS-E-QUEBRA-GELO.md` — o parágrafo "Nomenclatura dos PRs…" quebra a tabela de OPEN QUESTIONs antes de `~~OQ-D21-13~~`; mover para depois da tabela. Conferido aberto na `main`.
+- GK38-5/6 ([GK #38](https://github.com/rrcd-code/meet-and-eat/pull/38#issuecomment-7968519486)): §10 do D21 ainda diz "89/90 dias" e o risco do Storage fora do ar nos dias 85–90 — **ADIADO** junto com o áudio (D-23).
+
+### Fechados nos PRs seguintes (sem ação)
+
+GK25 escala com "reduzir movimento" (UX-2) · GK34 P3-1/P3-2 (PR #36) · GK36 P3-1 marca do pedido e P3-2 prazo do restaurante (PR #39, `latestSurpriseFor`, `decide_until`) · GK35 itens 1 e 3 (M8C-12 atualizado; trava de push duplo no PR #39) · PR #43 P2-1, P3-1..P3-5 e GK-P3-1 (PR #45) · GK31 item 5 (telas no PR #32) · GK30 P3-3 / OQ-D18-10 (respondida).
