@@ -216,6 +216,12 @@ describe('tempo real pelo sinal sem conteúdo', () => {
     await waitFor(() => expect(m.games).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId('game-pending')).toBeTruthy();
     expect(m.messages.mock.calls.length).toBe(loads);
+    // M11-J: o jogo novo entra na conversa como card; outro sinal não duplica
+    expect(screen.getAllByTestId('game-responder')).toHaveLength(1);
+    await act(async () => signal('jogo'));
+    await waitFor(() => expect(m.games).toHaveBeenCalledTimes(3));
+    expect(screen.getAllByTestId('game-responder')).toHaveLength(1);
+    expect(screen.getAllByText('Prato preferido?')).toHaveLength(1);
   });
 
   it('canal confirmado recarrega tudo uma vez (cobre o intervalo até assinar)', async () => {

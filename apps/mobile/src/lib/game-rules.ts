@@ -69,11 +69,35 @@ export function sendBlock(games: readonly Game[], now: Date): SendBlock {
   return null;
 }
 
-export const SEND_BLOCK_TEXT: Record<Exclude<SendBlock, null>, string> = {
-  aberta:
-    'Sua pergunta ainda está em jogo. Quando as respostas forem reveladas, você pode mandar outra.',
-  dia: `Você já mandou ${GAME_PER_DAY_PER_MATCH} perguntas hoje nesta conversa. Amanhã tem mais.`,
-};
+/**
+ * Botão do jogo ao lado do campo (US-88): com limite atingido fica desativado e diz só a frase neutra
+ * do `game_limit`, sem contar qual limite foi (aberta × dia).
+ */
+export const GAME_LIMIT_TEXT =
+  'Por agora não dá para mandar outra pergunta nesta conversa. Tente de novo mais tarde.';
+
+/**
+ * Só o que a tela pode mostrar (M11-J §8.3-1). A RPC já não manda a resposta do outro antes da
+ * revelação; isto é a segunda tranca no cliente: sem `revealed_at`, `other_answer` é descartada e o
+ * jogo não é tratado como revelado — mesmo que uma linha "maliciosa" ou um bug traga o texto.
+ * Campos extras (se um dia vierem) também ficam de fora.
+ */
+export function visibleGame(g: Game): Game {
+  const revealed = g.status === 'revelada' && !!g.revealed_at;
+  return {
+    game_id: g.game_id,
+    question_key: g.question_key,
+    question: g.question,
+    sent_by_me: g.sent_by_me,
+    status: g.status === 'revelada' && !revealed ? 'aguardando' : g.status,
+    my_answer: g.my_answer,
+    other_answer: revealed ? g.other_answer : null,
+    pending_for_me: g.pending_for_me,
+    created_at: g.created_at,
+    expires_at: g.expires_at,
+    revealed_at: revealed ? g.revealed_at : null,
+  };
+}
 
 /** Perguntas do catálogo que ainda não apareceram nesta conversa. */
 export function availableQuestions(
@@ -102,8 +126,7 @@ export function answerError(text: string): string | null {
 export const CHAT_UNAVAILABLE = 'Esta conversa não está mais disponível.';
 
 const GAME_ERROR_COPY: Record<string, string> = {
-  game_limit:
-    'Por agora não dá para mandar outra pergunta nesta conversa. Tente de novo mais tarde.',
+  game_limit: GAME_LIMIT_TEXT,
   question_unavailable: 'Essa pergunta não está disponível nesta conversa. Escolha outra.',
   game_unavailable: 'Esta pergunta não está mais disponível.',
   game_expired: 'O prazo desta pergunta acabou.',

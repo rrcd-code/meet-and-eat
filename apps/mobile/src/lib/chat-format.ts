@@ -2,6 +2,7 @@
 // Fuso: America/Recife com deslocamento fixo (mesma regra de plans-rules.ts).
 import type { Message } from './chat';
 import type { MatchSummary } from './discovery';
+import type { Game } from './game-rules';
 import { RECIFE_OFFSET_MS } from './plans-rules';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -70,19 +71,62 @@ export type ChatItem =
       mine: boolean;
       /** Última da sequência do mesmo remetente no mesmo dia: mostra a hora e o "rabinho". */
       lastOfGroup: boolean;
+    }
+  | {
+      /** Jogo de perguntas como card da conversa (M11-J, D-27/D-28). */
+      kind: 'game';
+      key: string;
+      game: Game;
     };
 
-/** Lista do chat com separadores de dia; mensagens já em ordem cronológica. */
-export function chatItems(messages: readonly Message[], me: string | undefined, now: Date) {
+type Entry = { at: number; kind: 0 | 1; id: string; message?: Message; game?: Game };
+
+/** Chave do card do jogo na lista (estável: o card é atualizado no lugar, D-28). */
+export const gameItemKey = (gameId: string) => `game-${gameId}`;
+
+/**
+ * Linha do tempo do chat (M11-J, US-89): mensagens e jogos juntos, em ordem cronológica pelo
+ * `created_at`, com separadores de dia. Desempate: mensagem antes de jogo e, no mesmo tipo, pelo id.
+ * O card do jogo fica SEMPRE na posição do `created_at` (D-28): nem a resposta, nem a revisão, nem a
+ * revelação o movem — a posição não pode contar nada sobre o estado da resposta do outro (§8.3-2).
+ * Um card no meio quebra a sequência de mensagens (mostra a hora da mensagem anterior).
+ */
+export function chatItems(
+  messages: readonly Message[],
+  me: string | undefined,
+  now: Date,
+  games: readonly Game[] = [],
+) {
+  const entries: Entry[] = [
+    ...messages.map((m) => ({
+      at: Date.parse(m.created_at),
+      kind: 0 as const,
+      id: String(m.id).padStart(20, '0'),
+      message: m,
+    })),
+    ...dedupeGames(games).map((g) => ({
+      at: Date.parse(g.created_at),
+      kind: 1 as const,
+      id: g.game_id,
+      game: g,
+    })),
+  ].sort((a, b) => a.at - b.at || a.kind - b.kind || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
   const items: ChatItem[] = [];
   let currentDay: string | null = null;
-  messages.forEach((m, i) => {
-    const day = dayKey(m.created_at);
+  entries.forEach((e, i) => {
+    const iso = e.message ? e.message.created_at : (e.game as Game).created_at;
+    const day = dayKey(iso);
     if (day !== currentDay) {
       currentDay = day;
-      items.push({ kind: 'day', key: `day-${day}`, label: dayLabel(m.created_at, now) });
+      items.push({ kind: 'day', key: `day-${day}`, label: dayLabel(iso, now) });
     }
-    const next = messages[i + 1];
+    if (e.game) {
+      items.push({ kind: 'game', key: gameItemKey(e.game.game_id), game: e.game });
+      return;
+    }
+    const m = e.message as Message;
+    const next = entries[i + 1]?.message;
     const lastOfGroup = !next || next.sender_id !== m.sender_id || dayKey(next.created_at) !== day;
     items.push({
       kind: 'message',
@@ -93,6 +137,13 @@ export function chatItems(messages: readonly Message[], me: string | undefined, 
     });
   });
   return items;
+}
+
+/** Um card por jogo, mesmo que a recarga traga a mesma linha duas vezes (a última vence). */
+function dedupeGames(games: readonly Game[]): Game[] {
+  const byId = new Map<string, Game>();
+  for (const g of games) byId.set(g.game_id, g);
+  return [...byId.values()];
 }
 
 export interface Conversation {
