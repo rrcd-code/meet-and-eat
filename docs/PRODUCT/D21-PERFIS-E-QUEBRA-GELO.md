@@ -1,6 +1,6 @@
 # D-21 — Perfis completos, curtida com comentário, limite diário e quebra-gelo
 
-Data: 2026-12-22. Autor: PO (agente). Status geral: **Marco 9 APROVADO (D-22, 2026-12-22)**, sem custo. Itens PROPOSTA seguem revisáveis.
+Data: 2026-12-22. Autor: PO (agente). Status geral: **Marco 9 APROVADO (D-22, 2026-12-22)**, sem custo. Itens PROPOSTA seguem revisáveis. **D-23 (2026-12-23, CONFIRMADO): resposta em áudio ADIADA** — US-53, US-54, US-71, D21-05 e OQ-D21-06 ficam suspensos até haver conversão do áudio no servidor (paga, precisa de aprovação); lançamento só com respostas escritas.
 
 Rótulos: **CONFIRMADO** = dito pelo usuário · **PROPOSTA** = sugestão do PO, revisável · **HIPÓTESE** = suposição a validar no beta · **OPEN QUESTION** = precisa de resposta do usuário/jurídico (lista na §12).
 
@@ -16,7 +16,7 @@ Respostas do usuário (CONFIRMADO):
 | C-2 | **Respostas no perfil (prompts): 3 respostas, ao menos 1 obrigatória**; lista de perguntas escrita por nós (gastronomia/encontro, original), moderada, com limite de tamanho. |
 | C-3 | **Novos campos de perfil:** intenção (namoro sério, casual, amizade, ainda descobrindo), estilo de vida (bebida, cigarro, atividade física), altura, signo, filhos/planos de ter filhos, profissão e escolaridade. |
 | C-4 | **Quebra-gelo no chat: "jogo de perguntas com revelação"** — uma pessoa envia uma pergunta de uma lista fechada; cada resposta só aparece quando as duas responderam. |
-| C-5 | (2026-12-22 17:44) **Responder algumas perguntas do perfil com áudio**, como as respostas em voz do Hinge (referência funcional). |
+| C-5 | (2026-12-22 17:44) **Responder algumas perguntas do perfil com áudio** — ADIADO em D-23 (2026-12-23), como as respostas em voz do Hinge (referência funcional). |
 
 Respostas do usuário, segunda rodada (D-22, 2026-12-22, CONFIRMADO):
 
@@ -45,7 +45,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 ### 2.2 Resposta em áudio (C-5; detalhes PROPOSTA)
 
-**US-53 — Gravar uma resposta em áudio.** Como pessoa, quero responder uma pergunta com minha voz, para parecer mais real.
+**US-53 — Gravar uma resposta em áudio.** **ADIADO (D-23).** Como pessoa, quero responder uma pergunta com minha voz, para parecer mais real.
 - Máximo **1 resposta em áudio** por perfil, e ela conta dentro das 3 (`audio_limit`).
 - Duração 2–30 s; gravação **só pelo app** (sem escolher arquivo do aparelho). O app para a gravação em 30 s. Gravação PROPOSTA: AAC-LC mono, 44,1 kHz, 64 kbps em contêiner MP4/M4A (≈ 240 KB em 30 s).
 - **Limite de 30 s garantido no servidor** (PROPOSTA de implementação, sem custo): o app envia para um caminho de *staging* do bucket privado (link de upload assinado, 1 uso); uma Edge Function `finalize-profile-audio` baixa o arquivo e, **sem transcodificar**, lê o contêiner MP4: marca `ftyp` (M4A/isom/mp42), uma única faixa de áudio `mp4a` (AAC), 1 canal, 44,1 ou 48 kHz, duração de `mvhd`/`mdhd` (duração ÷ timescale) e duração real pela tabela de amostras (`stts`: nº de quadros × 1024 ÷ taxa). As duas durações precisam coincidir (± 0,5 s) e ficar entre 2 s e 30,5 s; taxa média (bytes × 8 ÷ duração) entre 32 e 160 kbps; tamanho ≤ 600 KB. Só então a função move o arquivo para o caminho final e grava a resposta (o cliente não tem permissão de escrita no caminho final). Recusado → a própria função apaga o arquivo de staging pela API do Storage; não finalizado em 1 h → apagado pela `storage-janitor` (§5.1).
@@ -53,7 +53,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 - Dado que eu nego o microfone, quando toco em gravar, então vejo a explicação em pt-BR e o caminho para as configurações; o resto do app funciona.
 - O microfone **só é pedido ao tocar em gravar**, com justificativa: "O Meet & Eat usa o microfone só para gravar sua resposta em áudio no perfil."
 
-**US-54 — Ouvir uma resposta em áudio.** Como pessoa, quero ouvir o áudio de um perfil.
+**US-54 — Ouvir uma resposta em áudio.** **ADIADO (D-23).** Como pessoa, quero ouvir o áudio de um perfil.
 - No card do Descobrir e no perfil detalhado, aparece logo abaixo da primeira foto, com play/pausa, progresso e duração. **Sem reprodução automática.**
 - TalkBack: rótulo "Ouvir resposta em áudio: <pergunta>, <n> segundos"; alvo ≥ 48 dp; estado tocando/pausado anunciado.
 - Transcrição/legenda: **OPEN QUESTION** (OQ-D21-06; transcrição automática exige serviço pago, não aprovado). A pergunta aparece sempre em texto.
@@ -126,6 +126,8 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 - Resposta 1–200 caracteres, filtro de contatos; sem edição depois de enviada.
 - Dado que só eu respondi, quando eu ou o outro lemos o jogo (app ou API), então ninguém recebe a resposta do outro — só "aguardando" (teste de API).
 - Quando a segunda resposta chega, as duas aparecem para os dois ao mesmo tempo.
+- (PROPOSTA, Gatekeeper PR #41) Resposta **pendente de revisão** ou **oculta pela moderação** conta, para os dois, como "ainda não respondeu": a leitura não tem nenhum campo, contagem ou erro diferente; a revelação só acontece quando as duas respostas estão liberadas. O autor vê a própria resposta como enviada (aguardando), sem aviso de moderação. Resposta oculta para sempre: o jogo expira em 7 dias sem revelação e entra na retenção de 30 dias. Aprovada depois do prazo: continua expirada. A denúncia copia só o que foi revelado.
+- (PROPOSTA, P3-GK3) Jogo ocultado inteiro pelo admin continua contando no limite do dia e ocupando a pergunta no match (evita reenvio para burlar a moderação).
 
 **US-68 — Sem spam de não lidas.**
 - Dado que recebi uma pergunta, quando abro a lista de matches, então o contador de não lidas **não muda** e não há aviso; na conversa aparece o indicador discreto "1 pergunta para você".
@@ -135,9 +137,9 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 ### 2.6 Moderação e dados
 
-**US-70 — Admin modera conteúdo do perfil.** No painel admin: denúncia com contexto `card` mostra respostas, profissão, comentário e áudio — **sempre a cópia de `report-evidence`** (nunca o arquivo atual do perfil, que pode ter sido trocado ou apagado), por link assinado curto emitido por RPC só para admin, com `admin_audit('report_audio_played', …)`; cópia ainda pendente ou falha → o painel mostra "Cópia do áudio pendente"/"Cópia falhou" sem tocar nada; ações: ocultar resposta/áudio/comentário/profissão (nota obrigatória), reexibir, e as ações existentes (advertir, suspender, banir). Conteúdo oculto não sai para outros usuários; o autor vê "oculto pela moderação". **Sem moderação automática** (texto: só filtro de contatos; áudio: nenhuma).
+**US-70 — Admin modera conteúdo do perfil.** (Partes de áudio ADIADAS, D-23.) No painel admin: denúncia com contexto `card` mostra respostas, profissão, comentário e áudio (ADIADO, D-23) — **sempre a cópia de `report-evidence`** (nunca o arquivo atual do perfil, que pode ter sido trocado ou apagado), por link assinado curto emitido por RPC só para admin, com `admin_audit('report_audio_played', …)`; cópia ainda pendente ou falha → o painel mostra "Cópia do áudio pendente"/"Cópia falhou" sem tocar nada; ações: ocultar resposta/áudio/comentário/profissão (nota obrigatória), reexibir, e as ações existentes (advertir, suspender, banir). Conteúdo oculto não sai para outros usuários; o autor vê "oculto pela moderação". **Sem moderação automática** (texto: só filtro de contatos; áudio: nenhuma).
 
-**US-71 — Arquivos de áudio guardados e apagados de verdade.** (C-9 CONFIRMADO; mecanismo PROPOSTA, §5.1)
+**US-71 — Arquivos de áudio guardados e apagados de verdade.** **ADIADO (D-23).** (C-9 CONFIRMADO; mecanismo PROPOSTA, §5.1)
 - Dado um áudio denunciado, quando a denúncia é criada, então ela fica registrada mesmo que a cópia falhe; a evidência nasce `pendente` e vira `copiada` quando o arquivo existe em `report-evidence` (conferido pela API do Storage).
 - Dado que a cópia falha, quando o job é reprocessado, então tenta de novo (espera ≤ 2 h); sem sucesso em 24 h vira `indisponivel`: a denúncia guarda só metadados (pergunta, duração, datas; sem áudio), o painel mostra "Cópia do áudio indisponível" e há `admin_audit`.
 - Dado uma denúncia resolvida (arquivada, advertência, suspensão, banimento) ou **85 dias** da cópia, quando o job de limpeza roda, então **o arquivo não existe mais** no bucket (download pela API → 404 e listagem do caminho vazia), a evidência fica `expirada` e há registro em `admin_audit`.
@@ -206,7 +208,7 @@ Todas as regras valem no servidor ("servidor" = vale mesmo chamando a API sem o 
 
 Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas de concorrentes (QA confere).
 
-## 5. Modelo de dados (esboço PROPOSTA, sem SQL)
+## 5. Modelo de dados (esboço PROPOSTA, sem SQL; itens de áudio ADIADOS, D-23)
 
 - `catalog_profile_prompts` (chave, texto, posição, ativo) e `catalog_icebreaker_questions` (idem) — seed com as §3/§4.
 - `profile_prompt_answers`: perfil, chave da pergunta, posição 1–3, tipo `texto|audio`, texto, caminho do áudio, duração em ms, oculto pela moderação (+ nota, quem, quando), datas. Únicos: (perfil, pergunta), (perfil, posição); no máximo 1 `audio`.
@@ -219,7 +221,7 @@ Revisão do PO antes do merge do backend: nenhum texto pode coincidir com listas
 - Cópia de áudio denunciado (C-9): bucket privado `report-evidence` (`audio/<denúncia>/…`); sem políticas de leitura/escrita para usuários (só service role); admin ouve por link assinado emitido por RPC auditada. `report_evidence` guarda caminho, pergunta, `evidence_status` (`pendente`, `copiada`, `indisponivel`, `expirada`) e `purge_after` = cópia + 85 dias (prazo duro: 90). Mecanismo em §5.1.
 - Novos códigos de erro: `prompt_required`, `prompt_limit`, `prompt_duplicate`, `answer_not_allowed`, `audio_limit`, `audio_invalid`, `audio_too_long`, `audio_too_short`, `audio_too_large`, `invalid_option`, `height_invalid`, `profession_invalid`, `daily_like_limit`, `game_limit`, `game_expired`, `question_unavailable`.
 
-### 5.1 Operações de arquivo (PROPOSTA, sem custo)
+### 5.1 Operações de arquivo (ADIADO, D-23 — só para o áudio)
 
 SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects` deixa o arquivo). Por isso:
 
@@ -249,7 +251,7 @@ SQL não copia nem apaga arquivos do Storage (apagar a linha de `storage.objects
 
 - Servidor: tamanhos, listas fechadas e filtro de contatos em respostas, profissão, comentários e jogo (limite conhecido do M8C-11: ofuscações passam).
 - Admin: fila por denúncia (contexto `card`/`chat`), ocultar/reexibir com nota, ações existentes; tudo em auditoria.
-- Ocultação da moderação **não volta com edição** do autor (texto, profissão ou áudio regravado): continua oculto até o admin reexibir (QA PR #40 P1). Depois de uma ocultação a pessoa fica **em revisão** por 30 dias (texto livre novo/editado e áudio novo nascem ocultos até o admin aprovar) e o mesmo texto ocultado, com qualquer variação de maiúsculas/acentos/pontuação, nasce oculto em qualquer lugar (PROPOSTA, DECISION-LOG M9A1-03).
+- Ocultação da moderação **não volta com edição** do autor (texto, profissão; áudio regravado ADIADO, D-23): continua oculto até o admin reexibir (QA PR #40 P1). Depois de uma ocultação a pessoa fica **em revisão** por 30 dias (texto livre novo/editado e áudio novo nascem ocultos até o admin aprovar) e o mesmo texto ocultado, com qualquer variação de maiúsculas/acentos/pontuação, nasce oculto em qualquer lugar (PROPOSTA, DECISION-LOG M9A1-03).
 - **Áudio sem moderação automática** (risco R-D21-03): só denúncia + escuta do admin.
 - Comentário antes do match é contato sem consentimento (risco R-D21-02): 140 caracteres, filtro, denúncia e bloqueio no card.
 
@@ -296,7 +298,7 @@ Mensagens de voz no chat (não pedido), vídeo, transcrição automática, moder
 | ~~OQ-D21-03~~ | **FECHADA (C-7):** amizade só vê e é vista por amizade. |
 | ~~OQ-D21-04~~ | **FECHADA (C-8):** aparece primeiro no feed, com o comentário; sem lista. |
 | OQ-D21-05 | A pessoa pode desligar comentários antes do match? (PROPOSTA: não nesta versão; denúncia e bloqueio.) |
-| OQ-D21-06 | Transcrição/legenda do áudio: sem (PROPOSTA; a pergunta fica em texto), texto manual opcional do autor, ou serviço pago (não aprovado)? |
+| OQ-D21-06 (ADIADA, D-23) | Transcrição/legenda do áudio: sem (PROPOSTA; a pergunta fica em texto), texto manual opcional do autor, ou serviço pago (não aprovado)? |
 | OQ-D21-07 | Coletar nome da instituição de ensino (PROPOSTA: não)? |
 | OQ-D21-08 | Jurídico: hábitos (cigarro/bebida/atividade) e voz como dados não sensíveis; texto da política e da segurança de dados. (PROPOSTA: tratar como não sensíveis; revisar antes do beta.) |
 | OQ-D21-09 | Anti-perfil falso: verificação por selfie exige serviço pago/ML (não aprovado). Alternativa sem custo (ex.: verificação manual pelo admin) ou adiar? (PROPOSTA: adiar.) |

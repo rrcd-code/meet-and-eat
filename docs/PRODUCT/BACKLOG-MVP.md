@@ -221,3 +221,11 @@ Restaurante não acessa pedido de outro · operador sem vínculo não altera ped
 - Admin: exigir nota ao reexibir/aprovar e ao encerrar revisão (hoje aceita vazia).
 - App (M9-B): tratar `answer_not_allowed` e "bio em revisão" na edição da bio; `display_name` segue sem moderação (issue própria).
 - Do QA: resposta oculta conta para o mínimo de 1; homóglifos/leet passam pela impressão depois da revisão; corrida na primeira ocultação; recusa por raio ~0,3 ms mais lenta no banco; bio > 500 cai no CHECK bruto (código limpo); varredura das bios antigas antes do beta.
+
+## Pendências do M9-A2 (QA PR #41, P3)
+
+- **ADIADO (D-23, 2026-12-23):** resposta em áudio (US-53, US-54, US-71). Só volta com conversão do áudio no servidor (paga, precisa de aprovação). Reaproveitar o branch `archive/m9-audio-d346e64`; os itens de áudio abaixo valem quando o áudio voltar.
+
+- App (M9-E): denunciar **antes** de bloquear — `block_user` apaga os jogos do match e a evidência do jogo se perde se o bloqueio vier primeiro.
+- App (M9-C/M9-D): o player de áudio **para em min(duração devolvida pelo servidor, 30 s)** — mitigação do risco residual do M9A2-03.
+- App (M9-C): acrescentar uma gravação real do Android com `expo-audio` (tom ou silêncio sintético) como fixture em `supabase/functions/_shared/fixtures/`; gravar exatamente AAC-LC mono 44,1/48 kHz, ~64 kbps, M4A não fragmentado.
