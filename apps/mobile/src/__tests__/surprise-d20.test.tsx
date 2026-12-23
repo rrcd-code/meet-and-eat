@@ -424,6 +424,10 @@ describe('Convidado: nada muda com a nova ideia (D20-05)', () => {
 
   // Antes (tentativa 1 aceita, esperando o restaurante), depois da recusa do restaurante e depois da
   // tentativa 2: a RPC devolve a mesma linha. Mesmo com campos do criador vazando por engano, nada muda.
+  // GK39-3: `before` e `afterRetry` são a MESMA fixture de propósito. Quem garante que a RPC
+  // devolve a mesma linha ao convidado antes e depois da nova tentativa é o servidor (pgTAP 13,
+  // supabase/tests/database/13_m8_d20_surprise_adjustments.test.sql); aqui o app só prova que,
+  // recebendo a mesma linha (ou uma com campos do criador vazados), renderiza igual.
   const before = inviteeRow();
   const afterRetry = inviteeRow();
   const leaked = inviteeRow({

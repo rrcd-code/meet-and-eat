@@ -1,22 +1,24 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
 import MatchesScreen from '@/app/(tabs)/matches';
-import { loadLastMessages } from '@/lib/chat';
-import { loadMatches } from '@/lib/discovery';
+import { loadMatches, type MatchSummary } from '@/lib/discovery';
 
+let mockFocus: (() => void) | null = null;
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     router: { push: jest.fn(), navigate: jest.fn() },
-    useFocusEffect: (cb: () => void) => useEffect(() => cb(), [cb]),
+    useFocusEffect: (cb: () => void) => {
+      mockFocus = cb;
+      useEffect(() => cb(), [cb]);
+    },
   };
 });
 jest.mock('@/lib/discovery', () => ({
   loadMatches: jest.fn(),
   photoUrl: jest.fn().mockResolvedValue(null),
 }));
-jest.mock('@/lib/chat', () => ({ loadLastMessages: jest.fn() }));
 jest.mock('@/providers/session', () => ({
   useSession: () => ({ session: { user: { id: 'eu-sintetico' } } }),
 }));
@@ -26,48 +28,52 @@ jest.mock('react-native-safe-area-context', () => {
 });
 
 const matches = loadMatches as jest.Mock;
-const last = loadLastMessages as jest.Mock;
 const push = router.push as jest.Mock;
 
-const m = (id: string, name: string) => ({
+// Fixtures sintéticas (regra 9). Campos do get_my_matches do M10-A.
+const m = (id: string, name: string, over: Partial<MatchSummary> = {}): MatchSummary => ({
   match_id: id,
   other_id: `o-${id}`,
   display_name: name,
   photo_path: null,
   created_at: '2026-12-20T12:00:00Z',
+  last_message_at: null,
+  last_message_body: null,
+  last_message_mine: false,
+  unread_count: 0,
+  has_unread: false,
+  game_pending_for_me: false,
+  ...over,
+});
+const said = (body: string, mine: boolean, unread = 0): Partial<MatchSummary> => ({
+  last_message_at: new Date().toISOString(),
+  last_message_body: body,
+  last_message_mine: mine,
+  unread_count: unread,
+  has_unread: unread > 0,
 });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocus = null;
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
 });
 
 describe('Matches (UX-4)', () => {
   it('novos matches no carrossel e conversas com prévia; tocar abre o destino certo', async () => {
-    matches.mockResolvedValue([m('m1', 'Ana Teste'), m('m2', 'Bia Teste')]);
-    last.mockResolvedValue(
-      new Map([
-        ['m1', null],
-        [
-          'm2',
-          {
-            id: 7,
-            match_id: 'm2',
-            sender_id: 'eu-sintetico',
-            body: 'Bora no sábado?',
-            created_at: new Date().toISOString(),
-          },
-        ],
-      ]),
-    );
+    matches.mockResolvedValue([
+      m('m1', 'Ana Teste'),
+      m('m2', 'Bia Teste', said('Bora no sábado?', true)),
+    ]);
     await render(<MatchesScreen />);
     expect(await screen.findByRole('header', { name: 'Novos matches' })).toBeTruthy();
     expect(screen.getByText('Ana')).toBeTruthy();
     const convo = screen.getByRole('button', {
       name: /^Conversa com Bia Teste\. Você: Bora no sábado\?/,
     });
-    // sem dado de leitura no banco, não há indicador de não lida (UX4-OQ-01)
+    // sem não lidas: nada de contador
     expect(screen.queryByLabelText(/não lida/)).toBeNull();
+    expect(screen.queryByTestId('unread-m2')).toBeNull();
 
     await fireEvent.press(convo);
     expect(push).toHaveBeenCalledWith({
@@ -78,9 +84,15 @@ describe('Matches (UX-4)', () => {
     expect(push).toHaveBeenLastCalledWith({ pathname: '/match/[id]', params: { id: 'm1' } });
   });
 
+  it('uma consulta só: a última mensagem vem do get_my_matches (UX4-OQ-02)', async () => {
+    matches.mockResolvedValue([m('m2', 'Bia Teste', said('Oi!', false))]);
+    await render(<MatchesScreen />);
+    expect(await screen.findByText('Oi!')).toBeTruthy();
+    expect(matches).toHaveBeenCalledTimes(1);
+  });
+
   it('só matches novos: convida a mandar a primeira mensagem', async () => {
     matches.mockResolvedValue([m('m1', 'Ana Teste')]);
-    last.mockResolvedValue(new Map([['m1', null]]));
     await render(<MatchesScreen />);
     expect(await screen.findByText(/mandar a primeira mensagem/)).toBeTruthy();
     expect(screen.queryByRole('header', { name: 'Conversas' })).toBeNull();
@@ -88,26 +100,80 @@ describe('Matches (UX-4)', () => {
 
   it('vazio: estado com CTA para Descobrir', async () => {
     matches.mockResolvedValue([]);
-    last.mockResolvedValue(new Map());
     await render(<MatchesScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Ir para Descobrir' }));
     expect(router.navigate).toHaveBeenCalledWith('/');
   });
 
-  it('falha nas últimas mensagens: lista simples continua abrindo o chat', async () => {
-    matches.mockResolvedValue([m('m1', 'Ana Teste')]);
-    last.mockRejectedValue(new Error('rede'));
-    await render(<MatchesScreen />);
-    expect(await screen.findByText('Não foi possível carregar as últimas mensagens.')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Ana Teste. Abrir conversa' }));
-    expect(push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/chat/[id]' }));
-  });
-
   it('falha ao carregar matches: erro e "Tentar novamente"', async () => {
     matches.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce([]);
-    last.mockResolvedValue(new Map());
     await render(<MatchesScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Tentar novamente' }));
     expect(await screen.findByText('Nenhum match ainda')).toBeTruthy();
+  });
+});
+
+describe('M10-B: não lidas e jogo pendente na lista', () => {
+  it('contador de não lidas no visual e no nome acessível; jogo pendente anunciado', async () => {
+    matches.mockResolvedValue([
+      m('m2', 'Bia Teste', { ...said('Chegou?', false, 3), game_pending_for_me: true }),
+      m('m3', 'Caio Teste', said('Tudo certo', false, 1)),
+    ]);
+    await render(<MatchesScreen />);
+    expect(
+      await screen.findByRole('button', {
+        name: /^Conversa com Bia Teste\. 3 mensagens não lidas\. Pergunta do jogo esperando você\. Chegou\?/,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^Conversa com Caio Teste\. 1 mensagem não lida\./ }),
+    ).toBeTruthy();
+    expect(screen.getByTestId('unread-m2', { includeHiddenElements: true })).toHaveTextContent('3');
+    expect(screen.getByTestId('game-pending-m2', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('game-pending-m3', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('teto do servidor (99) aparece como 99+', async () => {
+    matches.mockResolvedValue([m('m2', 'Bia Teste', said('Oi', false, 99))]);
+    await render(<MatchesScreen />);
+    expect(
+      await screen.findByRole('button', { name: /Mais de 99 mensagens não lidas/ }),
+    ).toBeTruthy();
+    expect(screen.getByTestId('unread-m2', { includeHiddenElements: true })).toHaveTextContent(
+      '99+',
+    );
+  });
+
+  it('match novo com pergunta do jogo esperando: aparece no rótulo do carrossel', async () => {
+    matches.mockResolvedValue([m('m1', 'Ana Teste', { game_pending_for_me: true })]);
+    await render(<MatchesScreen />);
+    expect(
+      await screen.findByRole('button', {
+        name: 'Ana Teste, match novo, pergunta do jogo esperando você. Ver match',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('GK29-3: recarga falha com dados na tela — lista fica e aparece aviso discreto', async () => {
+    matches.mockResolvedValueOnce([m('m2', 'Bia Teste', said('Oi', false, 2))]);
+    await render(<MatchesScreen />);
+    expect(await screen.findByText('Oi')).toBeTruthy();
+    matches.mockRejectedValueOnce(new Error('rede'));
+    await act(async () => {
+      mockFocus?.();
+    });
+    expect(
+      await screen.findByText(
+        'Não foi possível atualizar seus matches. Puxe para baixo para tentar de novo.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Oi')).toBeTruthy();
+    // voltar à tela com rede: o aviso some e o contador vem do servidor de novo (já lida)
+    matches.mockResolvedValueOnce([m('m2', 'Bia Teste', said('Oi', false, 0))]);
+    await act(async () => {
+      mockFocus?.();
+    });
+    expect(screen.queryByText(/Não foi possível atualizar seus matches/)).toBeNull();
+    expect(screen.queryByTestId('unread-m2', { includeHiddenElements: true })).toBeNull();
   });
 });

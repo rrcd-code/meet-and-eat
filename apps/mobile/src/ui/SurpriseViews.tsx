@@ -45,8 +45,10 @@ export function InviteeSurpriseView({
 }: InviteeProps) {
   const asking = view.status === 'aguardando_resposta';
   const accepted = view.status === 'aguardando_confirmacao' || view.status === 'confirmada';
+  // GK35-4: sem rótulo no contêiner (View não acessível não é lida pelo TalkBack e agrupar
+  // esconderia os botões); o título "header" nomeia o card.
   return (
-    <View style={styles.card} accessibilityLabel="Surpresa para você">
+    <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>
         Há uma surpresa para você
       </Text>
@@ -142,7 +144,7 @@ export function CreatorSurpriseView({
   const limits = limitLabels(row.invitee_limits);
   const reason = declineReasonLabel(row.decline_reason);
   return (
-    <View style={styles.card} accessibilityLabel="Sua surpresa">
+    <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>
         Sua surpresa
       </Text>

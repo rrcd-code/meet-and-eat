@@ -406,6 +406,7 @@ export default function PlanScreen() {
                     name={r.name}
                     neighborhood={r.neighborhood}
                     reason={r.reason}
+                    coverPath={r.cover_path}
                     selected={r.restaurant_id === restaurantId}
                     onPress={() => chooseRestaurant(r.restaurant_id)}
                   />

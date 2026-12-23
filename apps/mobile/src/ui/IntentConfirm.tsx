@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { INTENT_LABEL, type Intent } from '@/lib/onboarding-rules';
-import { confirmIntent, loadMyExtras } from '@/lib/profile-extras';
+import { confirmIntent, dismissIntentConfirm, loadMyExtras } from '@/lib/profile-extras';
 import { errorMessage, INTENT_ICON } from '@/lib/profile-extras-rules';
 import { Button } from './Button';
 import { Chip, ChipGroup, ErrorText } from './components';
@@ -11,9 +11,11 @@ import { colors, type } from './theme';
 const INTENTS: Intent[] = ['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'];
 
 /**
- * "Confirme sua intenção" (US-55, OQ-D21-01): aparece uma vez para quem foi migrado de
+ * "Confirme sua intenção" (US-55, OQ-D21-01): aparece UMA vez para quem foi migrado de
  * "conhecer pessoas" (intent_confirm_needed). Confirmar (mesmo mantendo o valor) limpa a marca no
- * servidor. Fechar sem confirmar só esconde nesta sessão (PROPOSTA): volta na próxima abertura.
+ * servidor (`confirm_relationship_intent`). Fechar no X conta como visto (D-24, CONFIRMADO): chama
+ * `dismiss_intent_confirm`, que apaga a marca sem mudar a intenção; não volta na próxima abertura.
+ * Se a chamada falhar, tenta mais uma vez; a folha não reabre nesta sessão de qualquer jeito.
  */
 export function IntentConfirm() {
   const [visible, setVisible] = useState(false);
@@ -58,7 +60,12 @@ export function IntentConfirm() {
       visible={visible}
       onClose={() => {
         // confirmação em andamento: espera a resposta do servidor (não some no meio)
-        if (!busyRef.current) setVisible(false);
+        if (busyRef.current) return;
+        setVisible(false);
+        // fechar = visto (D-24): some de vez, sem mudar a intenção
+        dismissIntentConfirm()
+          .catch(() => dismissIntentConfirm())
+          .catch(() => undefined);
       }}
       title="Confirme sua intenção"
     >

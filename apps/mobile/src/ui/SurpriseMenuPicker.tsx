@@ -2,7 +2,7 @@
 // RPC da tela de cardápio (`get_restaurant_menu`: só itens disponíveis e não ocultos) e agrupa como ela
 // (`groupMenu`). Escolha única, com "Sem prato" como primeira opção. O servidor confere de novo (`invalid_item`).
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { loadRestaurantMenu } from '@/lib/menu';
 import { formatPrice, groupMenu, spokenPrice, type MenuSection } from '@/lib/menu-rules';
@@ -32,14 +32,30 @@ export function SurpriseMenuPicker({
   const [sections, setSections] = useState<MenuSection[] | null>(null);
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
+  /** GK39-2: nome do prato escolhido antes que saiu do cardápio (esgotou/ocultado). */
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const selectedRef = useRef(selected);
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => {
+    selectedRef.current = selected;
+    onSelectRef.current = onSelect;
+  });
 
   useEffect(() => {
     let active = true;
     loadRestaurantMenu(restaurantId)
       .then((rows) => {
         if (!active) return;
-        setSections(groupMenu(rows));
+        const grouped = groupMenu(rows);
+        setSections(grouped);
         setError(false);
+        // GK39-2: o prato salvo não está mais disponível → limpa a escolha e avisa (nada de
+        // escolha "fantasma" sem rádio marcado). O servidor também recusa (`invalid_item`).
+        const chosen = selectedRef.current;
+        if (chosen && !grouped.some((s) => s.data.some((i) => i.id === chosen.id))) {
+          setUnavailable(chosen.name);
+          onSelectRef.current(null);
+        }
       })
       .catch(() => {
         if (active) setError(true);
@@ -67,11 +83,19 @@ export function SurpriseMenuPicker({
 
   return (
     <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Prato do cardápio">
+      {unavailable ? (
+        <Text style={styles.unavailable} accessibilityLiveRegion="polite" testID="dish-unavailable">
+          {`"${unavailable}" não está mais disponível. Escolha outro prato ou siga sem prato.`}
+        </Text>
+      ) : null}
       <Option
         label="Sem prato"
         hint="O restaurante prepara a surpresa sem um prato específico."
         selected={selected === null}
-        onPress={() => onSelect(null)}
+        onPress={() => {
+          setUnavailable(null);
+          onSelect(null);
+        }}
       />
       {empty ? (
         <Text style={styles.hint}>
@@ -89,7 +113,10 @@ export function SurpriseMenuPicker({
                 price={formatPrice(item.priceCents)}
                 spoken={`${item.name}, ${spokenPrice(item.priceCents)}`}
                 selected={selected?.id === item.id}
-                onPress={() => onSelect({ id: item.id, name: item.name })}
+                onPress={() => {
+                  setUnavailable(null);
+                  onSelect({ id: item.id, name: item.name });
+                }}
               />
             ))}
           </View>
@@ -110,7 +137,7 @@ function Option(props: {
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected: props.selected }}
+      accessibilityState={{ selected: props.selected, checked: props.selected }}
       accessibilityLabel={props.spoken ?? props.label}
       accessibilityHint={props.hint}
       onPress={props.onPress}
@@ -138,6 +165,7 @@ const styles = StyleSheet.create({
   section: { gap: spacing.xs },
   category: { ...type.smallStrong, color: colors.text },
   hint: { ...type.caption, color: colors.muted },
+  unavailable: { ...type.small, color: colors.error },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

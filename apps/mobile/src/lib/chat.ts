@@ -30,25 +30,14 @@ export async function loadMessages(matchId: string): Promise<Message[]> {
 }
 
 /**
- * Última mensagem de cada match (lista de conversas, UX-4). Lê a mesma tabela que o chat, sob a
- * mesma RLS (só participantes), uma consulta por match em paralelo. Sem RPC nova nem migração:
- * para muitos matches o ideal é uma RPC agregada (OPEN QUESTION UX4-OQ-02).
+ * Marca a conversa como lida até `upTo` (id da última mensagem que o app mostrou). M10-A
+ * `mark_match_read`: nunca volta atrás, não emite sinal e a marca nunca chega à outra pessoa
+ * (sem confirmação de leitura, M10A-01).
  */
-export async function loadLastMessages(matchIds: readonly string[]) {
-  const pairs = await Promise.all(
-    matchIds.map(async (id) => {
-      const rows = check(
-        await supabase
-          .from('messages')
-          .select('id, match_id, sender_id, body, created_at')
-          .eq('match_id', id)
-          .order('id', { ascending: false })
-          .limit(1),
-      ) as Message[] | null;
-      return [id, rows?.[0] ?? null] as const;
-    }),
-  );
-  return new Map<string, Message | null>(pairs);
+export async function markMatchRead(matchId: string, upTo: number): Promise<number> {
+  return check(
+    await supabase.rpc('mark_match_read', { p_match: matchId, p_up_to: upTo }),
+  ) as number;
 }
 
 export async function sendMessage(matchId: string, body: string): Promise<void> {
@@ -57,21 +46,6 @@ export async function sendMessage(matchId: string, body: string): Promise<void> 
 
 export async function loadIcebreakers(matchId: string): Promise<string[]> {
   return check(await supabase.rpc('get_icebreakers', { p_match: matchId })) as string[];
-}
-
-/** Assina novas mensagens do match. A RLS garante que só participantes recebem. */
-export function subscribeMessages(matchId: string, onMessage: (m: Message) => void): () => void {
-  const channel = supabase
-    .channel(`messages:${matchId}`)
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'messages', filter: `match_id=eq.${matchId}` },
-      (payload) => onMessage(payload.new as Message),
-    )
-    .subscribe();
-  return () => {
-    void supabase.removeChannel(channel);
-  };
 }
 
 /** Junta mensagens novas sem duplicar e em ordem. */

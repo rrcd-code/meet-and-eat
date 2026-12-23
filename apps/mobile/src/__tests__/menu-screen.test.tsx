@@ -3,6 +3,7 @@ import { AccessibilityInfo } from 'react-native';
 import MenuScreen from '@/app/menu/[restaurantId]';
 import { loadMenuTags, loadMyDietaryFilter, loadRestaurantMenu } from '@/lib/menu';
 import type { MenuRow, MenuTag } from '@/lib/menu-rules';
+import { loadRestaurantHeader } from '@/lib/covers';
 
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({
@@ -16,6 +17,11 @@ jest.mock('@/lib/menu', () => ({
   menuPhotoUrl: (p: string | null) => (p ? `https://example.invalid/${p}` : null),
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+// GK33-1/M10-B: nome e capa vêm do servidor (o `name` da rota acima é ignorado)
+jest.mock('@/lib/covers', () => ({
+  ...jest.requireActual('@/lib/covers'),
+  loadRestaurantHeader: jest.fn(),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };
@@ -76,6 +82,11 @@ beforeEach(() => {
   m.menu.mockResolvedValue(ROWS);
   m.tags.mockResolvedValue(TAGS);
   m.mine.mockResolvedValue([]);
+  jest.mocked(loadRestaurantHeader).mockResolvedValue({
+    name: 'Cozinha do Servidor',
+    neighborhood: 'Recife Antigo',
+    coverPath: null,
+  });
 });
 
 describe('Cardápio (US-35)', () => {
@@ -105,7 +116,8 @@ describe('Cardápio (US-35)', () => {
       screen.getByText('Informações do restaurante. Confirme alergias com a equipe.'),
     ).toBeTruthy();
     expect(screen.getByText('Atualizado em 20/12')).toBeTruthy();
-    expect(screen.getByText('Cozinha Teste')).toBeTruthy();
+    expect(await screen.findByText('Cozinha do Servidor')).toBeTruthy();
+    expect(screen.queryByText('Cozinha Teste')).toBeNull();
     expect(m.menu).toHaveBeenCalledWith('r1');
   });
 
@@ -221,5 +233,27 @@ describe('Filtro "Compatível comigo" (US-36, C-8)', () => {
     await screen.findByRole('checkbox', { name: 'Compatível comigo' });
     expect(m.mine).toHaveBeenCalledWith();
     expect(screen.queryByText(/bom para os dois/i)).toBeNull();
+  });
+});
+
+describe('GK33-1 e capa no cardápio (M10-B)', () => {
+  it('deep link com nome falso: o cabeçalho mostra o nome do servidor', async () => {
+    await render(<MenuScreen />);
+    expect(await screen.findByText('Cozinha do Servidor')).toBeTruthy();
+    expect(screen.queryByText('Cozinha Teste')).toBeNull();
+    expect(loadRestaurantHeader).toHaveBeenCalledWith('r1');
+  });
+
+  it('sem restaurante no servidor (inativo/inexistente): só "Cardápio", sem nome da rota', async () => {
+    jest.mocked(loadRestaurantHeader).mockResolvedValue(null);
+    await render(<MenuScreen />);
+    await screen.findByText('Salada Fictícia');
+    expect(screen.queryByText('Cozinha Teste')).toBeNull();
+  });
+
+  it('capa ilustrada no topo quando não há foto', async () => {
+    await render(<MenuScreen />);
+    expect(await screen.findByTestId('menu-cover', H)).toBeTruthy();
+    expect(screen.queryByTestId('menu-cover-photo', H)).toBeNull();
   });
 });

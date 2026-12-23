@@ -126,8 +126,10 @@ export function SurpriseEntry({
   if (row === null) {
     // depois do horário não há o que planejar
     if (past) return loadError ? <ErrorText>{loadError}</ErrorText> : null;
+    // GK35-4: sem rótulo no contêiner (View não acessível não é lida pelo TalkBack e agrupar
+    // esconderia os botões); o título "header" nomeia o card.
     return (
-      <View style={styles.card} accessibilityLabel="Surpresa">
+      <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.title}>
           Quer fazer uma surpresa?
         </Text>
@@ -181,7 +183,7 @@ export function SurpriseEntry({
 
   const status = isCreatorStatus(row.status) ? row.status : null;
   return (
-    <View style={styles.card} accessibilityLabel="Sua surpresa">
+    <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>
         Sua surpresa
       </Text>

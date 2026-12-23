@@ -18,6 +18,7 @@ import { Button, IconButton } from '@/ui/Button';
 import { ErrorText, ScrollScreen } from '@/ui/components';
 import { haptic } from '@/ui/haptics';
 import { MatchCelebration } from '@/ui/MatchCelebration';
+import { RestaurantCover } from '@/ui/RestaurantCover';
 import { Sheet } from '@/ui/Sheet';
 import { Skeleton } from '@/ui/Skeleton';
 import { colors, radii, shadows, spacing, type } from '@/ui/theme';
@@ -30,9 +31,17 @@ function RestaurantCard({ r, featured }: { r: SuggestedRestaurant; featured: boo
       accessible
       accessibilityLabel={`${featured ? 'Sugestão principal: ' : ''}${r.name}, ${r.neighborhood}, ${r.address}. ${r.reason}`}
     >
-      <View style={styles.plate}>
-        <Ionicons name="restaurant" size={22} color={colors.brand} />
-      </View>
+      {/* M10-B: foto de capa atual (link assinado curto) ou a ilustrada */}
+      <RestaurantCover
+        id={r.restaurant_id}
+        coverPath={r.cover_path}
+        style={styles.plate}
+        testID={`cover-${r.restaurant_id}`}
+      >
+        {(hasPhoto) =>
+          hasPhoto ? null : <Ionicons name="restaurant" size={22} color={colors.brand} />
+        }
+      </RestaurantCover>
       <View style={styles.restaurantText}>
         <Text style={styles.restaurantName}>{r.name}</Text>
         <Text style={styles.meta}>
@@ -262,10 +271,10 @@ const styles = StyleSheet.create({
   },
   restaurantFeatured: { borderWidth: 1.5, borderColor: colors.success },
   plate: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primarySoft,
+    width: 64,
+    height: 64,
+    borderRadius: radii.md,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

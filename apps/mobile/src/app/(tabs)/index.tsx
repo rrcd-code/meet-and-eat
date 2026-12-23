@@ -26,6 +26,7 @@ import {
   LIMIT_REACHED_TITLE,
   quotaA11y,
   quotaLabel,
+  QUOTA_RETRY_DELAYS_MS,
   quotaRefreshDelay,
   UNAVAILABLE_MESSAGE,
   type ActOutcome,
@@ -128,9 +129,24 @@ export default function DiscoverScreen() {
   useEffect(() => {
     const delay = quotaRefreshDelay(resetsAt, Date.now());
     if (delay === null) return;
-    const t = setTimeout(refreshQuota, delay);
-    return () => clearTimeout(t);
-  }, [resetsAt, refreshQuota]);
+    let alive = true;
+    let attempt = 0;
+    let t: ReturnType<typeof setTimeout>;
+    // GK45-3: se a recarga falhar, tenta de novo algumas vezes (o servidor protege o limite)
+    const run = () => {
+      loadLikeQuota()
+        .then((q) => alive && setQuota(q))
+        .catch(() => {
+          const wait = QUOTA_RETRY_DELAYS_MS[attempt++];
+          if (alive && wait !== undefined) t = setTimeout(run, wait);
+        });
+    };
+    t = setTimeout(run, delay);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [resetsAt]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -312,6 +328,34 @@ export default function DiscoverScreen() {
     />
   );
 
+  /**
+   * Perfil aberto: também no ramo sem cartões (GK45-1). Antes, com o feed vazio o perfil sumia mas
+   * `detail` continuava setado e reaparecia sozinho na próxima carga; agora ele segue visível até a
+   * pessoa fechar ou agir (a ação vai para o perfil aberto, P3-4).
+   */
+  const profileDetail = (
+    <ProfileDetail
+      candidate={detail}
+      busy={busy}
+      onClose={() => setDetail(null)}
+      onReport={() => detail && report(detail)}
+      onLike={() => {
+        // a ação vai para o perfil aberto, mesmo que o feed tenha recarregado (P3-4)
+        const opened = detail;
+        setDetail(null);
+        void act(opened, 'like');
+      }}
+      onPass={() => {
+        const opened = detail;
+        setDetail(null);
+        void act(opened, 'pass');
+      }}
+      onLikeTarget={(t) => act(detail, 'like', { target: t })}
+      likesExhausted={exhausted}
+      likedMeTargetLabel={detail ? likedMeLabel(detail) : null}
+    />
+  );
+
   if (!current) {
     return (
       <ScrollScreen header={<BrandBar right={filterButton} />}>
@@ -348,6 +392,7 @@ export default function DiscoverScreen() {
             />
           </View>
         ) : null}
+        {profileDetail}
         {filterSheet}
       </ScrollScreen>
     );
@@ -441,26 +486,7 @@ export default function DiscoverScreen() {
           onPress={() => report(current)}
         />
       </View>
-      <ProfileDetail
-        candidate={detail}
-        busy={busy}
-        onClose={() => setDetail(null)}
-        onReport={() => detail && report(detail)}
-        onLike={() => {
-          // a ação vai para o perfil aberto, mesmo que o feed tenha recarregado (P3-4)
-          const opened = detail;
-          setDetail(null);
-          void act(opened, 'like');
-        }}
-        onPass={() => {
-          const opened = detail;
-          setDetail(null);
-          void act(opened, 'pass');
-        }}
-        onLikeTarget={(t) => act(detail, 'like', { target: t })}
-        likesExhausted={exhausted}
-        likedMeTargetLabel={detail ? likedMeLabel(detail) : null}
-      />
+      {profileDetail}
       {filterSheet}
     </SafeAreaView>
   );

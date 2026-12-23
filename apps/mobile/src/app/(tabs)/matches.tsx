@@ -1,9 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { loadLastMessages, type Message } from '@/lib/chat';
-import { firstName, listTime, previewText, splitMatches } from '@/lib/chat-format';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  firstName,
+  listTime,
+  previewText,
+  splitMatches,
+  unreadA11y,
+  unreadBadge,
+} from '@/lib/chat-format';
 import { loadMatches, photoUrl, type MatchSummary } from '@/lib/discovery';
 import { useSession } from '@/providers/session';
 import { Avatar } from '@/ui/Avatar';
@@ -12,13 +18,11 @@ import { ErrorText, ScrollScreen, Title } from '@/ui/components';
 import { EmptyState } from '@/ui/EmptyState';
 import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
-import { colors, radii, shadows, spacing, touch, type } from '@/ui/theme';
+import { colors, fonts, radii, shadows, spacing, touch, type } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
 interface Loaded {
   matches: MatchSummary[];
-  /** null = não foi possível buscar as últimas mensagens (a lista continua utilizável). */
-  last: Map<string, Message | null> | null;
   photos: Record<string, string | null>;
 }
 
@@ -41,15 +45,13 @@ export default function MatchesScreen() {
   const [error, setError] = useState(false);
   const load = useCallback(async (isAlive: () => boolean = () => true) => {
     try {
+      // M10-A: get_my_matches já traz última mensagem, não lidas e jogo pendente (uma chamada só)
       const matches = await loadMatches();
-      const [last, urls] = await Promise.all([
-        loadLastMessages(matches.map((m) => m.match_id)).catch(() => null),
-        Promise.all(matches.map((m) => photoUrl(m.photo_path).catch(() => null))),
-      ]);
+      const urls = await Promise.all(matches.map((m) => photoUrl(m.photo_path).catch(() => null)));
       if (!isAlive()) return;
       const photos: Record<string, string | null> = {};
       matches.forEach((m, i) => (photos[m.match_id] = urls[i] ?? null));
-      setData({ matches, last, photos });
+      setData({ matches, photos });
       setError(false);
     } catch {
       if (isAlive()) setError(true);
@@ -66,18 +68,42 @@ export default function MatchesScreen() {
     }, [load]),
   );
 
+  const [refreshing, setRefreshing] = useState(false);
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
   const now = new Date();
-  const split = data?.last ? splitMatches(data.matches, data.last) : null;
+  const split = data ? splitMatches(data.matches, me) : null;
   const fresh = split?.fresh ?? [];
 
   return (
-    <ScrollScreen>
+    <ScrollScreen
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          colors={[colors.primary]}
+          accessibilityLabel="Atualizar matches"
+        />
+      }
+    >
       <Title>Matches</Title>
       {data === null && !error ? (
         <SkeletonGroup variant="list" accessibilityLabel="Carregando…" />
       ) : null}
       {error && data === null ? (
         <LoadError message="Não foi possível carregar seus matches." onRetry={() => void load()} />
+      ) : null}
+      {/* GK29-3: a recarga falhou com dados na tela — a lista fica, com aviso discreto */}
+      {error && data !== null ? (
+        <View accessibilityLiveRegion="polite">
+          <ErrorText>
+            Não foi possível atualizar seus matches. Puxe para baixo para tentar de novo.
+          </ErrorText>
+        </View>
       ) : null}
 
       {data?.matches.length === 0 ? (
@@ -104,7 +130,7 @@ export default function MatchesScreen() {
               <Pressable
                 key={m.match_id}
                 accessibilityRole="button"
-                accessibilityLabel={`${m.display_name ?? 'Sem nome'}, match novo. Ver match`}
+                accessibilityLabel={`${m.display_name ?? 'Sem nome'}, match novo${m.game_pending_for_me ? ', pergunta do jogo esperando você' : ''}. Ver match`}
                 onPress={() => openMatch(m)}
                 style={({ pressed }) => [styles.freshItem, pressed && pressedStyle(reduced)]}
               >
@@ -129,11 +155,14 @@ export default function MatchesScreen() {
             const name = m.display_name ?? 'Sem nome';
             const preview = previewText(last, me);
             const time = listTime(last.created_at, now);
+            const badge = unreadBadge(m.unread_count);
+            const unread = unreadA11y(m.unread_count);
+            const game = m.game_pending_for_me ? 'Pergunta do jogo esperando você. ' : '';
             return (
               <Pressable
                 key={m.match_id}
                 accessibilityRole="button"
-                accessibilityLabel={`Conversa com ${name}. ${preview}. ${time}`}
+                accessibilityLabel={`Conversa com ${name}. ${unread ? `${unread}. ` : ''}${game}${preview}. ${time}`}
                 onPress={() => openChat(m)}
                 style={({ pressed }) => [styles.row, pressed && pressedStyle(reduced)]}
               >
@@ -145,11 +174,26 @@ export default function MatchesScreen() {
                     <Text style={styles.name} numberOfLines={1}>
                       {name}
                     </Text>
-                    <Text style={styles.time}>{time}</Text>
+                    <Text style={[styles.time, badge ? styles.timeUnread : null]}>{time}</Text>
                   </View>
-                  <Text style={styles.meta} numberOfLines={1}>
-                    {preview}
-                  </Text>
+                  <View style={styles.metaRow}>
+                    <Text style={[styles.meta, badge ? styles.metaUnread : null]} numberOfLines={1}>
+                      {preview}
+                    </Text>
+                    {m.game_pending_for_me ? (
+                      <Ionicons
+                        name="dice-outline"
+                        size={16}
+                        color={colors.primary}
+                        testID={`game-pending-${m.match_id}`}
+                      />
+                    ) : null}
+                    {badge ? (
+                      <View style={styles.badge} testID={`unread-${m.match_id}`}>
+                        <Text style={styles.badgeText}>{badge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               </Pressable>
             );
@@ -161,34 +205,6 @@ export default function MatchesScreen() {
         <Text style={styles.hint}>
           Nenhuma conversa ainda. Toque em um match novo para mandar a primeira mensagem.
         </Text>
-      ) : null}
-
-      {/* Sem as últimas mensagens: lista simples, sem separar novos/conversas */}
-      {data && data.last === null
-        ? data.matches.map((m) => {
-            const name = m.display_name ?? 'Sem nome';
-            return (
-              <Pressable
-                key={m.match_id}
-                accessibilityRole="button"
-                accessibilityLabel={`${name}. Abrir conversa`}
-                onPress={() => openChat(m)}
-                style={({ pressed }) => [styles.row, pressed && pressedStyle(reduced)]}
-              >
-                <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-                  <Avatar name={m.display_name} uri={data.photos[m.match_id]} size={56} />
-                </View>
-                <View style={styles.texts}>
-                  <Text style={styles.name}>{name}</Text>
-                  <Text style={styles.meta}>Toque para conversar</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-              </Pressable>
-            );
-          })
-        : null}
-      {data && data.last === null ? (
-        <ErrorText>Não foi possível carregar as últimas mensagens.</ErrorText>
       ) : null}
     </ScrollScreen>
   );
@@ -219,6 +235,20 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   name: { ...type.subheading, color: colors.text, flexShrink: 1, flexGrow: 1 },
   time: { ...type.caption, color: colors.muted },
-  meta: { ...type.small, color: colors.muted },
+  meta: { ...type.small, color: colors.muted, flexShrink: 1, flexGrow: 1 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  // não lida: peso e cor, não só a cor (WCAG 1.4.1) + contador
+  timeUnread: { color: colors.primary, fontFamily: fonts.bold },
+  metaUnread: { color: colors.text, fontFamily: fonts.semibold },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { ...type.caption, color: colors.primaryText, fontFamily: fonts.bold },
   hint: { ...type.small, color: colors.muted },
 });
