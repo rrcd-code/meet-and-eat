@@ -25,6 +25,10 @@ jest.mock('@/lib/discovery', () => ({
   updateApproxLocation: jest.fn(),
   photoUrl: jest.fn((p: string) => Promise.resolve(`https://signed.test/${p}`)),
 }));
+jest.mock('@/lib/profile-extras', () => ({
+  loadMyExtras: jest.fn().mockRejectedValue(new Error('sem rede')),
+  loadLikeQuota: jest.fn().mockRejectedValue(new Error('sem rede')),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };

@@ -11,8 +11,11 @@ import {
   type AccessibilityActionEvent,
 } from 'react-native';
 import { photoUrl, type Candidate } from '@/lib/discovery';
+import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { reasonIcon } from '@/lib/profile-blocks';
+import { INTENT_ICON, isIntent } from '@/lib/profile-extras-rules';
 import { initials } from './Avatar';
+import { LikedMeBanner, likedMeSummary } from './LikedMeBanner';
 import { ScoreBadge } from './ScoreBadge';
 import { colors, fonts, palette, radii, shadows, spacing, type } from './theme';
 
@@ -43,6 +46,8 @@ export interface CandidateCardProps {
   onPass?: () => void;
   /** Cartão de trás da pilha: só imagem, fora da árvore de acessibilidade. */
   behind?: boolean;
+  /** Rótulo da minha resposta que a pessoa curtiu (quando veio com comentário). */
+  likedMeTargetLabel?: string | null;
 }
 
 /**
@@ -57,6 +62,7 @@ export function CandidateCard({
   onLike,
   onPass,
   behind,
+  likedMeTargetLabel,
 }: CandidateCardProps) {
   const urls = usePhotoUrls(candidate.photo_paths);
   const [index, setIndex] = useState(0);
@@ -65,6 +71,8 @@ export function CandidateCard({
   const uri = urls[current] ?? null;
   const name = candidate.display_name ?? 'Sem nome';
   const distance = distanceLabel(candidate.distance_km);
+  const intent = isIntent(candidate.intent) ? candidate.intent : null;
+  const likedMe = candidate.liked_me ?? null;
 
   /** Troca a foto e anuncia "Foto N de T" ao leitor de tela (QA #26 P3-3). */
   const go = (delta: number) => {
@@ -77,7 +85,11 @@ export function CandidateCard({
   const next = () => go(1);
 
   const summary = [
+    likedMe
+      ? `${likedMeSummary(likedMe, name, likedMeTargetLabel ?? null)} e comentou: ${likedMe.comment}`
+      : null,
     `${name}, ${candidate.age} anos`,
+    intent ? `procura ${INTENT_LABEL[intent].toLowerCase()}` : null,
     distance,
     `compatibilidade ${candidate.score} por cento`,
     total > 1 ? `foto ${current + 1} de ${total}` : null,
@@ -199,12 +211,26 @@ export function CandidateCard({
               locations={[0, 0.35, 1]}
               style={styles.gradient}
             >
+              {likedMe ? (
+                <LikedMeBanner
+                  likedMe={likedMe}
+                  name={name}
+                  targetLabel={likedMeTargetLabel ?? null}
+                  variant="card"
+                />
+              ) : null}
               <View style={styles.nameRow}>
                 <Text style={styles.name} numberOfLines={1}>
                   {name}, <Text style={styles.age}>{candidate.age}</Text>
                 </Text>
                 <Ionicons name="information-circle-outline" size={26} color={palette.white} />
               </View>
+              {intent ? (
+                <View style={styles.metaRow}>
+                  <Ionicons name={INTENT_ICON[intent]} size={16} color={palette.white} />
+                  <Text style={styles.meta}>{INTENT_LABEL[intent]}</Text>
+                </View>
+              ) : null}
               {distance ? (
                 <View style={styles.metaRow}>
                   <Ionicons name="location-outline" size={16} color={palette.white} />

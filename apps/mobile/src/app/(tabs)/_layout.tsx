@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
+import { IntentConfirm } from '@/ui/IntentConfirm';
 import { colors, fonts } from '@/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -30,32 +31,38 @@ function tabIcon(active: IconName, inactive: IconName) {
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          minHeight: 64,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 12 },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{ title: 'Descobrir', tabBarIcon: tabIcon('restaurant', 'restaurant-outline') }}
-      />
-      <Tabs.Screen
-        name="matches"
-        options={{ title: 'Matches', tabBarIcon: tabIcon('chatbubbles', 'chatbubbles-outline') }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: 'Perfil', tabBarIcon: tabIcon('person-circle', 'person-circle-outline') }}
-      />
-    </Tabs>
+    <>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.muted,
+          tabBarStyle: {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            minHeight: 64,
+            paddingTop: 6,
+          },
+          tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 12 },
+        }}
+      >
+        <Tabs.Screen
+          name="index"
+          options={{ title: 'Descobrir', tabBarIcon: tabIcon('restaurant', 'restaurant-outline') }}
+        />
+        <Tabs.Screen
+          name="matches"
+          options={{ title: 'Matches', tabBarIcon: tabIcon('chatbubbles', 'chatbubbles-outline') }}
+        />
+        <Tabs.Screen
+          name="profile"
+          options={{
+            title: 'Perfil',
+            tabBarIcon: tabIcon('person-circle', 'person-circle-outline'),
+          }}
+        />
+      </Tabs>
+      <IntentConfirm />
+    </>
   );
 }

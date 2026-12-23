@@ -81,6 +81,8 @@ function RootNavigator() {
         <Stack.Screen name="edit/dietary" />
         <Stack.Screen name="edit/favorites" />
         <Stack.Screen name="edit/availability" />
+        <Stack.Screen name="edit/prompts" />
+        <Stack.Screen name="edit/details" />
       </Stack.Protected>
     </Stack>
   );

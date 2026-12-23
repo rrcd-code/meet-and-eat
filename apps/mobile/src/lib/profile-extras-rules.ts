@@ -1,0 +1,401 @@
+/**
+ * Regras puras do perfil completo e das curtidas (D-21, Marco 9 parte B). Testáveis sem rede.
+ * O servidor (M9-A1, 20261223000000_m9a1_profiles_likes.sql) revalida tudo: aqui só ajudamos a
+ * pessoa a acertar antes de enviar e traduzimos os códigos de erro para pt-BR.
+ */
+import type { Intent } from './onboarding-rules';
+
+// ---------------------------------------------------------------------------
+// Limites (mesmos valores de app_config.profile_rules e dos CHECKs; PROPOSTA no D-21)
+// ---------------------------------------------------------------------------
+export const MAX_PROMPTS = 3;
+export const PROMPT_ANSWER_MIN = 2;
+export const PROMPT_ANSWER_MAX = 200;
+export const LIKE_COMMENT_MAX = 140;
+export const PROFESSION_MIN = 2;
+export const PROFESSION_MAX = 40;
+export const HEIGHT_MIN = 120;
+export const HEIGHT_MAX = 230;
+/** 25 por dia (C-6, CONFIRMADO). O número exibido vem sempre do servidor (get_like_quota). */
+export const DAILY_LIKE_LIMIT = 25;
+
+// ---------------------------------------------------------------------------
+// Campos do perfil (US-56..US-59): listas fechadas iguais às do servidor
+// ---------------------------------------------------------------------------
+export type Frequency = 'nunca' | 'as_vezes' | 'frequente';
+export type Sign =
+  | 'aries'
+  | 'touro'
+  | 'gemeos'
+  | 'cancer'
+  | 'leao'
+  | 'virgem'
+  | 'libra'
+  | 'escorpiao'
+  | 'sagitario'
+  | 'capricornio'
+  | 'aquario'
+  | 'peixes';
+export type HasChildren = 'sim' | 'nao';
+export type ChildrenPlans = 'quero' | 'nao_quero' | 'aberto' | 'ainda_nao_sei';
+export type Education = 'medio' | 'tecnico' | 'superior_cursando' | 'superior' | 'pos_graduacao';
+
+export interface ProfileDetails {
+  drinking?: Frequency | null;
+  smoking?: Frequency | null;
+  exercise?: Frequency | null;
+  height_cm?: number | null;
+  sign?: Sign | null;
+  has_children?: HasChildren | null;
+  children_plans?: ChildrenPlans | null;
+  profession?: string | null;
+  education?: Education | null;
+}
+
+export type DetailField = keyof ProfileDetails;
+
+/** Ordem de exibição (formulário, chips e leitor de tela). */
+export const DETAIL_FIELDS: DetailField[] = [
+  'drinking',
+  'smoking',
+  'exercise',
+  'height_cm',
+  'sign',
+  'has_children',
+  'children_plans',
+  'profession',
+  'education',
+];
+
+export const FIELD_LABEL: Record<DetailField, string> = {
+  drinking: 'Bebida',
+  smoking: 'Cigarro',
+  exercise: 'Atividade física',
+  height_cm: 'Altura',
+  sign: 'Signo',
+  has_children: 'Tem filhos',
+  children_plans: 'Planos de ter filhos',
+  profession: 'Profissão',
+  education: 'Escolaridade',
+};
+
+export const FREQUENCIES: Frequency[] = ['nunca', 'as_vezes', 'frequente'];
+export const FREQUENCY_LABEL: Record<Frequency, string> = {
+  nunca: 'Nunca',
+  as_vezes: 'Às vezes',
+  frequente: 'Com frequência',
+};
+
+export const SIGNS: Sign[] = [
+  'aries',
+  'touro',
+  'gemeos',
+  'cancer',
+  'leao',
+  'virgem',
+  'libra',
+  'escorpiao',
+  'sagitario',
+  'capricornio',
+  'aquario',
+  'peixes',
+];
+export const SIGN_LABEL: Record<Sign, string> = {
+  aries: 'Áries',
+  touro: 'Touro',
+  gemeos: 'Gêmeos',
+  cancer: 'Câncer',
+  leao: 'Leão',
+  virgem: 'Virgem',
+  libra: 'Libra',
+  escorpiao: 'Escorpião',
+  sagitario: 'Sagitário',
+  capricornio: 'Capricórnio',
+  aquario: 'Aquário',
+  peixes: 'Peixes',
+};
+
+export const HAS_CHILDREN: HasChildren[] = ['sim', 'nao'];
+export const HAS_CHILDREN_LABEL: Record<HasChildren, string> = { sim: 'Sim', nao: 'Não' };
+
+export const CHILDREN_PLANS: ChildrenPlans[] = ['quero', 'nao_quero', 'aberto', 'ainda_nao_sei'];
+export const CHILDREN_PLANS_LABEL: Record<ChildrenPlans, string> = {
+  quero: 'Quero ter',
+  nao_quero: 'Não quero ter',
+  aberto: 'Estou aberto(a)',
+  ainda_nao_sei: 'Ainda não sei',
+};
+
+export const EDUCATIONS: Education[] = [
+  'medio',
+  'tecnico',
+  'superior_cursando',
+  'superior',
+  'pos_graduacao',
+];
+export const EDUCATION_LABEL: Record<Education, string> = {
+  medio: 'Ensino médio',
+  tecnico: 'Técnico',
+  superior_cursando: 'Superior em andamento',
+  superior: 'Superior completo',
+  pos_graduacao: 'Pós-graduação',
+};
+
+/** Altura em metros no padrão brasileiro: 172 → "1,72 m". */
+export function formatHeight(cm: number): string {
+  return `${(cm / 100).toFixed(2).replace('.', ',')} m`;
+}
+
+/** Converte o texto do campo de altura (só dígitos, em cm). Vazio → null; inválido → NaN. */
+export function parseHeight(text: string): number | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (!/^\d{2,3}$/.test(t)) return Number.NaN;
+  return Number(t);
+}
+
+export function heightValid(cm: number | null): boolean {
+  return cm === null || (Number.isInteger(cm) && cm >= HEIGHT_MIN && cm <= HEIGHT_MAX);
+}
+
+/** Igual ao servidor (clean_user_text): espaços colapsados e aparados. */
+export function normalizeText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+export function professionValid(text: string): boolean {
+  const t = normalizeText(text);
+  return t.length === 0 || (t.length >= PROFESSION_MIN && t.length <= PROFESSION_MAX);
+}
+
+/**
+ * Uma linha legível por campo preenchido (chips do perfil e da pré-visualização). Só recebe o
+ * que o servidor já liberou para quem vê (profile_public_card): campo oculto não chega aqui.
+ */
+export function detailChips(details: ProfileDetails | null | undefined): {
+  key: DetailField;
+  label: string;
+}[] {
+  if (!details) return [];
+  const out: { key: DetailField; label: string }[] = [];
+  for (const key of DETAIL_FIELDS) {
+    const v = details[key];
+    if (v === null || v === undefined || v === '') continue;
+    let label: string | null = null;
+    switch (key) {
+      case 'drinking':
+      case 'smoking':
+      case 'exercise': {
+        const f = FREQUENCY_LABEL[v as Frequency];
+        if (f) label = `${FIELD_LABEL[key]}: ${f.toLowerCase()}`;
+        break;
+      }
+      case 'height_cm':
+        label = typeof v === 'number' ? formatHeight(v) : null;
+        break;
+      case 'sign':
+        label = SIGN_LABEL[v as Sign] ?? null;
+        break;
+      case 'has_children':
+        label = v === 'sim' ? 'Tem filhos' : v === 'nao' ? 'Não tem filhos' : null;
+        break;
+      case 'children_plans': {
+        const plans: Record<ChildrenPlans, string> = {
+          quero: 'Quer ter filhos',
+          nao_quero: 'Não quer ter filhos',
+          aberto: 'Aberto(a) a ter filhos',
+          ainda_nao_sei: 'Ainda não sabe sobre filhos',
+        };
+        label = plans[v as ChildrenPlans] ?? null;
+        break;
+      }
+      case 'profession':
+        label = String(v);
+        break;
+      case 'education':
+        label = EDUCATION_LABEL[v as Education] ?? null;
+        break;
+    }
+    if (label) out.push({ key, label });
+  }
+  return out;
+}
+
+/** Ícone Ionicons por campo (decorativo; o texto do chip carrega a informação). */
+export function detailIcon(
+  key: DetailField,
+):
+  | 'wine-outline'
+  | 'flame-outline'
+  | 'barbell-outline'
+  | 'resize-outline'
+  | 'moon-outline'
+  | 'people-outline'
+  | 'briefcase-outline'
+  | 'school-outline' {
+  switch (key) {
+    case 'drinking':
+      return 'wine-outline';
+    case 'smoking':
+      return 'flame-outline';
+    case 'exercise':
+      return 'barbell-outline';
+    case 'height_cm':
+      return 'resize-outline';
+    case 'sign':
+      return 'moon-outline';
+    case 'has_children':
+    case 'children_plans':
+      return 'people-outline';
+    case 'profession':
+      return 'briefcase-outline';
+    case 'education':
+      return 'school-outline';
+  }
+}
+
+export const INTENT_ICON: Record<
+  Intent,
+  'heart-outline' | 'sparkles-outline' | 'people-outline' | 'compass-outline'
+> = {
+  namoro_serio: 'heart-outline',
+  casual: 'sparkles-outline',
+  amizade: 'people-outline',
+  ainda_descobrindo: 'compass-outline',
+};
+
+export function isIntent(v: unknown): v is Intent {
+  return v === 'namoro_serio' || v === 'casual' || v === 'amizade' || v === 'ainda_descobrindo';
+}
+
+// ---------------------------------------------------------------------------
+// Respostas do perfil (US-52)
+// ---------------------------------------------------------------------------
+export interface PromptAnswerDraft {
+  promptKey: string | null;
+  answer: string;
+}
+
+/** Erro de validação da resposta em pt-BR, ou null quando está tudo certo. */
+export function promptAnswerError(draft: PromptAnswerDraft): string | null {
+  if (!draft.promptKey) return 'Escolha uma pergunta.';
+  const n = normalizeText(draft.answer).length;
+  if (n < PROMPT_ANSWER_MIN) return `Escreva pelo menos ${PROMPT_ANSWER_MIN} caracteres.`;
+  if (n > PROMPT_ANSWER_MAX) return `Use no máximo ${PROMPT_ANSWER_MAX} caracteres.`;
+  return null;
+}
+
+/** Perguntas que ainda podem ser escolhidas: ativas e não respondidas (exceto a que está em edição). */
+export function availablePrompts<T extends { key: string }>(
+  catalog: readonly T[],
+  answered: readonly { prompt_key: string; id: string }[],
+  editingId: string | null,
+): T[] {
+  const used = new Set(answered.filter((a) => a.id !== editingId).map((a) => a.prompt_key));
+  return catalog.filter((c) => !used.has(c.key));
+}
+
+/** Pelo menos 1 resposta em texto (C-2): exigida para concluir o cadastro e para excluir. */
+export function hasRequiredPrompt(answers: readonly { kind: string }[]): boolean {
+  return answers.some((a) => a.kind === 'texto');
+}
+
+/** Pode excluir esta resposta sem ficar sem nenhuma em texto? */
+export function canDeletePrompt(
+  answers: readonly { id: string; kind: string }[],
+  id: string,
+): boolean {
+  return answers.some((a) => a.id !== id && a.kind === 'texto');
+}
+
+/** Move um item da lista (reordenar 1–3). Fora dos limites, devolve a lista igual. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to)
+    return [...list];
+  const out = [...list];
+  const [item] = out.splice(from, 1);
+  out.splice(to, 0, item as T);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Limite diário de curtidas (US-63)
+// ---------------------------------------------------------------------------
+export interface LikeQuota {
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_at: string;
+}
+
+export function quotaLabel(q: LikeQuota): string {
+  if (q.remaining <= 0) return 'Sem curtidas hoje';
+  return q.remaining === 1 ? '1 curtida hoje' : `${q.remaining} curtidas hoje`;
+}
+
+export function quotaA11y(q: LikeQuota): string {
+  if (q.remaining <= 0) return 'Você usou as curtidas de hoje. Elas voltam à meia-noite.';
+  return `Restam ${q.remaining} de ${q.limit} curtidas hoje. Passar não tem limite.`;
+}
+
+/** Depois de uma curtida aceita, sem esperar o servidor (o app recarrega o valor oficial). */
+export function consumeLike(q: LikeQuota): LikeQuota {
+  const used = Math.min(q.limit, q.used + 1);
+  return { ...q, used, remaining: Math.max(q.limit - used, 0) };
+}
+
+export const LIMIT_REACHED_TITLE = 'Você usou suas curtidas de hoje.';
+export const LIMIT_REACHED_TEXT = 'Elas voltam à meia-noite. Passar continua liberado.';
+
+// ---------------------------------------------------------------------------
+// Erros do servidor → pt-BR (neutros: nunca revelam regra de elegibilidade nem moderação)
+// ---------------------------------------------------------------------------
+/** Mensagem única para qualquer perfil indisponível (amizade, raio, bloqueio, conta…; QA #40 P2). */
+export const UNAVAILABLE_MESSAGE = 'Este perfil não está mais disponível.';
+
+const ERROR_COPY: Record<string, string> = {
+  prompt_required: 'Responda pelo menos uma pergunta do perfil.',
+  prompt_limit: `Você já tem ${MAX_PROMPTS} respostas. Troque ou exclua uma para responder outra.`,
+  prompt_duplicate: 'Você já respondeu essa pergunta. Escolha outra.',
+  answer_invalid: `A resposta precisa ter de ${PROMPT_ANSWER_MIN} a ${PROMPT_ANSWER_MAX} caracteres.`,
+  answer_not_allowed: 'Não use contatos, links, @ ou nomes de redes sociais. Combine pelo chat.',
+  answer_unavailable: 'Essa resposta não está mais disponível. Atualize a tela.',
+  question_unavailable: 'Essa pergunta não está mais disponível. Escolha outra.',
+  invalid_option: 'Escolha uma das opções da lista.',
+  height_invalid: `Informe a altura em centímetros, de ${HEIGHT_MIN} a ${HEIGHT_MAX}.`,
+  profession_invalid: `A profissão precisa ter de ${PROFESSION_MIN} a ${PROFESSION_MAX} caracteres.`,
+  food_profile_missing: 'Complete seus gostos gastronômicos primeiro.',
+  daily_like_limit: `${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`,
+  comment_invalid: `O comentário pode ter até ${LIKE_COMMENT_MAX} caracteres.`,
+  like_target_invalid: 'Essa parte do perfil não está mais disponível. Tente curtir outra.',
+  profile_unavailable: UNAVAILABLE_MESSAGE,
+  'target not available': UNAVAILABLE_MESSAGE,
+  'already interacted': UNAVAILABLE_MESSAGE,
+  'rate limit': 'Calma! Muitas ações em pouco tempo. Tente em um minuto.',
+};
+
+/** Código do servidor: a mensagem do biz_error ('prompt_limit') ou a de exceções conhecidas. */
+export function errorCode(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const e = error as { message?: unknown; code?: unknown };
+  if (e.code === '53400') return 'rate limit';
+  const msg = typeof e.message === 'string' ? e.message.trim() : '';
+  if (msg in ERROR_COPY) return msg;
+  return null;
+}
+
+/** Texto pt-BR para o erro; códigos desconhecidos caem no `fallback` (sem detalhes técnicos). */
+export function errorMessage(error: unknown, fallback: string): string {
+  const code = errorCode(error);
+  return code ? (ERROR_COPY[code] as string) : fallback;
+}
+
+export function isDailyLimit(error: unknown): boolean {
+  return errorCode(error) === 'daily_like_limit';
+}
+
+/** Erros que querem dizer "este perfil saiu do Descobrir" (tira o cartão da pilha). */
+export function isUnavailable(error: unknown): boolean {
+  const c = errorCode(error);
+  return c === 'target not available' || c === 'profile_unavailable' || c === 'already interacted';
+}

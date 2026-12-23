@@ -5,6 +5,7 @@
 import type { Candidate } from './discovery';
 import type { ConsentType } from './onboarding';
 import type { Gender } from './onboarding-rules';
+import type { PublicCard } from './profile-extras';
 import { supabase } from './supabase';
 
 async function uid(): Promise<string> {
@@ -68,8 +69,14 @@ export async function loadOwnSummary(): Promise<OwnSummary> {
  * quem vê: nome, idade, bio (se houver) e fotos. Motivos, distância e score dependem de quem vê, então ficam
  * de fora (nada inventado).
  */
-export function previewCandidate(s: OwnSummary): Candidate {
+export function previewCandidate(s: OwnSummary, card?: PublicCard | null): Candidate {
   return {
+    // M9-B: o card público vem do servidor (get_profile_card), com as mesmas regras de
+    // visibilidade de quem vê: campo oculto e conteúdo em análise não aparecem
+    intent: card?.intent ?? null,
+    details: card?.details ?? null,
+    prompts: card?.prompts ?? null,
+    photos: card?.photos ?? null,
     profile_id: s.profileId,
     display_name: s.displayName,
     age: s.age ?? 0,

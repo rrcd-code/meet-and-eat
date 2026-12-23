@@ -11,6 +11,7 @@ import PrivacyScreen from '@/app/privacy';
 import { deleteAccount } from '@/lib/chat';
 import * as onboarding from '@/lib/onboarding';
 import * as profile from '@/lib/profile';
+import { loadMyExtras, loadProfileCard } from '@/lib/profile-extras';
 import { PhotoUnreadableError } from '@/lib/photo-bytes';
 import { pickProfilePhoto } from '@/lib/photos';
 
@@ -62,6 +63,10 @@ jest.mock('@/lib/profile', () => ({
   countBlocked: jest.fn(),
   saveAbout: jest.fn(),
 }));
+jest.mock('@/lib/profile-extras', () => ({
+  loadMyExtras: jest.fn(),
+  loadProfileCard: jest.fn(),
+}));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth', () => ({ signOut: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/chat', () => ({ deleteAccount: jest.fn() }));
@@ -96,6 +101,15 @@ beforeEach(() => {
   ob.signedPhotoUrl.mockResolvedValue('file:///sintetico.jpg');
   mockPrevent.active = false;
   mockPrevent.cb = undefined;
+  jest.mocked(loadMyExtras).mockRejectedValue(new Error('sem rede'));
+  jest.mocked(loadProfileCard).mockImplementation(async (id: string) => ({
+    profile_id: id,
+    display_name: 'Pessoa Teste',
+    intent: null,
+    details: {},
+    prompts: [],
+    photos: [],
+  }));
 });
 
 describe('Perfil próprio (UX-3)', () => {
