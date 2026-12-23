@@ -174,7 +174,7 @@ O banco de dados está planejado no Brasil (São Paulo). Alguns prestadores (e-m
 | Contador diário de curtidas | Uma linha por dia de uso, guardada até a exclusão da conta (sem limpeza periódica) | **[LACUNA L-33]** |
 | Restrições alimentares | Até a exclusão da conta ou a retirada da autorização (são apagadas) | Implementado · `onboarding`, UX-3 |
 | Localização aproximada | Só a última posição; sem histórico | Implementado |
-| Curtidas com comentário | Somem junto com a curtida (desfazer) ou com a exclusão de qualquer das duas contas | Implementado · `like_comments` (cascata) **[LACUNA L-34]** |
+| Curtidas com comentário | Somem junto com a curtida (desfazer), quando qualquer das duas pessoas bloqueia a outra (`blocks_remove_like_comments`) ou com a exclusão de qualquer das duas contas | Implementado · `like_comments` (cascata), `m9a1_profiles_likes` **[LACUNA L-34]** |
 | Mensagens do chat | Até a exclusão da conta; ao excluir, o match e a conversa somem também para a outra pessoa (D-08) | Implementado |
 | Mensagens de match desfeito | Ficam guardadas, fechadas para os dois | **[LACUNA L-12 · OQ-17]** |
 | Jogo de perguntas | Apagado para os dois ao desfazer o match, bloquear ou excluir a conta; jogo que venceu sem as duas respostas é apagado 30 dias depois do prazo | Implementado · `m9a2_icebreaker_game` (`matches_delete_games_on_close`, `purge_expired`) **[LACUNA L-35]** |

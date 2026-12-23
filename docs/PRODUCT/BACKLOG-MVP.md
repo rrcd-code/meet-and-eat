@@ -254,10 +254,10 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.
 - GK36-3 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): `ReportSurprise` — `h2` aninhado sob `h3` e o foco não volta a "Moderar a surpresa atual" ao fechar. A conferir.
 - GK36-5 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589), nit): admin que também é dono/gerente vê botões de decisão e cada leitura grava `surprises_listed` — documentar se intencional. **PO**.
-- GK42-1 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): mapeamento para `p_kind`/`p_author` sem teste unitário com `supabase.rpc` mockado.
-- GK42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".
-- GK42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.
-- GK42-4 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): texto visível "Liberar" igual para aprovar conteúdo e encerrar revisão.
+- QA42-1 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): mapeamento para `p_kind`/`p_author` sem teste unitário com `supabase.rpc` mockado.
+- QA42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".
+- QA42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.
+- QA42-4 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): texto visível "Liberar" igual para aprovar conteúdo e encerrar revisão.
 - GK42-5 ([GK #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981121286)): a fila lista `resposta` sem filtrar `answer_kind` — tratar se o áudio voltar (D-23). OPEN QUESTION do autor: ocultar o jogo inteiro pela denúncia (a cópia não traz id do jogo) e fila sem nome da conta. **PO**.
 
 ### Banco / backend

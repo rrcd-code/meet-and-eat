@@ -55,7 +55,7 @@ Preço: `[a confirmar — o piloto foi descrito como gratuito; o app não tem co
 
 ## 6. Segurança, denúncia e bloqueio
 
-- Você pode **bloquear** qualquer pessoa: ela deixa de aparecer para você e você para ela, o match é encerrado e o jogo de perguntas do match é apagado.
+- Você pode **bloquear** qualquer pessoa: ela deixa de aparecer para você e você para ela, o match é encerrado, o jogo de perguntas do match é apagado e as curtidas com comentário entre vocês dois somem.
 - Você pode **denunciar** um perfil (inclusive um comentário de curtida), uma conversa, uma resposta do jogo, uma surpresa ou algo que aconteceu num encontro. A denúncia é analisada manualmente pela moderação. Quem denunciou não é revelado a quem foi denunciado.
 - Ao denunciar, uma cópia do conteúdo (mensagens, perfil, respostas reveladas do jogo ou a surpresa) é guardada como evidência, só para a moderação. Se for denunciar, faça isso **antes** de bloquear, porque o bloqueio apaga o jogo.
 - Há limite diário de denúncias por pessoa.
