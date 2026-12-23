@@ -19,8 +19,8 @@ begin
      or exists (select 1 from public.restaurant_covers) then
     raise exception 'upgrade M10: tabelas novas deveriam começar vazias';
   end if;
-  if not exists (select 1 from storage.buckets where id = 'restaurant-covers' and public) then
-    raise exception 'upgrade M10: bucket restaurant-covers ausente';
+  if not exists (select 1 from storage.buckets where id = 'restaurant-covers' and not public) then
+    raise exception 'upgrade M10: bucket restaurant-covers ausente ou público';
   end if;
 
   -- usuário 1: tudo que veio antes conta como não lido (2 mensagens do outro), jogo pendente não aparece para ele

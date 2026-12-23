@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(113);
+select plan(124);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A, B, C, D usuários (A–B e A–C com match; D de fora) · O dono e G gerente e F funcionário do R1 · O2 dono do R2
@@ -64,8 +64,10 @@ select ok(not exists (select 1 from pg_publication_tables where schemaname = 'pu
                   and tablename = 'match_signals')),
   'Realtime: só o sinal entra na publicação; jogo, marcas de leitura e capas não');
 select results_eq($$ select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'restaurant-covers' $$,
-  $$ values (true, 5242880::bigint, array['image/jpeg', 'image/png', 'image/webp']) $$,
-  'bucket restaurant-covers: leitura pública, 5 MB, JPEG/PNG/WebP');
+  $$ values (false, 5242880::bigint, array['image/jpeg', 'image/png', 'image/webp']) $$,
+  'bucket restaurant-covers: privado (leitura pela RLS), 5 MB, JPEG/PNG/WebP');
+select is((select data_type::text from information_schema.columns where table_schema = 'public' and table_name = 'match_signals'
+  and column_name = 'id'), 'uuid', 'id do sinal é uuid aleatório (não revela volume da plataforma)');
 
 -- ---------------------------------------------------------------- lidas / não lidas (M10A-01)
 set local role authenticated;
@@ -268,13 +270,21 @@ select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 select is(public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg', 'gerente troca e recebe a anterior');
+-- DELETE direto exige o GUC do Storage (como nas suítes 02/07/09); a política vale do mesmo jeito
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+select set_config('storage.allow_delete_query', 'true', true);
+select lives_ok($$ delete from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000003.png' $$, 'funcionário tenta apagar arquivo fora de uso');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+select lives_ok($$ delete from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000003.png' $$, 'dono de outro restaurante tenta apagar');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select lives_ok($$ delete from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg' $$, 'dono tenta apagar a capa em uso');
+select lives_ok($$ delete from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg' $$, 'dono apaga a antiga');
 reset role;
--- o Storage hospedado/local recusa DELETE direto (só pela API, que aplica a política); conferimos a regra da política
-select results_eq($$ select private.restaurant_cover_in_use('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), private.restaurant_cover_in_use('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg') $$,
-  $$ values (true, false) $$, 'capa em uso não pode ser apagada; a antiga, fora de uso, pode');
-select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
-    and policyname = 'restaurant_covers_delete' and cmd = 'DELETE' and qual like '%restaurant_cover_in_use%'
-    and qual like '%can_edit_menu%'), 'política de DELETE: dono/gerente/admin e só arquivo fora de uso');
+select results_eq($$ select name from storage.objects where bucket_id = 'restaurant-covers' and name like 'c1100000-0000-4000-8000-000000000001/%' order by name $$,
+  $$ values ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000003.png') $$, 'só o dono/gerente apaga, e só arquivo fora de uso');
 select ok(not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
     and policyname like 'restaurant_covers%' and cmd = 'UPDATE'), 'sem política de UPDATE (sem sobrescrever)');
 insert into public.restaurant_covers (restaurant_id, path) values ('c1100000-0000-4000-8000-000000000002', 'c1100000-0000-4000-8000-000000000002/c1200000-0000-4000-8000-000000000004.jpg'), ('c1100000-0000-4000-8000-000000000003', 'c1100000-0000-4000-8000-000000000003/c1200000-0000-4000-8000-000000000005.jpg');
@@ -287,6 +297,8 @@ select throws_ok($$ select * from public.get_restaurant_covers(array(select gen_
 select is((select cover_path from public.get_match_restaurants((select id from ref where k = 'ac')) where restaurant_id = 'c1100000-0000-4000-8000-000000000001'), 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg',
   'restaurantes do match trazem a capa');
 select throws_ok($$ select * from public.restaurant_covers $$, '42501', null, 'sem leitura direta da tabela de capas');
+select results_eq($$ select name from storage.objects where bucket_id = 'restaurant-covers' order by name $$,
+  $$ values ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), ('c1100000-0000-4000-8000-000000000002/c1200000-0000-4000-8000-000000000004.jpg') $$, 'usuário só alcança arquivos que são capa atual de restaurante ativo (sem órfão, sem inativo)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select results_eq($$ select cover_path, cover_hidden, cover_hidden_reason from public.get_operator_restaurants() where restaurant_id = 'c1100000-0000-4000-8000-000000000001' $$,
@@ -307,6 +319,12 @@ select is(public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', nu
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
 select is((select count(*)::int from public.get_restaurant_covers(array['c1100000-0000-4000-8000-000000000001']::uuid[])), 0, 'app: capa oculta some');
+select is((select count(*)::int from storage.objects where bucket_id = 'restaurant-covers' and name like 'c1100000-0000-4000-8000-000000000001/%'), 0,
+  'arquivo da capa oculta fica inalcançável na hora (sem depender de apagar)');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select is((select count(*)::int from storage.objects where bucket_id = 'restaurant-covers' and name = 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), 1,
+  'o restaurante ainda vê o próprio arquivo (para apagar)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
 select results_eq($$ select cover_path, cover_hidden_reason from public.admin_list_restaurants() where restaurant_id = 'c1100000-0000-4000-8000-000000000001' $$,
@@ -317,12 +335,24 @@ select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-0000000
 select lives_ok($$ insert into storage.objects (bucket_id, name, metadata) values ('restaurant-covers', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000006.jpg', '{"size":20480}') $$,
   'depois de reexibir, envia de novo');
 select is(public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000006.jpg'), null::text, 'e define a nova capa');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
+select results_eq($$ select name from storage.objects where bucket_id = 'restaurant-covers' and name like 'c1100000-0000-4000-8000-000000000001/%' $$,
+  $$ values ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000006.jpg') $$, 'depois da troca, só a capa nova é alcançável');
+set local role anon;
+select is((select count(*)::int from storage.objects where bucket_id = 'restaurant-covers'), 0, 'anon não alcança nenhuma capa');
 reset role;
 select results_eq($$ select action, actor_id from public.audit_log where entity = 'restaurants' and entity_id = 'c1100000-0000-4000-8000-000000000001' and action like 'restaurant_cover%' order by id $$,
   $$ values ('restaurant_cover_set'::text, 'c1000000-0000-4000-8000-000000000001'::uuid), ('restaurant_cover_set', 'c1000000-0000-4000-8000-000000000002'), ('restaurant_cover_hidden', 'c1000000-0000-4000-8000-000000000009'),
     ('restaurant_cover_unhidden', 'c1000000-0000-4000-8000-000000000009'), ('restaurant_cover_set', 'c1000000-0000-4000-8000-000000000001') $$, 'toda troca da capa é auditada (no-op não)');
 select is((select (metadata->>'photo_removed')::boolean from public.audit_log where action = 'restaurant_cover_hidden' and entity_id = 'c1100000-0000-4000-8000-000000000001'), true,
   'auditoria da ocultação registra a remoção');
+select results_eq($$ select metadata->>'old_path', metadata->>'new_path' from public.audit_log
+    where entity_id = 'c1100000-0000-4000-8000-000000000001' and action in ('restaurant_cover_set', 'restaurant_cover_removed') order by id $$,
+  $$ values (null::text, 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg'::text), ('c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000001.jpg', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg'), (null, 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000006.jpg') $$,
+  'auditoria da capa grava o caminho anterior e o novo');
+select is((select metadata->>'path' from public.audit_log where action = 'restaurant_cover_hidden' and entity_id = 'c1100000-0000-4000-8000-000000000001'),
+  'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg', 'auditoria da ocultação grava o caminho retirado');
 
 -- ---------------------------------------------------------------- "Confirme sua intenção" uma vez só (D-24)
 set local role authenticated;

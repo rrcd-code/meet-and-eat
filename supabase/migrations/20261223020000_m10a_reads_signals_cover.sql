@@ -131,10 +131,11 @@ grant execute on function public.get_my_matches() to authenticated;
 --    NÃO emite sinal; por isso a resposta pendente de revisão (que não revela) é igual, também no tempo, à de
 --    quem ainda não respondeu, e a primeira resposta normal (que também não revela) não avisa nada ao outro.
 --    Uma linha por (match, tipo), atualizada a cada evento: tamanho limitado, sem rotina de limpeza.
---    Chave numérica: um DELETE (cascata) no Realtime só leva a chave primária, sem o match_id.
+--    Chave uuid aleatória (QA #47 P3-3): o payload do Realtime não revela volume da plataforma (um contador
+--    global revelaria), e um DELETE em cascata — que o Realtime manda a todos, sem RLS — só leva esse uuid.
 -- ---------------------------------------------------------------------------
 create table public.match_signals (
-  id bigint generated always as identity primary key,
+  id uuid primary key default gen_random_uuid(),
   match_id uuid not null references public.matches (id) on delete cascade,
   kind text not null check (kind in ('mensagem', 'jogo')),
   seq bigint not null default 1,
@@ -215,10 +216,12 @@ create trigger icebreaker_games_signal_update
   execute function private.on_game_signal();
 
 -- ---------------------------------------------------------------------------
--- 3. Foto de capa do restaurante (M10A-03). Bucket próprio, leitura pública (mesma exceção do cardápio,
---    OQ-D18-04), caminho <restaurant_id>/<uuid>.<ext>. Escrita: dono/gerente do restaurante ativo (ou admin),
---    sempre pela RPC auditada. Admin oculta: a capa sai na hora e o restaurante não põe outra até o admin reexibir.
---    Tabela sem leitura direta: o app e o painel recebem o caminho pelas RPCs.
+-- 3. Foto de capa do restaurante (M10A-03). Bucket próprio PRIVADO (QA #47 P3-2): leitura pela API autenticada
+--    (RLS a cada pedido), e só do arquivo que é a capa atual de um restaurante ativo e não oculta. Capa trocada,
+--    removida, oculta pelo admin ou arquivo enviado e nunca usado ficam inalcançáveis para quem não é do
+--    restaurante na hora, sem depender de o painel apagar o arquivo. Caminho <restaurant_id>/<uuid>.<ext>.
+--    Escrita: dono/gerente do restaurante ativo (ou admin), sempre pela RPC auditada. Admin oculta: a capa sai na
+--    hora e o restaurante não põe outra até o admin reexibir. Tabela sem leitura direta: o caminho vem pelas RPCs.
 -- ---------------------------------------------------------------------------
 create table public.restaurant_covers (
   restaurant_id uuid primary key references public.restaurants (id) on delete cascade,
@@ -242,7 +245,7 @@ alter table public.restaurant_covers enable row level security;
 revoke all on public.restaurant_covers from anon, authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('restaurant-covers', 'restaurant-covers', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+values ('restaurant-covers', 'restaurant-covers', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do nothing;
 
 -- Caminho válido, restaurante existe, capa não está oculta pelo admin, e quem chama edita o restaurante
@@ -279,6 +282,28 @@ $$;
 
 revoke all on function private.restaurant_cover_in_use(text) from public, anon;
 grant execute on function private.restaurant_cover_in_use(text) to authenticated;
+
+-- Arquivo que é a capa atual (não oculta) de um restaurante ativo: qualquer pessoa logada pode baixar
+create function private.can_read_restaurant_cover(p_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.restaurant_covers c
+    join public.restaurants r on r.id = c.restaurant_id and r.status = 'active'
+    where c.path = p_name and c.hidden_at is null
+  );
+$$;
+
+revoke all on function private.can_read_restaurant_cover(text) from public, anon;
+grant execute on function private.can_read_restaurant_cover(text) to authenticated;
+
+create policy restaurant_covers_select_current on storage.objects
+  for select to authenticated
+  using (bucket_id = 'restaurant-covers' and private.can_read_restaurant_cover(name));
 
 create policy restaurant_covers_insert on storage.objects
   for insert to authenticated
@@ -340,7 +365,7 @@ begin
     where restaurant_id = p_restaurant_id;
   insert into public.audit_log (actor_id, action, entity, entity_id, metadata)
     values (v_uid, case when p_path is null then 'restaurant_cover_removed' else 'restaurant_cover_set' end,
-      'restaurants', p_restaurant_id::text, '{}'::jsonb);
+      'restaurants', p_restaurant_id::text, jsonb_build_object('old_path', c.path, 'new_path', p_path));
   return c.path;
 end;
 $$;
@@ -349,7 +374,7 @@ revoke all on function public.restaurant_set_cover(uuid, text) from public, anon
 grant execute on function public.restaurant_set_cover(uuid, text) to authenticated;
 
 -- Admin oculta (com motivo; tira a capa e bloqueia nova até reexibir) ou reexibe (libera nova capa; a antiga não
--- volta). Devolve o caminho retirado (o painel do admin apaga o arquivo, que é público). Auditado.
+-- volta). Devolve o caminho retirado (o arquivo já fica inalcançável para o app; o painel pode apagá-lo pela API do Storage). Auditado.
 create function public.admin_moderate_restaurant_cover(p_restaurant_id uuid, p_hidden boolean, p_reason text default null)
 returns text
 language plpgsql
@@ -380,7 +405,7 @@ begin
     v_old := null;
   end if;
   perform private.admin_audit(case when p_hidden then 'restaurant_cover_hidden' else 'restaurant_cover_unhidden' end,
-    'restaurants', p_restaurant_id::text, jsonb_build_object('reason', v_reason, 'photo_removed', v_old is not null));
+    'restaurants', p_restaurant_id::text, jsonb_build_object('reason', v_reason, 'photo_removed', v_old is not null, 'path', v_old));
   return v_old;
 end;
 $$;
