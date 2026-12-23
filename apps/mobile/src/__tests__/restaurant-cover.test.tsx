@@ -41,12 +41,31 @@ beforeEach(() => {
   mockPublic.mockReset();
 });
 
-describe('link assinado curto (GK #47 P3-3)', () => {
-  it('TTL de 60 s (≤ 10 min) e renovação 5 s antes de vencer', () => {
+describe('link assinado curto (M10A-03: ≤ 60 s)', () => {
+  it('TTL ≤ 60 s (M10A-03) e renovação antes de vencer', () => {
     expect(COVER_URL_TTL_S).toBe(60);
-    expect(COVER_URL_TTL_S).toBeLessThanOrEqual(600);
+    expect(COVER_URL_TTL_S).toBeLessThanOrEqual(60);
     expect(coverRefreshDelay(1_060_000, 1_000_000)).toBe(55_000);
     expect(coverRefreshDelay(1_000_000, 1_000_000)).toBe(0);
+    expect(coverRefreshDelay(COVER_URL_TTL_S * 1000, 0)).toBeLessThan(COVER_URL_TTL_S * 1000);
+  });
+
+  it('cada link pedido vale ≤ 60 s; a renovação acontece antes de vencer; oculta some em ≤ 60 s', async () => {
+    jest.useFakeTimers();
+    mockSign
+      .mockResolvedValueOnce(signed(1))
+      .mockResolvedValueOnce({ data: null, error: new Error('Object not found') })
+      .mockResolvedValue({ data: null, error: new Error('Object not found') });
+    await render(<RestaurantCover id="r1" coverPath={PATH} testID="c" />);
+    await act(async () => {});
+    expect(photo()).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(COVER_URL_TTL_S * 1000 - 1); // ainda dentro da validade
+    });
+    // renovou antes de o 1º link vencer; recusada (oculta): a foto saiu da tela dentro dos 60 s
+    expect(mockSign).toHaveBeenCalledTimes(2);
+    expect(photo()).toBeNull();
+    for (const call of mockSign.mock.calls) expect(call[2]).toBeLessThanOrEqual(60);
   });
 
   it('assina no bucket privado restaurant-covers; nunca usa URL pública', async () => {

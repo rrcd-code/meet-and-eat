@@ -8,8 +8,9 @@ import { supabase } from './supabase';
 
 export const COVER_BUCKET = 'restaurant-covers';
 /**
- * Validade do link assinado: 60 s (DECISION-LOG M10A-03 "≤ 60 s"; dentro do teto de 10 min do
- * GK #47 P3-3). Uma capa ocultada pelo admin deixa de ser assinável na hora e some no próximo ciclo.
+ * Validade do link assinado: 60 s — critério M10A-03 (DECISION-LOG): link assinado curto, ≤ 60 s.
+ * Renovado 5 s antes de vencer; a capa ocultada pelo admin deixa de ser assinável na hora e some
+ * da tela em até 60 s (próxima renovação recusada). O cache só em memória não muda isso.
  */
 export const COVER_URL_TTL_S = 60;
 /** Renova um pouco antes de vencer, para a imagem nunca ficar com link vencido. */
