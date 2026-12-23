@@ -1053,6 +1053,11 @@ begin
     end if;
     v_text := case when p_author = m.user_a then g.answer_a else g.answer_b end;
     if v_text is null then perform private.biz_error('content_unavailable'); end if;
+    -- aprovar o que não está pendente nem oculto não é ação (sem auditoria falsa — QA #41 P3)
+    if not p_hide and not (case when p_author = m.user_a then g.answer_a_pending or g.answer_a_hidden_at is not null
+                           else g.answer_b_pending or g.answer_b_hidden_at is not null end) then
+      perform private.biz_error('content_unavailable');
+    end if;
     if p_author = m.user_a then
       update public.icebreaker_games set answer_a_pending = false,
         answer_a_hidden_at = case when p_hide then now() end where id = g.id;

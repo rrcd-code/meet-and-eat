@@ -1,4 +1,7 @@
-// Validação do áudio do perfil sem transcodificar (D-21 US-53, D21-05). Lê o contêiner MP4/M4A:
+// Validação do áudio do perfil sem transcodificar (D-21 US-53, D21-05). MODELO ESTRITO (QA #41): só o formato
+// que o app grava é aceito — lista fechada de caixas em cada nível (sem fragmentos, sem 2ª faixa, 1 único mdat,
+// edição só de priming), o mdat é inteiramente coberto pelos blocos do stsz/stco (nenhum byte escondido) e a
+// duração vem do nº de quadros × 1024 ÷ taxa do AudioSpecificConfig. Detalhes:
 // ftyp (M4A/isom/mp42), uma única faixa `soun` com entrada `mp4a` (AAC-LC, esds OTI 0x40), 1 canal,
 // 44,1 ou 48 kHz; durações de mvhd, mdhd e da tabela de amostras (stts) e duração real (nº de quadros × 1024 ÷ taxa);
 // stsz com o mesmo nº de amostras do stts; blocos (stco/co64 + stsc + stsz) dentro do mdat.
@@ -19,8 +22,23 @@ export const AUDIO_LIMITS = {
   maxKbps: 160,
   sampleRates: [44100, 48000],
   maxEntries: 1_000_000,
-  maxMdat: 4,
+  maxPrimingSamples: 4096,
 } as const;
+
+// Caixas permitidas em cada nível (o resto é recusado: moof, mfra, mvex, sidx, uuid, stss…)
+const ALLOWED: Record<string, ReadonlySet<string>> = {
+  top: new Set(['ftyp', 'moov', 'mdat', 'free', 'skip']),
+  moov: new Set(['mvhd', 'trak', 'udta', 'free', 'skip']),
+  trak: new Set(['tkhd', 'edts', 'mdia', 'udta']),
+  edts: new Set(['elst']),
+  mdia: new Set(['mdhd', 'hdlr', 'minf']),
+  minf: new Set(['smhd', 'dinf', 'stbl']),
+  stbl: new Set(['stsd', 'stts', 'stsc', 'stsz', 'stco', 'co64', 'sgpd', 'sbgp']),
+};
+
+function allowOnly(boxes: Box[], level: string): void {
+  for (const b of boxes) if (!ALLOWED[level].has(b.type)) throw new Invalid(`box_not_allowed:${level}/${b.type}`);
+}
 
 // Índices de frequência do AudioSpecificConfig (ISO 14496-3)
 const ASC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
@@ -130,24 +148,39 @@ function checkEsds(r: Reader, esds: Box): number {
   if (r.u8(dc.body) !== 0x40) throw new Invalid('codec_not_aac');
   const dsi = descriptor(r, dc.body + 13, dc.next);
   if (dsi.tag !== 0x05) throw new Invalid('esds_dsi');
-  if (dsi.next - dsi.body < 2) throw new Invalid('esds_asc');
-  const bits = (r.u8(dsi.body) << 24) | (r.u8(dsi.body + 1) << 16) | ((dsi.next - dsi.body > 2 ? r.u8(dsi.body + 2) : 0) << 8)
-    | (dsi.next - dsi.body > 3 ? r.u8(dsi.body + 3) : 0);
+  const len = dsi.next - dsi.body;
+  if (len < 2) throw new Invalid('esds_asc');
+  const byte = (i: number) => (i < len ? r.u8(dsi.body + i) : 0);
+  const bits = ((byte(0) << 24) | (byte(1) << 16) | (byte(2) << 8) | byte(3)) >>> 0;
   const aot = (bits >>> 27) & 0x1f;
   if (aot !== 2) throw new Invalid('codec_not_aac_lc');
   const index = (bits >>> 23) & 0x0f;
   let rate: number;
   let channel: number;
+  // bit a bit depois de objeto (5) e índice (4)
+  let pos = 9;
+  const take = (n: number): number => {
+    let v = 0;
+    for (let k = 0; k < n; k++, pos++) v = (v << 1) | ((byte(pos >> 3) >> (7 - (pos & 7))) & 1);
+    return v;
+  };
   if (index === 0x0f) {
-    // frequência explícita (24 bits) — aceita só se for uma das taxas permitidas
-    if (dsi.next - dsi.body < 5) throw new Invalid('esds_asc');
-    rate = ((bits >>> 0) & 0x7fffff) * 2 + (r.u8(dsi.body + 4) >> 7);
-    channel = (r.u8(dsi.body + 4) >> 3) & 0x0f;
+    rate = take(24); // frequência explícita — só vale se for uma das taxas permitidas
   } else {
     rate = ASC_RATES[index] ?? 0;
-    channel = (bits >>> 19) & 0x0f;
   }
+  channel = take(4);
   if (channel !== 1) throw new Invalid('asc_channels');
+  // GASpecificConfig: quadro de 1024 (sem 960), sem core coder, sem extensão
+  if (take(1) !== 0) throw new Invalid('asc_frame_length');
+  if (take(1) !== 0 || take(1) !== 0) throw new Invalid('asc_extension');
+  // o resto só pode ser a extensão de sincronismo que declara SBR AUSENTE (0x2b7, objeto 5, flag 0 — ffmpeg)
+  const usedBytes = Math.ceil(pos / 8);
+  if (len > usedBytes) {
+    const rest = len - usedBytes;
+    pos = usedBytes * 8;
+    if (rest !== 3 || take(11) !== 0x2b7 || take(5) !== 5 || take(1) !== 0) throw new Invalid('asc_sbr_or_extension');
+  }
   return rate;
 }
 
@@ -160,7 +193,7 @@ export function validateM4a(bytes: Uint8Array, limits = AUDIO_LIMITS): AudioChec
     if (bytes.length > limits.maxBytes) return { ok: false, code: 'audio_too_large', detail };
     return { ok: false, code: 'audio_invalid', detail };
   }
-  const { realSec, sttsSec, mdhdSec, mvhdSec, sampleRate, audioKbps } = parsed;
+  const { realSec, sttsSec, mdhdSec, mvhdSec, sampleRate, audioKbps, editSec } = parsed;
   // a duração real vem da tabela de amostras: mvhd adulterado não esconde um arquivo longo
   if (realSec > limits.maxSec || sttsSec > limits.maxSec) return { ok: false, code: 'audio_too_long', detail: `${realSec}s` };
   if (realSec < limits.minSec) return { ok: false, code: 'audio_too_short', detail: `${realSec}s` };
@@ -169,6 +202,7 @@ export function validateM4a(bytes: Uint8Array, limits = AUDIO_LIMITS): AudioChec
     ['mvhd', mvhdSec],
     ['mdhd', mdhdSec],
     ['stts', sttsSec],
+    ['elst', editSec ?? realSec],
   ] as const) {
     if (Math.abs(d - realSec) > limits.toleranceSec) return { ok: false, code: 'audio_invalid', detail: `duration_mismatch:${name}` };
   }
@@ -184,26 +218,51 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   const r = new Reader(bytes);
   const top = children(r, 0, bytes.length);
   if (top.length === 0 || top[0].type !== 'ftyp') throw new Invalid('ftyp_first');
+  allowOnly(top, 'top');
+  if (top.filter((x) => x.type === 'ftyp').length !== 1) throw new Invalid('box_count:ftyp');
   const ftyp = top[0];
   const brands = [fourcc(bytes, ftyp.payload)];
   for (let p = ftyp.payload + 8; p + 4 <= ftyp.end; p += 4) brands.push(fourcc(bytes, p));
   if (!brands.some((b) => BRANDS.includes(b))) throw new Invalid('brand');
   const moov = only(top, 'moov');
-  const mdats = top.filter((x) => x.type === 'mdat');
-  if (mdats.length === 0) throw new Invalid('mdat_missing');
-  if (mdats.length > limits.maxMdat) throw new Invalid('mdat_count');
+  const mdat = only(top, 'mdat'); // um único mdat
 
   const moovKids = children(r, moov.payload, moov.end);
+  allowOnly(moovKids, 'moov');
   const mvhd = headerDuration(r, only(moovKids, 'mvhd'));
   const trak = only(moovKids, 'trak'); // uma única faixa
-  const mdia = only(children(r, trak.payload, trak.end), 'mdia');
+  const trakKids = children(r, trak.payload, trak.end);
+  allowOnly(trakKids, 'trak');
+  const mdia = only(trakKids, 'mdia');
   const mdiaKids = children(r, mdia.payload, mdia.end);
+  allowOnly(mdiaKids, 'mdia');
   const mdhd = headerDuration(r, only(mdiaKids, 'mdhd'));
   const hdlr = only(mdiaKids, 'hdlr');
   if (fourcc(bytes, hdlr.payload + 8) !== 'soun') throw new Invalid('not_audio');
   const minf = only(mdiaKids, 'minf');
-  const stbl = only(children(r, minf.payload, minf.end), 'stbl');
+  const minfKids = children(r, minf.payload, minf.end);
+  allowOnly(minfKids, 'minf');
+  const stbl = only(minfKids, 'stbl');
   const st = children(r, stbl.payload, stbl.end);
+  allowOnly(st, 'stbl');
+
+  // edição: no máximo 1 entrada, taxa 1, só pulando o priming do codificador (ffmpeg grava assim)
+  const edts = trakKids.filter((x) => x.type === 'edts');
+  if (edts.length > 1) throw new Invalid('box_count:edts');
+  let editSec: number | null = null;
+  if (edts.length === 1) {
+    const ek = children(r, edts[0].payload, edts[0].end);
+    allowOnly(ek, 'edts');
+    const elst = only(ek, 'elst');
+    const v = r.u8(elst.payload);
+    if (r.u32(elst.payload + 4) !== 1) throw new Invalid('elst_entries');
+    const e = elst.payload + 8;
+    const segment = v === 1 ? r.u64(e) : r.u32(e);
+    const mediaTime = v === 1 ? r.u64(e + 8) : r.u32(e + 4);
+    const rate = r.u32(e + (v === 1 ? 16 : 8));
+    if (rate !== 0x00010000 || mediaTime > limits.maxPrimingSamples) throw new Invalid('elst_not_priming');
+    editSec = segment / mvhd.timescale;
+  }
 
   // stsd: 1 entrada mp4a, mono, 44,1/48 kHz, esds AAC-LC
   const stsd = only(st, 'stsd');
@@ -224,14 +283,17 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   if (sttsN > limits.maxEntries) throw new Invalid('stts_entries');
   let frames = 0;
   let deltas = 0;
+  let odd = 0;
   for (let i = 0; i < sttsN; i++) {
     const count = r.u32(stts.payload + 8 + i * 8);
     frames += count;
     const delta = r.u32(stts.payload + 12 + i * 8);
-    // AAC-LC: cada quadro tem 1024 amostras (no timescale = taxa)
-    if (delta !== 1024) throw new Invalid('stts_delta');
+    // AAC-LC: quadros de 1024 amostras; o codificador pode encurtar o 1º/último (priming/fim) — no máx. 2 quadros
+    if (delta < 1 || delta > 1024) throw new Invalid('stts_delta');
+    if (delta !== 1024) odd += count;
     deltas += count * delta;
   }
+  if (odd > 2) throw new Invalid('stts_delta');
   if (frames === 0 || frames > limits.maxEntries) throw new Invalid('stts_frames');
 
   // stsz: mesmo nº de amostras
@@ -259,7 +321,8 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
     first: r.u32(stsc.payload + 8 + i * 12),
     perChunk: r.u32(stsc.payload + 12 + i * 12),
   });
-  const ranges = mdats.map((m) => [m.payload, m.end] as const);
+  if (audioBytes !== mdat.end - mdat.payload) throw new Invalid('mdat_not_covered'); // nenhum byte escondido
+  let expected = mdat.payload; // blocos em ordem, encostados, cobrindo o mdat inteiro
   let sample = 0;
   let runIdx = 0;
   if (run(0).first !== 1) throw new Invalid('stsc_first');
@@ -272,7 +335,8 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
       size += sizeOf(sample++);
     }
     const start = offset(c - 1);
-    if (!ranges.some(([a, b]) => start >= a && start + size <= b)) throw new Invalid('chunk_outside_mdat');
+    if (start !== expected || start + size > mdat.end) throw new Invalid('chunk_outside_mdat');
+    expected = start + size;
   }
   if (sample !== count) throw new Invalid('stsc_samples');
 
@@ -283,5 +347,6 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
     sttsSec: deltas / mdhd.timescale,
     mdhdSec: mdhd.duration / mdhd.timescale,
     mvhdSec: mvhd.duration / mvhd.timescale,
+    editSec,
   };
 }

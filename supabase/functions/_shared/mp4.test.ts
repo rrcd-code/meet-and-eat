@@ -2,6 +2,7 @@
 // real nem dados pessoais). Rodam no Node 22+:
 //   node --experimental-strip-types --test supabase/functions/_shared/mp4.test.ts
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { validateM4a } from './mp4.ts';
 
@@ -30,15 +31,26 @@ type Opts = {
   sttsDelta?: number;
   extraMdats?: number;
   padBytes?: number; // caixa 'free' depois do mdat
+  sttsLast?: number; // delta do último quadro (fim real do áudio)
+  sttsOdd?: number; // nº de quadros com delta 512
+  mdatExtra?: number; // bytes no mdat fora dos blocos do stsz
+  trailing?: number; // bytes soltos depois do mdat
+  elst?: { entries?: number; mediaTime?: number; seconds?: number };
+  mvex?: boolean;
+  moof?: boolean;
+  frame960?: boolean;
+  sbrSync?: 0 | 1; // extensão de sincronismo 0x2b7 com sbrPresentFlag
 };
 
 const ASC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
-function asc(aot: number, rate: number, channels: number, explicit?: number): number[] {
+function asc(aot: number, rate: number, channels: number, explicit?: number, frame960 = false, sbrSync?: 0 | 1): number[] {
   let bits = aot.toString(2).padStart(5, '0');
   if (explicit !== undefined) bits += '1111' + explicit.toString(2).padStart(24, '0');
   else bits += ASC_RATES.indexOf(rate).toString(2).padStart(4, '0');
   bits += channels.toString(2).padStart(4, '0');
+  bits += (frame960 ? '1' : '0') + '00';
   bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, '0');
+  if (sbrSync !== undefined) bits += ('01010110111' + '00101' + String(sbrSync)).padEnd(24, '0');
   return Array.from({ length: bits.length / 8 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2));
 }
 
@@ -74,7 +86,7 @@ function buildM4a(o: Opts = {}): Uint8Array {
     desc(0x03, [
       ...u16(1),
       0,
-      ...desc(0x04, [o.oti ?? 0x40, 0x15, 0, 0, 0, ...u32(64000), ...u32(64000), ...desc(0x05, asc(o.aot ?? 2, o.ascRate ?? sr, o.ascChannels ?? 1, o.ascExplicit))]),
+      ...desc(0x04, [o.oti ?? 0x40, 0x15, 0, 0, 0, ...u32(64000), ...u32(64000), ...desc(0x05, asc(o.aot ?? 2, o.ascRate ?? sr, o.ascChannels ?? 1, o.ascExplicit, o.frame960, o.sbrSync))]),
     ]),
   );
   const mp4a = box(
@@ -89,7 +101,12 @@ function buildM4a(o: Opts = {}): Uint8Array {
     esds,
   );
   const stsd = full('stsd', 0, u32(1), mp4a);
-  const stts = full('stts', 0, u32(1), u32(o.sttsFrames ?? frames), u32(o.sttsDelta ?? 1024));
+  const sttsFrames = o.sttsFrames ?? frames;
+  const odd = o.sttsOdd ?? 0;
+  const runs: [number, number][] = [[sttsFrames - odd - (o.sttsLast ? 1 : 0), o.sttsDelta ?? 1024]];
+  if (odd) runs.push([odd, 512]);
+  if (o.sttsLast) runs.push([1, o.sttsLast]);
+  const stts = full('stts', 0, u32(runs.length), ...runs.flatMap(([c, d]) => [u32(c), u32(d)]));
   const stsc = full('stsc', 0, u32(1), u32(1), u32(perChunk), u32(1));
   const stsz = full('stsz', 0, u32(0), u32(o.stszCount ?? frames), ...Array.from({ length: frames }, () => u32(frameSize)));
 
@@ -101,18 +118,44 @@ function buildM4a(o: Opts = {}): Uint8Array {
     const stbl = box('stbl', stsd, stts, stsc, stsz, stco);
     const minf = box('minf', stbl);
     const mdia = box('mdia', full('mdhd', v1, hdr(ts, mdhdDur), u32(0)), full('hdlr', 0, u32(0), str(o.handler ?? 'soun'), u32(0), u32(0), u32(0), [0]), minf);
-    const trak = box('trak', mdia);
-    const moov = box('moov', full('mvhd', v1, hdr(1000, mvhdDur), new Array(80).fill(0)), trak, ...(o.twoTracks ? [trak] : []));
+    const edts = o.elst
+      ? [
+          box(
+            'edts',
+            full(
+              'elst',
+              0,
+              u32(o.elst.entries ?? 1),
+              ...Array.from({ length: o.elst.entries ?? 1 }, () => [
+                ...u32(Math.round((o.elst!.seconds ?? seconds) * 1000)),
+                ...u32(o.elst!.mediaTime ?? 1024),
+                ...u32(0x00010000),
+              ]),
+            ),
+          ),
+        ]
+      : [];
+    const trak = box('trak', ...edts, mdia);
+    const mvex = o.mvex ? [box('mvex', full('trex', 0, u32(1), u32(1), u32(1024), u32(0), u32(0)))] : [];
+    const moov = box(
+      'moov',
+      full('mvhd', v1, hdr(1000, mvhdDur), new Array(80).fill(0)),
+      trak,
+      ...(o.twoTracks ? [trak] : []),
+      ...mvex,
+    );
     return moov;
   };
   const ftyp = box('ftyp', str(o.brand ?? 'M4A '), u32(0), str(o.brand ?? 'isom'));
   const probe = build(0);
   const mdatStart = ftyp.length + probe.length + 8;
   const moov = build(mdatStart);
-  const mdat = box('mdat', new Array(frames * frameSize).fill(0x11));
+  const mdat = box('mdat', new Array(frames * frameSize + (o.mdatExtra ?? 0)).fill(0x11));
   const extra = Array.from({ length: o.extraMdats ?? 0 }, () => box('mdat')).flat();
   const pad = o.padBytes ? box('free', new Array(o.padBytes).fill(0)) : [];
-  return new Uint8Array([...ftyp, ...moov, ...mdat, ...extra, ...pad]);
+  const moof = o.moof ? [...box('moof', full('mfhd', 0, u32(1))), ...box('mdat', new Array(4000).fill(0x22))] : [];
+  const trailing = new Array(o.trailing ?? 0).fill(0x33);
+  return new Uint8Array([...ftyp, ...moov, ...mdat, ...extra, ...pad, ...moof, ...trailing]);
 }
 
 const code = (o: Opts) => {
@@ -220,14 +263,70 @@ test('ASC: só AAC-LC mono nas taxas permitidas; frequência explícita conferid
   assert.equal(detail({ aot: 29 }), 'codec_not_aac_lc'); // HE-AAC v2 (PS)
 });
 
-test('stts com quadro diferente de 1024 amostras: audio_invalid', () => {
+test('stts com quadro maior que 1024 ou todos diferentes de 1024: audio_invalid', () => {
   assert.equal(detail({ sttsDelta: 2048 }), 'stts_delta');
   assert.equal(detail({ sttsDelta: 960 }), 'stts_delta');
 });
 
-test('mais de 4 mdat: audio_invalid (limita o custo da conferência dos blocos)', () => {
-  assert.equal(code({ extraMdats: 3 }), 'ok');
-  assert.equal(detail({ extraMdats: 4 }), 'mdat_count');
+test('modelo estrito: um único mdat, sem fragmentos, sem caixa desconhecida, sem bytes escondidos', () => {
+  assert.equal(detail({ extraMdats: 1 }), 'box_count:mdat:2');
+  assert.equal(detail({ mvex: true }), 'box_not_allowed:moov/mvex');
+  assert.equal(detail({ moof: true }), 'box_not_allowed:top/moof');
+  assert.equal(detail({ mdatExtra: 50_000 }), 'mdat_not_covered');
+  assert.equal(detail({ mdatExtra: 1 }), 'mdat_not_covered');
+  assert.equal(code({ trailing: 3000 }), 'audio_invalid');
+  assert.equal(code({ padBytes: 100 }), 'ok'); // free/skip permitidos
+});
+
+test('QA #41: 150 s escondidos num fragmento depois do mdat principal (mvex + moof) são recusados', () => {
+  // moov "normal" de 25 s + mvex + moof/mdat extra: o validador não pode ignorar o resto do arquivo
+  assert.equal(code({ frames: Math.round((25 * 44100) / 1024), mvex: true, moof: true }), 'audio_invalid');
+  assert.equal(code({ frames: Math.round((25 * 44100) / 1024), moof: true }), 'audio_invalid');
+});
+
+test('edição: só uma entrada de priming (como o ffmpeg grava)', () => {
+  assert.equal(code({ elst: {} }), 'ok');
+  assert.equal(detail({ elst: { entries: 2 } }), 'elst_entries');
+  assert.equal(detail({ elst: { mediaTime: 100_000 } }), 'elst_not_priming');
+  assert.equal(detail({ elst: { seconds: 25 } }), 'duration_mismatch:elst');
+});
+
+test('variação do codificador: último quadro mais curto e priming aceitos; mais que 2 quadros fora de 1024, não', () => {
+  assert.equal(code({ sttsLast: 680 }), 'ok');
+  assert.equal(code({ sttsOdd: 1, sttsLast: 340 }), 'ok');
+  assert.equal(detail({ sttsOdd: 3 }), 'stts_delta');
+});
+
+test('HE-AAC / SBR e quadro de 960 são recusados', () => {
+  assert.equal(detail({ aot: 5 }), 'codec_not_aac_lc');
+  assert.equal(detail({ sbrSync: 1 }), 'asc_sbr_or_extension');
+  assert.equal(code({ sbrSync: 0 }), 'ok'); // ffmpeg declara "SBR ausente" assim
+  assert.equal(detail({ frame960: true }), 'asc_frame_length');
+});
+
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
+
+test('arquivos reais do ffmpeg (AAC-LC mono 44,1/48 kHz, com faststart) passam', () => {
+  for (const f of ['ffmpeg-aaclc-44k-mono.m4a', 'ffmpeg-aaclc-48k-mono-faststart.m4a']) {
+    const r = validateM4a(fixture(f));
+    assert.equal(r.ok, true, `${f}: ${JSON.stringify(r)}`);
+    if (r.ok) assert.ok(r.durationMs > 2900 && r.durationMs < 3200);
+  }
+});
+
+test('arquivos reais fora do perfil são recusados', () => {
+  const d = (f: string) => {
+    const r = validateM4a(fixture(f));
+    return r.ok ? 'ok' : r.detail;
+  };
+  assert.match(d('ffmpeg-fragmented.m4a'), /box_not_allowed/);
+  assert.equal(d('ffmpeg-two-tracks.m4a'), 'box_count:trak:2');
+  assert.equal(d('ffmpeg-stereo.m4a'), 'channels');
+  assert.equal(d('ffmpeg-22k.m4a'), 'sample_rate');
+  // dado escondido no fim de um arquivo bom
+  const good = fixture('ffmpeg-aaclc-44k-mono.m4a');
+  const hidden = new Uint8Array([...good, ...new Array(2048).fill(7)]);
+  assert.equal(validateM4a(hidden).ok, false);
 });
 
 test('taxa das amostras de áudio (stsz) fora da faixa mesmo com o arquivo "inflado": audio_invalid', () => {

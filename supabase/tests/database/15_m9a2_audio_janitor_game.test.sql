@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(202);
+select plan(203);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher (vê B) · B homem com áudio · B2 homem com áudio (exclusão de conta) · C, D homens com match com A
@@ -608,6 +608,10 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000c","role":"authenticated"}', true);
 select results_eq($$ select other_answer, other_in_review from public.get_icebreaker_games((select id from ref where k = 'ac')) where game_id = (select id from ref where k = 'gc2') $$,
   $$ values (null::text, true) $$, 'QA #41 P2: aprovar a resposta de C não aprova a de A');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select throws_ok($$ select public.admin_moderate_content('jogo_resposta', (select id from ref where k = 'gc2'), false, null, 'b1000000-0000-4000-8000-00000000000c') $$, 'P0001', 'content_unavailable',
+  'aprovar de novo o que já está liberado não é ação (sem auditoria)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select lives_ok($$ select public.send_icebreaker((select id from ref where k = 'ad'), 'pimenta') $$, 'jogo no match A–D');
