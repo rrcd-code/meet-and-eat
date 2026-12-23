@@ -2,13 +2,14 @@
 // POST { action: 'upload_url', prompt_key } → reserva staging/<perfil>/<id>.m4a (RPC audio_begin_upload, como o usuário)
 //   e devolve um link de upload assinado de 1 uso para esse caminho. O cliente não grava no bucket de outro jeito.
 // POST { action: 'finalize', path } → baixa o arquivo (service role), valida o MP4 sem transcodificar (_shared/mp4.ts),
-//   copia para final/<perfil>/<id>.m4a e grava a resposta (RPC audio_finalize, só service role). Recusado → apaga o
+//   RECONSTRÓI um M4A canônico só com as amostras AAC-LC validadas (M9A2-03: os bytes enviados nunca são guardados),
+//   grava esse arquivo em final/<perfil>/<id>.m4a e grava a resposta (RPC audio_finalize, só service role). Recusado → apaga o
 //   staging na hora; não finalizado em 1 h → o storage-janitor apaga. O arquivo anterior (troca) sai pela fila.
 // Erros: JSON `{ error: <código> }` (audio_too_long, audio_too_short, audio_too_large, audio_invalid, prompt_limit,
 //   prompt_duplicate, question_unavailable, audio_upload_expired, rate_limit, not_authenticated, internal).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { jsonResponse, preflight } from '../_shared/cors.ts';
-import { AUDIO_LIMITS, validateM4a } from '../_shared/mp4.ts';
+import { AUDIO_LIMITS, rebuildCanonicalM4a } from '../_shared/mp4.ts';
 import { mapRpcError, reply, type Reply } from '../_shared/rpc-errors.ts';
 
 const BUCKET = 'profile-audio';
@@ -60,15 +61,17 @@ Deno.serve(async (req) => {
     await removeStaging();
     return send(reply(400, 'audio_too_large'));
   }
-  const check = validateM4a(new Uint8Array(await blob.arrayBuffer()), AUDIO_LIMITS);
+  const check = rebuildCanonicalM4a(new Uint8Array(await blob.arrayBuffer()), AUDIO_LIMITS);
   if (!check.ok) {
     await removeStaging();
     return send(reply(400, check.code));
   }
 
   const finalPath = `final/${userId}/${crypto.randomUUID()}.m4a`;
-  const { error: copyError } = await admin.storage.from(BUCKET).copy(staging, finalPath);
-  if (copyError) return send(reply(500, 'internal'));
+  const { error: uploadError } = await admin.storage
+    .from(BUCKET)
+    .upload(finalPath, check.bytes, { contentType: 'audio/mp4', upsert: false });
+  if (uploadError) return send(reply(500, 'internal'));
   const { data: answerId, error: rpcError } = await admin.rpc('audio_finalize', {
     p_profile: userId,
     p_staging_path: staging,

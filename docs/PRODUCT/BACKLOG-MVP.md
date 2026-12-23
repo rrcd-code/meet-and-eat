@@ -225,3 +225,5 @@ Restaurante não acessa pedido de outro · operador sem vínculo não altera ped
 ## Pendências do M9-A2 (QA PR #41, P3)
 
 - App (M9-E): denunciar **antes** de bloquear — `block_user` apaga os jogos do match e a evidência do jogo se perde se o bloqueio vier primeiro.
+- App (M9-C/M9-D): o player de áudio **para em min(duração devolvida pelo servidor, 30 s)** — mitigação do risco residual do M9A2-03.
+- App (M9-C): acrescentar uma gravação real do Android com `expo-audio` (tom ou silêncio sintético) como fixture em `supabase/functions/_shared/fixtures/`; gravar exatamente AAC-LC mono 44,1/48 kHz, ~64 kbps, M4A não fragmentado.

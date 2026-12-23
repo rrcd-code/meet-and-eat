@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { validateM4a } from './mp4.ts';
+import { rebuildCanonicalM4a, validateM4a } from './mp4.ts';
 
 type Opts = {
   frames?: number;
@@ -332,4 +332,68 @@ test('arquivos reais fora do perfil são recusados', () => {
 test('taxa das amostras de áudio (stsz) fora da faixa mesmo com o arquivo "inflado": audio_invalid', () => {
   // 10 s com quadros de 20 bytes (~3,5 kbps) + 60 KB de enchimento: o arquivo parece ~52 kbps
   assert.equal(detail({ frameSize: 20, padBytes: 60_000 }).startsWith('audio_bitrate:'), true);
+});
+
+// caixas filhas (tipo, início do payload, fim) para conferir a reconstrução
+function boxes(b: Uint8Array, from = 0, to = b.length): { type: string; payload: number; end: number }[] {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const out: { type: string; payload: number; end: number }[] = [];
+  for (let at = from; at < to; ) {
+    const size = v.getUint32(at);
+    out.push({ type: String.fromCharCode(...b.subarray(at + 4, at + 8)), payload: at + 8, end: at + size });
+    at += size;
+  }
+  return out;
+}
+const kid = (b: Uint8Array, parent: { payload: number; end: number }, type: string, skip = 0) =>
+  boxes(b, parent.payload + skip, parent.end).find((x) => x.type === type)!;
+
+test('M9A2-03: reconstrução canônica de arquivos reais do ffmpeg — só caixas mínimas e amostras idênticas', () => {
+  for (const f of ['ffmpeg-aaclc-44k-mono.m4a', 'ffmpeg-aaclc-48k-mono-faststart.m4a']) {
+    const original = fixture(f);
+    const r = rebuildCanonicalM4a(original);
+    assert.equal(r.ok, true, f);
+    if (!r.ok) continue;
+    const out = r.bytes;
+    const top = boxes(out);
+    assert.deepEqual(top.map((x) => x.type), ['ftyp', 'moov', 'mdat'], 'topo só ftyp/moov/mdat');
+    const moov = top[1];
+    assert.deepEqual(boxes(out, moov.payload, moov.end).map((x) => x.type), ['mvhd', 'trak'], 'sem udta/metadados');
+    const trak = kid(out, moov, 'trak');
+    assert.deepEqual(boxes(out, trak.payload, trak.end).map((x) => x.type), ['tkhd', 'mdia'], 'sem edts');
+    const stbl = kid(out, kid(out, kid(out, trak, 'mdia'), 'minf'), 'stbl');
+    assert.deepEqual(boxes(out, stbl.payload, stbl.end).map((x) => x.type), ['stsd', 'stts', 'stsc', 'stsz', 'stco']);
+    // amostras byte a byte iguais ao mdat original
+    const om = boxes(original).find((x) => x.type === 'mdat')!;
+    assert.deepEqual(Buffer.from(out.subarray(top[2].payload, top[2].end)), Buffer.from(original.subarray(om.payload, om.end)));
+    // o arquivo novo passa no validador, com a mesma duração (±50 ms) e nunca maior que o enviado
+    const again = validateM4a(out);
+    assert.equal(again.ok, true);
+    const before = validateM4a(original);
+    if (again.ok && before.ok) assert.ok(Math.abs(again.durationMs - before.durationMs) <= 50);
+    assert.ok(out.length <= original.length);
+  }
+});
+
+test('M9A2-03: enchimento, metadados e edições somem na reconstrução', () => {
+  const crafted = buildM4a({ padBytes: 20_000, elst: {} });
+  assert.equal(validateM4a(crafted).ok, true);
+  const r = rebuildCanonicalM4a(crafted);
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+  if (r.ok) {
+    assert.deepEqual(boxes(r.bytes).map((x) => x.type), ['ftyp', 'moov', 'mdat']);
+    assert.ok(r.bytes.length < crafted.length - 19_000, "enchimento removido");
+  }
+});
+
+test('M9A2-03: tamanho por amostra limitado ao quadro AAC-LC mono (4–768 bytes)', () => {
+  assert.equal(detail({ frameSize: 769, frames: Math.round((3 * 44100) / 1024) }), 'sample_size');
+  assert.equal(detail({ frameSize: 3 }), 'sample_size');
+  assert.equal(code({ frameSize: 768, frames: Math.round((3 * 44100) / 1024) }), 'audio_invalid'); // 768 cabe, mas taxa > 160 kbps
+});
+
+test('M9A2-03: arquivos montados que o validador recusa também não são reconstruídos', () => {
+  for (const o of [{ mvex: true, moof: true }, { mdatExtra: 100 }, { sbrSync: 1 as const }, { twoTracks: true }, { ascRate: 8000, sampleRate: 48000 }]) {
+    assert.equal(rebuildCanonicalM4a(buildM4a(o)).ok, false, JSON.stringify(o));
+  }
 });

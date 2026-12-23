@@ -23,6 +23,9 @@ export const AUDIO_LIMITS = {
   sampleRates: [44100, 48000],
   maxEntries: 1_000_000,
   maxPrimingSamples: 4096,
+  // quadro AAC-LC mono: no máx. 6144 bits (768 bytes, ISO 14496-3); abaixo de 4 bytes não é quadro plausível
+  maxSampleBytes: 768,
+  minSampleBytes: 4,
 } as const;
 
 // Caixas permitidas em cada nível (o resto é recusado: moof, mfra, mvex, sidx, uuid, stss…)
@@ -304,7 +307,13 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
   const sizeOf = (i: number): number => (fixed !== 0 ? fixed : r.u32(stsz.payload + 12 + i * 4));
   if (fixed === 0) r.need(stsz.payload + 12, count * 4);
   let audioBytes = 0;
-  for (let i = 0; i < count; i++) audioBytes += sizeOf(i);
+  const sizes: number[] = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const sz = sizeOf(i);
+    if (sz < limits.minSampleBytes || sz > limits.maxSampleBytes) throw new Invalid('sample_size');
+    sizes[i] = sz;
+    audioBytes += sz;
+  }
 
   // stco/co64 + stsc: cada bloco precisa caber num mdat
   const stcoBoxes = st.filter((x) => x.type === 'stco' || x.type === 'co64');
@@ -348,5 +357,84 @@ function parse(bytes: Uint8Array, limits: typeof AUDIO_LIMITS) {
     mdhdSec: mdhd.duration / mdhd.timescale,
     mvhdSec: mvhd.duration / mvhd.timescale,
     editSec,
+    frames,
+    sizes,
+    mdatStart: mdat.payload,
+    mdatEnd: mdat.end,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Reconstrução canônica (QA #41 reteste 2, DECISION-LOG M9A2-03): o servidor nunca guarda os bytes enviados.
+// Monta um MP4 novo só com as amostras AAC-LC validadas (cópia byte a byte) e caixas mínimas: ftyp, moov
+// (mvhd, trak: tkhd, mdia: mdhd, hdlr, minf: smhd, dinf, stbl: stsd/mp4a/esds mínimo, stts 1024, stsc, stsz, stco)
+// e mdat. Some com enchimento, capa, metadados, edições e qualquer dado fora das amostras.
+// ---------------------------------------------------------------------------
+export type Rebuilt = { ok: true; bytes: Uint8Array; durationMs: number; sampleRate: number } | Extract<AudioCheck, { ok: false }>;
+
+const be32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+const be16 = (n: number) => [(n >>> 8) & 0xff, n & 0xff];
+const ascii = (t: string) => [...t].map((c) => c.charCodeAt(0));
+const mk = (type: string, ...parts: number[][]): number[] => {
+  const body = parts.flat();
+  return [...be32(8 + body.length), ...ascii(type), ...body];
+};
+const mkFull = (type: string, flags: number, ...parts: number[][]) => mk(type, [0, (flags >>> 16) & 0xff, (flags >>> 8) & 0xff, flags & 0xff], ...parts);
+const len7 = (body: number[], tag: number) => [tag, 0x80, 0x80, 0x80, body.length, ...body];
+
+export function rebuildCanonicalM4a(bytes: Uint8Array, limits = AUDIO_LIMITS): Rebuilt {
+  const check = validateM4a(bytes, limits);
+  if (!check.ok) return check;
+  const p = parse(bytes, limits);
+  const frames = p.frames;
+  const rate = p.sampleRate;
+  const mediaDur = frames * 1024;
+  const ms = Math.round((mediaDur / rate) * 1000);
+  const idx = ASC_RATES.indexOf(rate);
+  // AudioSpecificConfig mínimo: AAC-LC (2), índice da taxa, mono (1), quadro de 1024, sem extensões
+  const asc = [(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (1 << 3)];
+  const avgBitrate = Math.round((p.sizes.reduce((a, b) => a + b, 0) * 8) / (mediaDur / rate));
+  const esds = mkFull(
+    'esds',
+    0,
+    len7(
+      [...be16(1), 0, ...len7([0x40, 0x15, 0, 0x03, 0x00, ...be32(avgBitrate), ...be32(avgBitrate), ...len7(asc, 0x05)], 0x04), ...len7([0x02], 0x06)],
+      0x03,
+    ),
+  );
+  const mp4a = mk('mp4a', [0, 0, 0, 0, 0, 0, ...be16(1)], [...be32(0), ...be32(0)], be16(1), be16(16), be16(0), be16(0), be32(rate * 65536), esds);
+  const matrix = [...be32(0x00010000), ...be32(0), ...be32(0), ...be32(0), ...be32(0x00010000), ...be32(0), ...be32(0), ...be32(0), ...be32(0x40000000)];
+  const build = (mdatOffset: number) => {
+    const stbl = mk(
+      'stbl',
+      mkFull('stsd', 0, be32(1), mp4a),
+      mkFull('stts', 0, be32(1), be32(frames), be32(1024)),
+      mkFull('stsc', 0, be32(1), be32(1), be32(frames), be32(1)),
+      mkFull('stsz', 0, be32(0), be32(frames), ...p.sizes.map(be32)),
+      mkFull('stco', 0, be32(1), be32(mdatOffset)),
+    );
+    const minf = mk('minf', mkFull('smhd', 0, be32(0)), mk('dinf', mkFull('dref', 0, be32(1), mkFull('url ', 1))), stbl);
+    const mdia = mk(
+      'mdia',
+      mkFull('mdhd', 0, be32(0), be32(0), be32(rate), be32(mediaDur), be16(0x55c4), be16(0)),
+      mkFull('hdlr', 0, be32(0), ascii('soun'), be32(0), be32(0), be32(0), [0]),
+      minf,
+    );
+    const tkhd = mkFull('tkhd', 7, be32(0), be32(0), be32(1), be32(0), be32(ms), be32(0), be32(0), be16(0), be16(0), be16(0x0100), be16(0), matrix, be32(0), be32(0));
+    const mvhd = mkFull('mvhd', 0, be32(0), be32(0), be32(1000), be32(ms), be32(0x00010000), be16(0x0100), new Array(10).fill(0), matrix, new Array(24).fill(0), be32(2));
+    return mk('moov', mvhd, mk('trak', tkhd, mdia));
+  };
+  const ftyp = mk('ftyp', ascii('M4A '), be32(0), ascii('M4A '), ascii('isom'), ascii('mp42'));
+  const moovLen = build(0).length;
+  const moov = build(ftyp.length + moovLen + 8);
+  const samples = bytes.subarray(p.mdatStart, p.mdatEnd);
+  const out = new Uint8Array(ftyp.length + moov.length + 8 + samples.length);
+  out.set(ftyp, 0);
+  out.set(moov, ftyp.length);
+  out.set([...be32(8 + samples.length), ...ascii('mdat')], ftyp.length + moov.length);
+  out.set(samples, ftyp.length + moov.length + 8);
+  // autoconferência: o arquivo reconstruído precisa passar no mesmo validador
+  const again = validateM4a(out, limits);
+  if (!again.ok) return { ok: false, code: 'audio_invalid', detail: `rebuild:${again.detail}` };
+  return { ok: true, bytes: out, durationMs: again.durationMs, sampleRate: rate };
 }
