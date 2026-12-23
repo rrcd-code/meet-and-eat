@@ -1,6 +1,6 @@
 # Marco 11 — plano (PENDENTE DE APROVAÇÃO)
 
-Data: 2026-12-23. Autor: Arquiteto (agente). Base: **D-25 (CONFIRMADO)**: próximo foco = (1) notificações push, (2) perfil completo do candidato, (3) testes no aparelho com TalkBack, (4) preparar a publicação paga. **Só documento:** nenhum código, migração, conta, gasto ou publicação. Nada deste plano começa sem o "aprovado" explícito do dono (seção 7).
+Data: 2026-12-23. Autor: Arquiteto (agente). Base: **D-25 (CONFIRMADO)** e **D-26 (CONFIRMADO, 2026-12-23: respostas do dono às OQ-M11-02..04 e 06..09)**. Foco da D-25 = (1) notificações push, (2) perfil completo do candidato, (3) testes no aparelho com TalkBack, (4) preparar a publicação paga. **Só documento:** nenhum código, migração, conta, gasto ou publicação. O escopo do marco ainda precisa do "aprovado" explícito do dono (seção 7); a D-26 fecha só as escolhas listadas.
 
 Legenda: **CONFIRMADO** (decisão do dono ou fato conferido) · **PROPOSTA** (recomendação do agente) · **HIPÓTESE** (a conferir) · **PENDENTE DE APROVAÇÃO** (precisa de "sim" do dono) · **OPEN QUESTION** (o dono decide).
 
@@ -22,7 +22,7 @@ Fatos externos conferidos em 2026-12-23 (reconferir antes de contratar):
 
 - ADR-006 aprovado: push por Expo Notifications + FCM, disparado no servidor, **sem o texto da mensagem**. O projeto Firebase é uma conta externa e precisa de aprovação.
 - Sem push hoje: US-14 ("ambos notificados"), US-21/22 (reserva) e US-51 (avisos da surpresa, "só no app") ficam só dentro do app.
-- D-17: "só libs do Expo Go". O push **quebra essa regra**: exige um *development build* (seção 1.4). **PENDENTE DE APROVAÇÃO**.
+- D-17 adotou "só libs do Expo Go" como **PROPOSTA revisável** (usuário ausente). O push não funciona no Expo Go e exige um *development build* (seção 1.4). **D-26 (CONFIRMADO): o dono aceitou rever esse padrão só para o push**, com um dev build numa conta Expo gratuita.
 - `google-services.json` já está no `.gitignore`.
 
 ### 1.2 Arquitetura — duas alternativas (PROPOSTA)
@@ -36,12 +36,12 @@ Fatos externos conferidos em 2026-12-23 (reconferir antes de contratar):
 | Custo | US$ 0 | US$ 0 |
 | iOS depois (D-01) | Mesmo código | Pede APNs à parte (ou FCM para iOS) |
 
-**Recomendação (PROPOSTA): B.** A chave fica só nos secrets do Supabase, há um operador de dados a menos para a política (L-26) e o conteúdo, que já é mínimo, não passa pela Expo. A alternativa A é o plano reserva se a assinatura OAuth na Edge Function der problema. **OPEN QUESTION OQ-M11-01.**
+**Recomendação (PROPOSTA, ainda OPEN QUESTION): B.** A chave fica só nos secrets do Supabase, há um operador de dados a menos para a política (L-26) e o conteúdo, que já é mínimo, não passa pela Expo. A alternativa A é o plano reserva se a assinatura OAuth na Edge Function der problema. **OPEN QUESTION OQ-M11-01.**
 
 Desenho (PROPOSTA, vale para A e B):
 
 1. **`push_tokens`** (`profile_id`, `token`, `platform = 'android'`, `created_at`, `last_seen_at`). RLS: a pessoa insere e apaga só os próprios tokens e não faz `select` em tokens alheios. Gravação pela RPC `register_push_token(token)`, idempotente, com no máximo 5 aparelhos por pessoa. `on delete cascade` no perfil (a exclusão da conta apaga os tokens). Sair da conta apaga o token do aparelho. Token não renovado em 60 dias é apagado pela `private.purge_expired`.
-2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria, `lock_screen_detail` (`nenhum` por padrão | `tipo`) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
+2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum` por padrão** | `tipo`) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
 3. **`notification_outbox`** (`id`, `recipient`, `kind`, `ref` opaco, `created_at`, `sent_at`, `attempts`), **sem texto, nome ou conteúdo**. Gatilhos `after insert` nos eventos reais (match, mensagem, curtida com comentário, jogo, reserva, surpresa) só inserem uma linha. Nenhuma linha é criada se houver bloqueio ou match desfeito, se a conta estiver suspensa ou banida, ou se a pessoa desligou aquela categoria.
 4. **Edge Function `push-dispatch`**: chamada pelo Database Webhook (pg_net) no insert, mais uma varredura `pg_cron` a cada minuto para novas tentativas. Ela confere de novo a elegibilidade no momento do envio, agrupa por match (no máximo 1 aviso de mensagem por match a cada 5 min enquanto houver não lidas, `collapse_key`/`tag` por match), monta o texto **no servidor** a partir de modelos fixos, envia, apaga o token em `UNREGISTERED` e marca `sent_at`. As linhas enviadas são apagadas em 7 dias.
 5. **Payload**: `notification` com título e corpo genéricos; `data` só com `{ "route": "/matches" }` ou `"/plans"`. Nada de id de pessoa, mensagem, restaurante ou surpresa.
@@ -52,7 +52,7 @@ Textos padrão (PROPOSTA, sem nome e sem conteúdo):
 
 | Evento | Com `lock_screen_detail = nenhum` (padrão) | Com `tipo` |
 | - | - | - |
-| Qualquer um | "Você tem uma novidade no Meet & Eat" | — |
+| Qualquer um | "Novidade no Meet & Eat" (D-26) | — |
 | Match | idem | "Você tem um novo match" |
 | Mensagem | idem | "Você tem uma nova mensagem" |
 | Curtida com comentário | idem | "Alguém comentou no seu perfil" |
@@ -62,7 +62,7 @@ Textos padrão (PROPOSTA, sem nome e sem conteúdo):
 
 ### 1.3 Credenciais: o que o usuário faz (PENDENTE DE APROVAÇÃO; grátis, conta externa)
 
-Só depois do "aprovado" para OQ-M11-01/02. O agente **nunca** recebe nem grava a chave.
+Só depois do "aprovado" do marco e da OQ-M11-01 (a OQ-M11-02 já foi respondida na D-26). O agente **nunca** recebe nem grava a chave.
 
 1. Entre em https://console.firebase.google.com com a conta Google do projeto e clique em **Criar projeto** (nome: `meet-and-eat`). Desligue o Google Analytics, porque não precisamos dele (minimização). O plano fica Spark, sem cartão.
 2. No projeto, clique em **Adicionar app → Android**. O nome do pacote precisa ser igual ao `android.package` do `apps/mobile/app.json`. Baixe o `google-services.json`.
@@ -70,14 +70,13 @@ Só depois do "aprovado" para OQ-M11-01/02. O agente **nunca** recebe nem grava 
 4. Em Configurações do projeto → **Contas de serviço**, clique em **Gerar nova chave privada**. Esse JSON **é segredo**.
    - Alternativa B: no seu terminal, rode `supabase secrets set FCM_SERVICE_ACCOUNT="$(cat chave.json)"` no projeto hospedado (que ainda não existe; ver 4.2) e apague o arquivo local. No Supabase local, use o `supabase/functions/.env`, que já é ignorado.
    - Alternativa A: envie a chave em expo.dev → Credentials → Android → FCM V1 service account key.
-5. Confirme ao agente só "feito" e o nome do pacote. Nunca cole chave ou JSON no chat.
+5. Crie a **conta Expo gratuita** (https://expo.dev/signup; D-26) e rode `eas login` + `eas init` no seu terminal. O id do projeto não é segredo, mas os tokens de acesso são.
+6. Confirme ao agente só "feito" e o nome do pacote. Nunca cole chave ou JSON no chat.
 
 ### 1.4 Expo Go × development build (CONFIRMADO + PROPOSTA)
 
 - **Expo Go (SDK 58):** o app continua rodando, mas sem registro de token e sem receber push. O código de push fica protegido (`Constants.executionEnvironment === 'storeClient'` → desliga e mostra "Avisos indisponíveis nesta versão de teste"). Os testes do resto do app seguem no Expo Go.
-- **Development build:** perfil `development` do `eas.json`, que já existe. Há duas opções sem custo:
-  1. **EAS Build no plano gratuito**: até 15 builds Android/mês, fila lenta. Exige uma conta Expo, que é conta externa (PENDENTE DE APROVAÇÃO).
-  2. **Build local** (`npx expo run:android`): exige Android Studio/SDK no computador do usuário e não precisa de conta. HIPÓTESE: cabe no computador dele.
+- **Development build:** perfil `development` do `eas.json`, que já existe. **D-26 (CONFIRMADO): EAS Build no plano gratuito** (até 15 builds Android/mês, fila lenta), numa conta Expo gratuita criada pelo usuário. O build local (`npx expo run:android`) fica só como plano reserva.
 - Instalar o APK de desenvolvimento no celular é um passo do usuário. Depois, o QA e o TalkBack do push rodam nesse APK.
 
 ### 1.5 Custos (CONFIRMADO para as fontes acima)
@@ -100,8 +99,8 @@ Firebase/FCM US$ 0. EAS no plano gratuito US$ 0 (ou build local). Push pela Expo
 ### 1.7 Histórias e critérios de aceite (PROPOSTA; US-77 em diante, depois das US-72..76 do M10)
 
 - **US-77 Ativar avisos.** Dado o primeiro match ou a tela de Configurações, quando a pessoa toca "Ativar avisos", então aparece a explicação, depois o pedido do sistema. Com "não", nada muda no app e o pedido não reaparece sozinho. O token só é gravado com a permissão concedida. No Expo Go, aparece a mensagem de indisponível.
-- **US-78 Receber aviso sem conteúdo.** Dado um evento elegível, então chega em até 2 min (HIPÓTESE de meta) um aviso com o texto da tabela 1.2. O payload não tem nome, mensagem, id de pessoa nem restaurante (teste no servidor sobre o JSON montado). Tocar abre a rota certa depois da sessão validada.
-- **US-79 Preferências.** A pessoa liga e desliga cada categoria e o detalhe da tela bloqueada. A mudança vale no próximo envio (pgTAP). O padrão é o da OQ-M11-03.
+- **US-78 Receber aviso sem conteúdo.** Dado um evento elegível, então: (a) o texto é exatamente o da tabela 1.2 para cada `kind` × `lock_screen_detail` (teste Deno da `push-dispatch` com tabela de casos); (b) o JSON enviado ao FCM só tem as chaves `notification.title`, `notification.body`, `android.collapse_key`, `android.notification.channel_id` e `data.route`, e nenhum valor contém nome, texto da mensagem ou UUID (teste Deno com lista de chaves permitidas e regex de UUID); (c) tocar abre `data.route` só depois de a sessão ser validada (Jest com sessão ausente → tela de login). Latência: meta de até 2 min do insert ao envio, medida no projeto hospedado pelos `created_at`/`sent_at` da outbox (HIPÓTESE; não bloqueia o merge).
+- **US-79 Preferências.** A pessoa liga e desliga cada categoria e o detalhe da tela bloqueada. A mudança vale no próximo envio (pgTAP). Padrão (D-26): todas as categorias ligadas e `lock_screen_detail = nenhum` (pgTAP da linha criada no primeiro acesso).
 - **US-80 Nunca avisar indevidamente.** Bloqueio, match desfeito, conta suspensa/banida/excluída ou categoria desligada → nenhuma linha na outbox (pgTAP). Token inválido → apagado. Exclusão da conta → tokens apagados.
 - **US-81 Sem excesso.** 10 mensagens em 1 min no mesmo match geram no máximo 1 aviso (teste da função com relógio simulado).
 - **US-82 Transparência.** A política, a segurança de dados (Google Play) e o checklist L-26 são atualizados no mesmo PR, citando o Google/Firebase como operador.
@@ -109,11 +108,11 @@ Firebase/FCM US$ 0. EAS no plano gratuito US$ 0 (ou build local). Push pela Expo
 ### 1.8 OPEN QUESTIONS do push
 
 - **OQ-M11-01:** envio direto pelo FCM (B, recomendado) ou pelo serviço da Expo (A)?
-- **OQ-M11-02:** você aceita sair do "só Expo Go" para testar o push (dev build)?
-- **OQ-M11-03:** quais eventos avisam por padrão? PROPOSTA: match, mensagem, reserva e surpresa ligados; curtida com comentário e jogo desligados.
-- **OQ-M11-04:** tela bloqueada mostra só "novidade" (padrão) ou também o tipo?
+- ~~OQ-M11-02~~ **Respondida (D-26):** sim, com um dev build.
+- ~~OQ-M11-03~~ **Respondida (D-26):** todos os eventos ligados por padrão; a pessoa desliga cada um.
+- ~~OQ-M11-04~~ **Respondida (D-26):** só "Novidade no Meet & Eat" por padrão.
 - **OQ-M11-05:** horário de silêncio? PROPOSTA: desligado, com opção 22h–8h (Recife).
-- **OQ-M11-06:** build local no seu computador ou conta Expo gratuita (EAS)?
+- ~~OQ-M11-06~~ **Respondida (D-26):** conta Expo gratuita (EAS), criada pelo usuário.
 
 ---
 
@@ -129,9 +128,9 @@ O `get_discovery_feed` e o `get_profile_card` (M9-A1) mostram intenção, detalh
 | - | - | - |
 | Cozinhas favoritas | Sim, se "Mostrar no perfil" | Lista completa, destacando as em comum |
 | Estilos de saída | Sim, se "Mostrar no perfil" | Lista completa, destacando os em comum |
-| Faixa de preço | Opcional, **desligado por padrão** | "$"–"$$$$" (risco de discriminação socioeconômica) |
+| Faixa de preço | **D-26: pode aparecer, desligada até a pessoa ligar** | "$"–"$$$$" (risco de discriminação socioeconômica) |
 | Disponibilidade | **Só o que é em comum**, nunca a agenda inteira | "Vocês dois costumam ter: sáb. à noite" |
-| Restaurantes favoritos | **Antes do match: não.** Depois do match: só os em comum | Rotina e localização → risco de perseguição |
+| Restaurantes favoritos | **D-26: só depois do match**, e só os em comum | Rotina e localização → risco de perseguição |
 | Restrições alimentares | **Nunca** (OQ-06b) | — |
 | Gênero e "quero conhecer" | **Nunca** como rótulo (OQ-06) | — |
 | Distância | Igual a hoje (km arredondado, proteção contra trilateração) | — |
@@ -149,7 +148,7 @@ Restaurantes nunca recebem nenhum desses dados (US-23, US-60).
 ### 2.4 Privacidade e LGPD (pontos de revisão)
 
 1. Finalidade nova (exibição): aviso na tela e atualização da política (novo L-40) antes do merge.
-2. Consentimento e controle: "Mostrar no perfil" por campo. Para as contas que já existem, o padrão é a OQ-M11-08. Revogar vale na próxima leitura.
+2. Consentimento e controle: "Mostrar no perfil" por campo. Para as contas que já existem, os campos novos começam **ocultos** (D-26, opt-in). HIPÓTESE (PROPOSTA): contas novas também começam com o preço desligado e as cozinhas/estilos ligados, com aviso no cadastro. Revogar vale na próxima leitura.
 3. A faixa de preço e os favoritos permitem inferir renda e rotina; ver a tabela 2.2.
 4. A exportação de dados (UX3-OQ-03) e o inventário LGPD (Z-06) ganham os campos novos.
 5. A cópia do perfil na denúncia `card` passa a incluir o bloco `food` visível na hora (evidência), com a mesma retenção.
@@ -160,7 +159,7 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 
 ### 2.6 Critérios de aceite (PROPOSTA)
 
-- **US-83:** o card mostra cozinhas e estilos visíveis, com os em comum destacados e lidos pelo TalkBack ("em comum").
+- **US-83:** o card mostra cozinhas e estilos visíveis, com os em comum destacados. Verificação: pgTAP confere o `common` calculado no servidor; o Jest confere que cada item em comum tem `accessibilityLabel` terminando em ", em comum" e os outros não; a sessão de aparelho T-20 confere a leitura no TalkBack.
 - **US-84:** a disponibilidade mostra só a interseção. Sem interseção, aparece "Sem horário em comum ainda".
 - **US-85:** favoritos em comum aparecem só com match ativo. Bloqueio ou match desfeito → somem (pgTAP).
 - **US-86:** cada campo tem "Mostrar no perfil". Desligar → some no próximo carregamento do outro (pgTAP + Jest).
@@ -168,9 +167,10 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 
 ### 2.7 OPEN QUESTIONS do perfil
 
-- **OQ-M11-07:** mostrar a faixa de preço no perfil (desligada por padrão)?
-- **OQ-M11-08:** para contas já existentes, os campos novos começam visíveis ou ocultos?
-- **OQ-M11-09:** favoritos em comum aparecem só depois do match ou nunca?
+- ~~OQ-M11-07~~ **Respondida (D-26):** mostrar, desligada até a pessoa ligar.
+- ~~OQ-M11-08~~ **Respondida (D-26):** contas antigas começam ocultas.
+- ~~OQ-M11-09~~ **Respondida (D-26):** só depois do match.
+- **OQ-M11-10:** contas novas: cozinhas e estilos começam visíveis? (PROPOSTA: sim, com aviso no cadastro.)
 
 ---
 
@@ -201,6 +201,7 @@ Preparação: Expo Go atualizado; TalkBack (Configurações → Acessibilidade);
 | T-17 | Capa do restaurante: link renovado, uma nova tentativa, ilustrada no erro | M10-B |
 | T-18 | Foto sem EXIF e limite de 5 MB no aparelho | PR #3 |
 | T-19 | Jornada M3 completa: onboarding → descoberta → match → chat → exclusão | Gate M3 |
+| T-20 | (depois do M11-C2) TalkBack lê "em comum" nas cozinhas e estilos do perfil | US-83 |
 
 Resultado: relatório `docs/REPORTS/M11-APARELHO.md` com PASS/FAIL por item. Cada FAIL vira um item no backlog com P0–P3. Isso fecha (ou não) os gates M2, M3, M7–M10 do app. Painel no navegador (M4, M5, M8) fica numa sessão à parte.
 
@@ -212,8 +213,8 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 
 | Ordem | Passo | Custo | Estado |
 | - | - | - | - |
-| 1 | Domínio próprio (registro.br, `.com.br`) | ~R$ 40–80/ano (estimativa) | PENDENTE DE APROVAÇÃO |
-| 2 | E-mail de suporte no domínio (encaminhamento grátis do registrador ou da Cloudflare) | US$ 0 (HIPÓTESE) | PENDENTE DE APROVAÇÃO (conta) |
+| 1 | Domínio próprio (registro.br, `.com.br`) | R$ 40/ano ([registro.br, preços](https://registro.br/ajuda/precos/), conferido em 2026-12-23) | PENDENTE DE APROVAÇÃO |
+| 2 | E-mail de suporte no domínio: Cloudflare Email Routing só **recebe e encaminha** (planos Free e pagos; não envia) ([Cloudflare](https://developers.cloudflare.com/email-routing/)) | US$ 0 (HIPÓTESE: preço em página à parte; reconferir) | PENDENTE DE APROVAÇÃO (conta) |
 | 3 | Supabase Pro (projeto hospedado; o gratuito pausa após 1 semana e não tem backup) | a partir de US$ 25/mês | PENDENTE DE APROVAÇÃO |
 | 4 | Remetente do e-mail de login (Resend; SPF/DKIM no domínio) | US$ 0 no plano gratuito; US$ 20/mês acima (PRONTO-PARA-PUBLICAR P-04) | PENDENTE DE APROVAÇÃO (conta) |
 | 5 | Cloudflare Pages: painel e `/excluir-conta` | US$ 0 | PENDENTE DE APROVAÇÃO (conta) |
@@ -234,10 +235,10 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | - | - | - | - |
 | M11-0 | Este plano (só docs) | — | QA + Gatekeeper; aprovação do dono |
 | M11-T | Sessão no aparelho + `docs/REPORTS/M11-APARELHO.md` (sem código) | M11-0 aprovado | Relatório PASS/FAIL; FAILs no backlog |
-| M11-C1 | Banco: bloco `food` no card + visibilidade + pgTAP | OQ-M11-07..09 | QA + Gatekeeper, CI verde, teste de upgrade |
+| M11-C1 | Banco: bloco `food` no card + visibilidade + pgTAP | D-26, OQ-M11-10 | QA + Gatekeeper, CI verde, teste de upgrade |
 | M11-C2 | App: seções do perfil, "Mostrar no perfil", TalkBack + política (L-40) | C1 | QA + Gatekeeper; item na sessão de aparelho |
-| M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | OQ-M11-01, 03..05 | QA + Gatekeeper; nenhum segredo no diff |
-| M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, OQ-M11-02/06, Firebase criado pelo usuário | QA no dev build + TalkBack |
+| M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, OQ-M11-01, OQ-M11-05 | QA + Gatekeeper; nenhum segredo no diff |
+| M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, D-26, contas Firebase e Expo criadas pelo usuário | QA no dev build + TalkBack |
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
 
 Cada PR segue o fluxo do CLAUDE.md: branch curta, QA, Gatekeeper independente, CI verde e merge com autorização (D-10). O push real só é testado ponta a ponta com o projeto hospedado (passo 3 da seção 4). Até lá, o gate do push é local.
@@ -258,10 +259,10 @@ Cada PR segue o fluxo do CLAUDE.md: branch curta, QA, Gatekeeper independente, C
 Responda "aprovado" ou ajuste item por item:
 
 1. **Marco 11 com este escopo** (seções 1–5), sem gasto.
-2. **Alternativa de push** (OQ-M11-01) e **sair do "só Expo Go" para o push** (OQ-M11-02, muda a D-17).
+2. **Alternativa de push** (OQ-M11-01). Sair do "só Expo Go" já foi decidido (D-26).
 3. **Criar o projeto Firebase gratuito** (você, seção 1.3), conta externa com dados.
-4. **Conta Expo gratuita ou build local** (OQ-M11-06).
-5. **Eventos, tela bloqueada e horário de silêncio** (OQ-M11-03..05).
-6. **Campos do perfil completo** (OQ-M11-07..09).
+4. **Criar a conta Expo gratuita** (você; D-26 escolheu o EAS gratuito).
+5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26).
+6. **Contas novas: cozinhas e estilos visíveis?** (OQ-M11-10). Campos do perfil já decididos (D-26).
 7. **Agendar a sessão de aparelho** (seção 3).
 8. **Nenhum item pago da seção 4** é aprovado por este pedido. Cada um terá o próprio "aprovado".
