@@ -55,6 +55,10 @@ describe('moderação da surpresa pelo admin (M8C-10)', () => {
     const { container } = render(<SurpriseModeration surpriseId="sid-adm" />);
     expect(await screen.findByText('Texto suspeito sintético')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Moderação da surpresa' })).toHaveFocus();
+    // GK36-3: na tela própria o título é h2 e os subtítulos h3 (padrão)
+    expect(
+      screen.getByRole('heading', { name: 'Moderação da surpresa', level: 2 }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Oculta pela moderação')).toBeInTheDocument();
     expect(container.textContent).not.toContain('c1000000');
     expect(screen.queryByRole('button', { name: /^Aceitar|^Recusar/ })).not.toBeInTheDocument();

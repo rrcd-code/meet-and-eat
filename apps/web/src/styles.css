@@ -669,3 +669,21 @@ table.metrics caption {
 .facts-row {
   display: contents;
 }
+
+/* Capa do restaurante (M10-C) */
+.cover-photo {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #fdf0e8;
+  margin: 8px 0;
+}
+.cover-edit {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  max-width: 480px;
+}

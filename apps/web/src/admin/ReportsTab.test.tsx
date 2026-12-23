@@ -285,9 +285,22 @@ describe('Denúncia de surpresa (US-50)', () => {
     expect(await screen.findByText('Pedido de namoro')).toBeInTheDocument();
     expect(surpriseApi.adminGetReportSurprise).toHaveBeenCalledWith('rep-1');
     await user.click(screen.getByRole('button', { name: 'Moderar a surpresa atual' }));
+    // GK36-3: embutida sob "Surpresa denunciada" (h3) → título h4 e subtítulos h5
+    const title = await screen.findByRole('heading', { name: 'Moderação da surpresa', level: 4 });
+    expect(title).toHaveFocus();
     expect(
-      await screen.findByRole('heading', { name: 'Moderação da surpresa' }),
+      screen.getByRole('heading', { name: 'Surpresa denunciada', level: 3 }),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Observações', level: 5 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Histórico', level: 5 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Moderação da surpresa', level: 2 })).toBeNull();
     expect(surpriseApi.adminGetSurprise).toHaveBeenCalledWith('sid-r');
+    // fechar devolve o foco a "Moderar a surpresa atual"
+    await user.click(screen.getByRole('button', { name: 'Fechar moderação' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Moderar a surpresa atual' })).toHaveFocus(),
+    );
   });
 });

@@ -271,14 +271,14 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 
 ### Painel web
 
-- GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.
-- GK36-3 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): `ReportSurprise` — `h2` aninhado sob `h3` e o foco não volta a "Moderar a surpresa atual" ao fechar. A conferir.
+- ~~GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.~~ RESOLVIDO no M10-C (`feat/m10c-painel-capa`): aviso "Você saiu de …" com foco.
+- ~~GK36-3 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): `ReportSurprise` — `h2` aninhado sob `h3` e o foco não volta a "Moderar a surpresa atual" ao fechar. A conferir.~~ RESOLVIDO no M10-C: `SurpriseModeration` com `headingLevel` (h4/h5 sob a denúncia) e foco volta ao botão.
 - GK36-5 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589), nit): admin que também é dono/gerente vê botões de decisão e cada leitura grava `surprises_listed` — documentar se intencional. **PO**.
-- CI-46 (PR #46, [GK #46](https://github.com/rrcd-code/meet-and-eat/pull/46#issuecomment-7983427741), [run](https://github.com/rrcd-code/meet-and-eat/actions/runs/51272220618)): `ModerationTab.test.tsx` ("erro do servidor fica no diálogo… Esc fecha e devolve o foco") falhou de forma intermitente na 1ª execução e passou na 2ª, num commit só de docs — estabilizar (estabilidade do CI).
-- QA42-1 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): mapeamento para `p_kind`/`p_author` sem teste unitário com `supabase.rpc` mockado.
-- QA42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".
-- QA42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.
-- QA42-4 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): texto visível "Liberar" igual para aprovar conteúdo e encerrar revisão.
+- ~~CI-46 (PR #46, [GK #46](https://github.com/rrcd-code/meet-and-eat/pull/46#issuecomment-7983427741), [run](https://github.com/rrcd-code/meet-and-eat/actions/runs/51272220618)): `ModerationTab.test.tsx` ("erro do servidor fica no diálogo… Esc fecha e devolve o foco") falhou de forma intermitente na 1ª execução e passou na 2ª, num commit só de docs — estabilizar (estabilidade do CI).~~ RESOLVIDO no M10-C: causa no `Dialog` — com o botão desabilitado no envio o foco caía no `<body>` e Esc não fechava; agora o foco volta ao diálogo e Esc funciona com o foco fora (40 execuções seguidas sem falha).
+- ~~QA42-1 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): mapeamento para `p_kind`/`p_author` sem teste unitário com `supabase.rpc` mockado.~~ RESOLVIDO no M10-C (`lib/moderation.test.ts`).
+- ~~QA42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".~~ RESOLVIDO no M10-C.
+- ~~QA42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.~~ RESOLVIDO no M10-C ("Atualizar" e cada ação renovam o relógio).
+- ~~QA42-4 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): texto visível "Liberar" igual para aprovar conteúdo e encerrar revisão.~~ RESOLVIDO no M10-C ("Aprovar" × "Encerrar revisão").
 - GK42-5 ([GK #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981121286)): a fila lista `resposta` sem filtrar `answer_kind` — tratar se o áudio voltar (D-23). OPEN QUESTION do autor: ocultar o jogo inteiro pela denúncia (a cópia não traz id do jogo) e fila sem nome da conta. **PO**.
 
 ### Banco / backend
