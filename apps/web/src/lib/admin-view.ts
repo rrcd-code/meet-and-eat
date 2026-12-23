@@ -30,6 +30,11 @@ export const ADMIN_ERROR_TEXT: Record<string, string> = {
   link_failed: 'O convite foi enviado, mas o vínculo falhou. Tente novamente.',
   invalid_session: 'Sua sessão expirou. Entre novamente.',
   missing_authorization: 'Sua sessão expirou. Entre novamente.',
+  // Moderação de conteúdo (Marco 9, M9A1-03)
+  content_unavailable:
+    'Este conteúdo não está mais disponível para esta ação (foi alterado, removido ou já tratado). Atualize a lista.',
+  review_unavailable: 'Esta conta não está mais em revisão.',
+  user_unavailable: 'Conta não encontrada.',
 };
 
 export const GENERIC_ERROR = 'Não foi possível concluir. Verifique a conexão e tente novamente.';
@@ -97,6 +102,26 @@ export interface ReportDetail extends ReportRow {
   warnings_count: number;
   description: string | null;
   evidence: EvidenceMessage[];
+  /** Cópia do perfil no momento da denúncia (contexto `card`, Marco 9). */
+  profile_evidence?: ProfileEvidence | null;
+  /** Cópia do jogo do match (só o que foi revelado + a resposta de quem denunciou, Marco 9). */
+  game_evidence?: GameEvidence[] | null;
+}
+
+export interface ProfileEvidence {
+  respostas?: { id: string; pergunta: string; texto: string | null; oculta: boolean }[];
+  profissao?: string | null;
+  bio?: string | null;
+  comentario?: { id: string; texto: string; alvo: string; em: string } | null;
+}
+
+export interface GameEvidence {
+  pergunta: string;
+  enviada_por: string;
+  revelada: boolean;
+  resposta_denunciante: string | null;
+  resposta_denunciado: string | null;
+  em: string;
 }
 
 export const REPORT_FILTERS: { value: ReportStatus; label: string }[] = [

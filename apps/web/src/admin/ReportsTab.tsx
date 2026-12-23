@@ -19,6 +19,8 @@ import {
   type ReportAction,
   type ReportDetail,
   type ReportRow,
+  type GameEvidence,
+  type ProfileEvidence,
   type ReportStatus,
 } from '../lib/admin';
 import { LoadStatus, Notice } from './LoadStatus';
@@ -26,9 +28,11 @@ import { useLoad } from './useLoad';
 
 interface Props {
   onOpenPhotos: (userId: string) => void;
+  /** Abre a aba Moderação com o conteúdo atual da conta (Marco 9). */
+  onOpenContent?: (userId: string) => void;
 }
 
-export function ReportsTab({ onOpenPhotos }: Props) {
+export function ReportsTab({ onOpenPhotos, onOpenContent }: Props) {
   const [filter, setFilter] = useState<ReportStatus>('open');
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -42,6 +46,7 @@ export function ReportsTab({ onOpenPhotos }: Props) {
         <ReportDetailView
           reportId={selected}
           onOpenPhotos={onOpenPhotos}
+          onOpenContent={onOpenContent}
           onChanged={(text) => {
             setNotice({ kind: 'ok', text });
             reload();
@@ -170,9 +175,16 @@ interface DetailProps {
   onBack: () => void;
   onChanged: (text: string) => void;
   onOpenPhotos: (userId: string) => void;
+  onOpenContent?: (userId: string) => void;
 }
 
-function ReportDetailView({ reportId, onBack, onChanged, onOpenPhotos }: DetailProps) {
+function ReportDetailView({
+  reportId,
+  onBack,
+  onChanged,
+  onOpenPhotos,
+  onOpenContent,
+}: DetailProps) {
   const loader = useCallback(() => getReport(reportId), [reportId]);
   const { load, reload, retry } = useLoad(loader);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -248,6 +260,7 @@ function ReportDetailView({ reportId, onBack, onChanged, onOpenPhotos }: DetailP
           busy={busy}
           onAction={open}
           onOpenPhotos={() => onOpenPhotos(load.data.reported_id)}
+          onOpenContent={onOpenContent ? () => onOpenContent(load.data.reported_id) : undefined}
         />
       ) : null}
       {pending && load.state === 'ok' ? (
@@ -290,9 +303,10 @@ interface BodyProps {
   busy: boolean;
   onAction: (p: Pending, b: HTMLButtonElement) => void;
   onOpenPhotos: () => void;
+  onOpenContent?: () => void;
 }
 
-function ReportBody({ report: r, busy, onAction, onOpenPhotos }: BodyProps) {
+function ReportBody({ report: r, busy, onAction, onOpenPhotos, onOpenContent }: BodyProps) {
   const actions: ReportAction[] = ['archive', 'warn', 'suspend', 'ban'];
   return (
     <div className="detail">
@@ -336,6 +350,11 @@ function ReportBody({ report: r, busy, onAction, onOpenPhotos }: BodyProps) {
       )}
       <p className="muted">A identidade de quem denunciou não é exibida.</p>
 
+      {r.profile_evidence ? <ProfileEvidenceView evidence={r.profile_evidence} /> : null}
+      {r.game_evidence && r.game_evidence.length > 0 ? (
+        <GameEvidenceView evidence={r.game_evidence} />
+      ) : null}
+
       {r.context === 'surpresa' ? (
         <ReportSurprise key={r.report_id} reportId={r.report_id} />
       ) : null}
@@ -367,7 +386,67 @@ function ReportBody({ report: r, busy, onAction, onOpenPhotos }: BodyProps) {
         <button type="button" className="link" onClick={onOpenPhotos}>
           Moderar fotos desta conta
         </button>
+        {onOpenContent ? (
+          <button type="button" className="link" onClick={onOpenContent}>
+            Moderar conteúdo desta conta
+          </button>
+        ) : null}
       </div>
     </div>
+  );
+}
+
+/** Cópia do perfil feita na denúncia (contexto `card`): só leitura; a ação é no conteúdo atual. */
+function ProfileEvidenceView({ evidence: e }: { evidence: ProfileEvidence }) {
+  const answers = (e.respostas ?? []).filter((a) => a.texto);
+  return (
+    <>
+      <h3>Cópia do perfil na denúncia</h3>
+      <dl className="facts">
+        <dt>Bio</dt>
+        <dd>{e.bio ?? 'Sem bio.'}</dd>
+        <dt>Profissão</dt>
+        <dd>{e.profissao ?? 'Sem profissão.'}</dd>
+        {answers.map((a) => (
+          <div key={a.id} className="facts-row">
+            <dt>{a.pergunta}</dt>
+            <dd>
+              {a.texto}
+              {a.oculta ? ' (já estava oculta)' : ''}
+            </dd>
+          </div>
+        ))}
+        {e.comentario ? (
+          <>
+            <dt>Comentário enviado a quem denunciou</dt>
+            <dd>{e.comentario.texto}</dd>
+          </>
+        ) : null}
+      </dl>
+    </>
+  );
+}
+
+/** Cópia do jogo: só perguntas e respostas reveladas + a resposta de quem denunciou (US-69). */
+function GameEvidenceView({ evidence }: { evidence: GameEvidence[] }) {
+  return (
+    <>
+      <h3>Cópia do jogo de perguntas</h3>
+      <ol className="evidence">
+        {evidence.map((g, i) => (
+          <li key={`${g.em}-${i}`}>
+            <strong>{g.pergunta}</strong> · enviada por {senderLabel(g.enviada_por).toLowerCase()} ·{' '}
+            <time dateTime={g.em}>{formatDateTime(g.em)}</time>
+            <p>Denunciante: {g.resposta_denunciante ?? 'Sem resposta.'}</p>
+            <p>
+              Denunciado:{' '}
+              {g.revelada
+                ? (g.resposta_denunciado ?? 'Sem resposta.')
+                : 'Não revelada (não copiada).'}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }

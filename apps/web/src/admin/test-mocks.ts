@@ -23,3 +23,14 @@ export async function adminLibMock() {
     metricsD30: vi.fn(),
   };
 }
+
+/** Mock de ../lib/moderation: textos e helpers reais (moderation-view), rede trocada. */
+export async function moderationLibMock() {
+  return {
+    ...(await vi.importActual<typeof import('../lib/moderation-view')>('../lib/moderation-view')),
+    listReviewQueue: vi.fn(),
+    moderateContent: vi.fn(),
+    clearReview: vi.fn(),
+    getProfileContent: vi.fn(),
+  };
+}

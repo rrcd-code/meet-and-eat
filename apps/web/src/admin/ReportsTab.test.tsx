@@ -192,6 +192,49 @@ describe('Denúncias (US-27)', () => {
     expect(onOpenPhotos).toHaveBeenCalledWith(row.reported_id);
   });
 
+  it('cópias do perfil e do jogo (Marco 9) e link para moderar o conteúdo atual', async () => {
+    mocked.getReport.mockResolvedValue({
+      ...detail,
+      context: 'card',
+      profile_evidence: {
+        respostas: [
+          { id: 'a1', pergunta: 'Prato da infância', texto: 'Resposta sintética', oculta: false },
+        ],
+        profissao: 'Profissão sintética',
+        bio: null,
+        comentario: {
+          id: 'c1',
+          texto: 'Comentário sintético',
+          alvo: 'foto',
+          em: '2026-12-10T14:00:00Z',
+        },
+      },
+      game_evidence: [
+        {
+          pergunta: 'Pergunta sintética',
+          enviada_por: 'denunciado',
+          revelada: false,
+          resposta_denunciante: 'Minha resposta',
+          resposta_denunciado: null,
+          em: '2026-12-10T14:00:00Z',
+        },
+      ],
+    });
+    const onOpenContent = vi.fn();
+    const user = userEvent.setup();
+    render(<ReportsTab onOpenPhotos={vi.fn()} onOpenContent={onOpenContent} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver denúncia contra Carla' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Cópia do perfil na denúncia' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Resposta sintética')).toBeInTheDocument();
+    expect(screen.getByText('Sem bio.')).toBeInTheDocument();
+    expect(screen.getByText('Comentário sintético')).toBeInTheDocument();
+    expect(screen.getByText(/Não revelada \(não copiada\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Moderar conteúdo desta conta' }));
+    expect(onOpenContent).toHaveBeenCalledWith(row.reported_id);
+  });
+
   it('voltar à fila devolve o foco ao botão Ver', async () => {
     const user = await openDetail();
     await user.click(screen.getByRole('button', { name: 'Voltar à fila' }));

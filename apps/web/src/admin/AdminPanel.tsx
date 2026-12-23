@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { RestaurantPanel } from '../RestaurantPanel';
 import { MetricsTab } from './MetricsTab';
+import { ModerationTab } from './ModerationTab';
 import { OperatorsTab } from './OperatorsTab';
 import { PhotosTab } from './PhotosTab';
 import { ReportsTab } from './ReportsTab';
 import { RestaurantsTab } from './RestaurantsTab';
 
 export type AdminTab =
-  'denuncias' | 'restaurantes' | 'operadores' | 'fotos' | 'metricas' | 'painel';
+  'denuncias' | 'moderacao' | 'restaurantes' | 'operadores' | 'fotos' | 'metricas' | 'painel';
 
 const TABS: { value: AdminTab; label: string }[] = [
   { value: 'denuncias', label: 'Denúncias' },
+  { value: 'moderacao', label: 'Moderação' },
   { value: 'restaurantes', label: 'Restaurantes' },
   { value: 'operadores', label: 'Acessos' },
   { value: 'fotos', label: 'Fotos' },
@@ -22,6 +24,10 @@ const TABS: { value: AdminTab; label: string }[] = [
 export function AdminPanel({ onSignOut }: { onSignOut: () => void }) {
   const [tab, setTab] = useState<AdminTab>('denuncias');
   const [photoUser, setPhotoUser] = useState<{ id: string | null; seq: number }>({
+    id: null,
+    seq: 0,
+  });
+  const [contentUser, setContentUser] = useState<{ id: string | null; seq: number }>({
     id: null,
     seq: 0,
   });
@@ -53,7 +59,14 @@ export function AdminPanel({ onSignOut }: { onSignOut: () => void }) {
             setPhotoUser((p) => ({ id, seq: p.seq + 1 }));
             setTab('fotos');
           }}
+          onOpenContent={(id) => {
+            setContentUser((p) => ({ id, seq: p.seq + 1 }));
+            setTab('moderacao');
+          }}
         />
+      ) : null}
+      {tab === 'moderacao' ? (
+        <ModerationTab key={contentUser.seq} initialUserId={contentUser.id} />
       ) : null}
       {tab === 'restaurantes' ? <RestaurantsTab /> : null}
       {tab === 'operadores' ? <OperatorsTab /> : null}
