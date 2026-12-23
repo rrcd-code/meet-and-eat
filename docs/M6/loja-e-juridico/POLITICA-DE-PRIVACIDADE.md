@@ -72,6 +72,7 @@ Não coletamos resposta em **áudio**: a função foi adiada (D-23) e a permiss�
 | Registros de aceite (termos, privacidade, autorizações) com versão e data | Cadastro | Sistema | `onboarding` |
 | Eventos de uso com identificador pseudônimo (cadastro concluído, match, primeira mensagem, proposta de encontro, reserva confirmada) | Uso do app | A administração vê só números agregados, com supressão de grupos pequenos | `onboarding`, `admin_trust` (M5-04) |
 | Registros de segurança e auditoria | Ações administrativas e de segurança | Só a administração | `admin_trust` |
+| **Notificações (avisos no celular)** — identificador do aparelho para avisos (token do Firebase Cloud Messaging), data do registro e do último uso; suas escolhas de avisos (por tipo, o que aparece na tela bloqueada, horário de silêncio); fila de avisos **sem conteúdo** (só o tipo do evento) | Quando você ativa os avisos no app (com a permissão do Android) e quando algo acontece na sua conta | Ninguém entre as pessoas do app. O texto do aviso é sempre genérico: por padrão "Novidade no Meet & Eat", ou só o tipo ("Você tem uma nova mensagem"), se você escolher — **nunca nomes, mensagens, comentários, restaurantes ou a surpresa**. A administração vê só contagens por dia, sem pessoas | `m11p1_push` (D-26, D-32) **[LACUNA L-26]** |
 
 ### 3.4 Surpresa: quem vê o quê
 
@@ -118,7 +119,7 @@ A administração **não** lê conversas do chat fora da cópia de denúncia e d
 | Convites de equipe (e-mail convidado, papel, status, validade de 7 dias) | Dono e gerente do restaurante, a administração | `m8a_roles_menu` (M8A-03) **[LACUNA L-36]** |
 | Cardápio (itens, preços, etiquetas, fotos opcionais) | **Público** dentro do app para contas ativas; as fotos ficam num armazenamento de leitura pública e não podem mostrar pessoas identificáveis | `m8a_roles_menu` (M8A-06) **[LACUNA L-37]** |
 
-**Não coletamos:** senha, telefone, contatos da agenda, câmera, microfone, áudio, localização precisa ou em segundo plano, identificadores de publicidade. O app **não tem anúncios** nem ferramentas externas de analytics. Notificações push e relatório de falhas ainda não existem; se forem adotados, esta política será atualizada antes **[LACUNA L-26]**.
+**Não coletamos:** senha, telefone, contatos da agenda, câmera, microfone, áudio, localização precisa ou em segundo plano, identificadores de publicidade. O app **não tem anúncios** nem ferramentas externas de analytics. Relatório de falhas ainda não existe; se for adotado, esta política será atualizada antes **[LACUNA L-26]**. As notificações estão descritas na seção 3.3 (D-26, D-32).
 
 ### Dados sensíveis
 
@@ -142,6 +143,7 @@ Tratamos dados que a LGPD (art. 5º, II, e art. 11) considera sensíveis ou que 
 | Filtrar restaurantes e destacar pratos compatíveis | Restrições alimentares | Consentimento específico (art. 11, I) — **[LACUNA L-05]** |
 | Calcular distância e sugerir restaurantes | Localização aproximada, bairro | Consentimento (permissão do Android) — **[LACUNA L-07]** |
 | Limitar curtidas por dia | Contador diário (só o dia atual, D-25) | Execução de contrato |
+| Avisar no celular sobre match, mensagem, curtida com comentário, jogo, encontro e surpresa | Token do aparelho, escolhas de avisos, tipo do evento | Execução de contrato; você liga e desliga cada tipo e pode negar a permissão do Android (PROPOSTA) **[LACUNA L-26]** |
 | Curtida com comentário, chat, jogo de perguntas | Comentários, mensagens, respostas do jogo | Execução de contrato **[LACUNA L-34 · L-35]** |
 | Propostas, reservas, cardápio e surpresa | Propostas, pedidos, dados da surpresa | Execução de contrato; papel do restaurante a definir **[LACUNA L-20 · L-30]** |
 | Segurança, denúncias, moderação, revisão de 30 dias e prevenção a fraudes e a menores | Denúncias, evidências, arquivo de conversas de contas excluídas, advertências, impressões de texto ocultado, auditoria | Legítimo interesse e exercício regular de direitos **[LACUNA L-08 · L-32]** |
@@ -170,6 +172,7 @@ Planejados para o beta, **ainda não contratados** (D-24: nada contratado, sem g
 | Provedor de e-mail (planejado: Resend) | Envio do código de login e dos convites de equipe do painel | Recebe o e-mail de destino |
 | Hospedagem do painel e da página de exclusão (planejado: Cloudflare Pages) | Servir o painel web e a página `/excluir-conta` | Pode receber endereço IP de quem acessa |
 | Google (Google Play) | Distribuição do app | Regido pela política do Google |
+| Google (Firebase Cloud Messaging) — D-32 | Entregar os avisos no celular (o servidor envia direto ao Google, sem outros intermediários) | Recebe só o token do aparelho e o texto genérico do aviso; nenhum nome, mensagem ou id de pessoa. Projeto gratuito, ainda **não criado** (passo do dono, plano M11 §1.3) **[LACUNA L-26 · L-17]** |
 
 ### Outras pessoas do app
 
@@ -181,7 +184,7 @@ Quando houver obrigação legal ou ordem judicial. **[LACUNA L-13]**
 
 ## 6. Transferência internacional
 
-O banco de dados está planejado no Brasil (São Paulo). Alguns prestadores (e-mail, hospedagem web) podem processar dados fora do Brasil. **[LACUNA L-17]** — confirmar onde cada prestador processa os dados e qual mecanismo do art. 33 da LGPD se aplica.
+O banco de dados está planejado no Brasil (São Paulo). Alguns prestadores (e-mail, hospedagem web, **entrega de avisos pelo Google/Firebase**) podem processar dados fora do Brasil. **[LACUNA L-17]** — confirmar onde cada prestador processa os dados e qual mecanismo do art. 33 da LGPD se aplica.
 
 ## 7. Por quanto tempo guardamos
 
@@ -193,6 +196,9 @@ O banco de dados está planejado no Brasil (São Paulo). Alguns prestadores (e-m
 | Contador diário de curtidas | Só o dia atual (dia de Recife); os dias anteriores são apagados na limpeza diária automática (D-25) | Resolvido no app (L-33) |
 | Restrições alimentares | Até a exclusão da conta ou a retirada da autorização (são apagadas) | Implementado · `onboarding`, UX-3 |
 | Localização aproximada | Só a última posição; sem histórico | Implementado |
+| Token do aparelho para avisos | Até você sair da conta naquele aparelho, excluir a conta, o Google dizer que o token não vale mais, ou 60 dias sem uso do app | PROPOSTA · `m11p1_push` (`push_housekeeping`) |
+| Fila de avisos (sem conteúdo) | 7 dias depois do envio ou descarte; aviso não entregue em 24 h é descartado | PROPOSTA · `m11p1_push` |
+| Contagens de avisos (sem pessoa) | 400 dias | PROPOSTA · `m11p1_push` (`push_metrics`) |
 | Curtidas com comentário | Somem junto com a curtida (desfazer), quando qualquer das duas pessoas bloqueia a outra (`blocks_remove_like_comments`) ou com a exclusão de qualquer das duas contas | Implementado · `like_comments` (cascata), `m9a1_profiles_likes` **[LACUNA L-34]** |
 | Mensagens do chat | Até a exclusão da conta; ao excluir, o match e a conversa somem também para a outra pessoa (D-08) | Implementado |
 | Mensagens de match desfeito | Ficam guardadas, fechadas para os dois | **[LACUNA L-12 · OQ-17]** |

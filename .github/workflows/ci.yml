@@ -34,7 +34,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - name: Testes das Edge Functions (Node, sem Deno)
-        run: node --experimental-strip-types --test supabase/functions/delete-account/*.test.ts
+        run: node --experimental-strip-types --test supabase/functions/delete-account/*.test.ts supabase/functions/push-dispatch/*.test.ts
       - name: Build do painel web
         run: pnpm --filter @meet-and-eat/web build
         env:

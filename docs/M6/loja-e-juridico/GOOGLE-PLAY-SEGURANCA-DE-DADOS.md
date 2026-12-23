@@ -39,7 +39,7 @@ Legenda: **C** = coletado · **Comp.** = compartilhado (definição do Google: t
 | Atividade no app | Outros conteúdos gerados pelo usuário | Sim — **respostas do perfil**, descrição de denúncia, propostas de encontro, **dados da surpresa** (tipo, observações, limites, prato) | **[INCERTO]** — dados da surpresa vão ao restaurante depois do aceite do convidado (ação dos usuários) | Obr.: 1 resposta do perfil · Opc.: o resto | Funcionalidade; segurança/prevenção de fraude | `profile_prompt_answers`, `reports.description`, `date_proposals`, `surprises` |
 | Atividade no app | Outras ações | Sim **[INCERTO]** — gostos culinários, estilo, faixa de preço, disponibilidade, favoritos, filtro de intenção (podem caber melhor em "Outras informações") | Não | Obr. (favoritos e filtro opc.) | Funcionalidade; personalização | `food_profiles`, `availability`, `favorite_restaurants`, `discovery_filters` |
 | Informações e desempenho do app | Registros de falhas / diagnóstico | **Não** hoje (sem Sentry/Crashlytics, ADR-009). **[INCERTO]** logs do servidor Supabase (IP, requisições) — confirmar se entram na declaração | — | — | — | — |
-| Identificadores do dispositivo | ID do dispositivo / publicidade | **Não** | — | — | — | Sem SDK de anúncios ou analytics; push ainda não existe (US-14) |
+| Identificadores do dispositivo | ID do dispositivo / publicidade | **Sim [INCERTO]** — token do Firebase Cloud Messaging (identifica a instalação para entregar avisos; não é ID de publicidade). Confirmar se o Google classifica como "ID do dispositivo ou outros IDs" | **Não** (o Google/Firebase entrega como prestador de serviço, D-32) | Opc. (só se a pessoa ativar os avisos) | Funcionalidade do app | `push_tokens` (M11-P1); ainda sem app (M11-P2). Sem SDK de anúncios ou analytics |
 | Contatos, agenda, arquivos, financeiro, navegação na web | — | **Não** | — | — | — | Câmera e microfone bloqueados no `app.json` |
 
 ## Seção 3 — Respostas por tipo (padrão para todos os coletados)
@@ -61,5 +61,5 @@ Legenda: **C** = coletado · **Comp.** = compartilhado (definição do Google: t
 
 1. Primeiro nome e dados da surpresa ao restaurante: "compartilhado" ou "ação iniciada pelo usuário"? (**[INCERTO]**)
 2. Classificação de gênero/"quero conhecer", restrições alimentares e hábitos (bebida/cigarro/atividade) nas categorias do Google (**[LACUNA L-04]**, **[LACUNA L-05]**, **[LACUNA L-31]**).
-3. Se push (Firebase), relatório de falhas ou áudio forem aprovados, atualizar esta declaração **no mesmo PR** que os incluir (**[LACUNA L-26]**; regra do D-21 §6 para o microfone).
+3. Push (Firebase, D-32): linha "Identificadores do dispositivo" atualizada no M11-P1 (servidor); revisar de novo no M11-P2 (app), quando o token passa a ser coletado de fato. Se relatório de falhas ou áudio forem aprovados, atualizar esta declaração **no mesmo PR** que os incluir (**[LACUNA L-26]**; regra do D-21 §6 para o microfone).
 4. Retenção declarada na política tem de bater com `app_config` após o jurídico (**[LACUNA L-09]**, **[LACUNA L-11]**, **[LACUNA L-30]**).

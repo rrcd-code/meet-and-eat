@@ -36,12 +36,12 @@ Fatos externos conferidos em 2026-12-23 (reconferir antes de contratar):
 | Custo | US$ 0 | US$ 0 |
 | iOS depois (D-01) | Mesmo código | Pede APNs à parte (ou FCM para iOS) |
 
-**Recomendação (PROPOSTA, ainda OPEN QUESTION): B.** A chave fica só nos secrets do Supabase, há um operador de dados a menos para a política (L-26) e o conteúdo, que já é mínimo, não passa pela Expo. A alternativa A é o plano reserva se a assinatura OAuth na Edge Function der problema. **OPEN QUESTION OQ-M11-01.**
+**D-32 (CONFIRMADO, 2026-12-23): B — direto pelo FCM.** Recomendação original (PROPOSTA): B. A chave fica só nos secrets do Supabase, há um operador de dados a menos para a política (L-26) e o conteúdo, que já é mínimo, não passa pela Expo. A alternativa A é o plano reserva se a assinatura OAuth na Edge Function der problema. ~~OQ-M11-01~~ respondida. **Implementado no M11-P1** (desenho final: DECISION-LOG M11P1-01..08; difere deste rascunho em: fila em `private.push_outbox`, chamada pelo pg_cron a cada minuto sem webhook por insert, `ttl` e `tag` no payload, 10 avisos/h por pessoa).
 
 Desenho (PROPOSTA, vale para A e B):
 
 1. **`push_tokens`** (`profile_id`, `token`, `platform = 'android'`, `created_at`, `last_seen_at`). RLS: a pessoa insere e apaga só os próprios tokens e não faz `select` em tokens alheios. Gravação pela RPC `register_push_token(token)`, idempotente, com no máximo 5 aparelhos por pessoa. `on delete cascade` no perfil (a exclusão da conta apaga os tokens). Sair da conta apaga o token do aparelho. Token não renovado em 60 dias é apagado pela `private.purge_expired`.
-2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum`**; a opção `tipo` é **PROPOSTA** do agente, GK52-3, e vai à aprovação no §7) e horário de silêncio (OPEN QUESTION OQ-M11-05). Só a própria pessoa lê e muda.
+2. **`notification_prefs`** (uma linha por pessoa): liga/desliga por categoria (**D-26: todas ligadas por padrão**), `lock_screen_detail` (**D-26: `nenhum`**; a opção `tipo` é **PROPOSTA** do agente, GK52-3, e vai à aprovação no §7) e horário de silêncio (**D-32: opcional, 22h–8h Recife, desligado por padrão**; os avisos da noite ficam adiados até 8h, M11P1-04). Só a própria pessoa lê e muda.
 3. **`notification_outbox`** (`id`, `recipient`, `kind`, `ref` opaco, `created_at`, `sent_at`, `attempts`), **sem texto, nome ou conteúdo**. Gatilhos `after insert` nos eventos reais (match, mensagem, curtida com comentário, jogo, reserva, surpresa) só inserem uma linha. Nenhuma linha é criada se houver bloqueio ou match desfeito, se a conta estiver suspensa ou banida, ou se a pessoa desligou aquela categoria.
 4. **Edge Function `push-dispatch`**: chamada pelo Database Webhook (pg_net) no insert, mais uma varredura `pg_cron` a cada minuto para novas tentativas. Ela confere de novo a elegibilidade no momento do envio, agrupa por match (no máximo 1 aviso de mensagem por match a cada 5 min enquanto houver não lidas, `collapse_key`/`tag` por match), monta o texto **no servidor** a partir de modelos fixos, envia, apaga o token em `UNREGISTERED` e marca `sent_at`. As linhas enviadas são apagadas em 7 dias.
 5. **Payload**: `notification` com título e corpo genéricos; `data` só com `{ "route": "/matches" }` ou `"/plans"`. Nada de id de pessoa, mensagem, restaurante ou surpresa.
@@ -56,20 +56,23 @@ Textos padrão (PROPOSTA, sem nome e sem conteúdo):
 | Match | idem | "Você tem um novo match" |
 | Mensagem | idem | "Você tem uma nova mensagem" |
 | Curtida com comentário | idem | "Alguém comentou no seu perfil" |
-| Pergunta do jogo | idem | "Há uma pergunta para você" |
+| Jogo (pergunta nova ou revelação) | idem | "Há uma novidade no jogo de perguntas" (M11P1-07) |
 | Reserva (confirmada/recusada/cancelada) | idem | "Seu encontro teve uma atualização" |
 | Surpresa | idem | "Seu encontro teve uma atualização" (para o convidado, o mesmo texto de qualquer mudança do encontro; nunca revela a surpresa, D-20) |
 
 ### 1.3 Credenciais: o que o usuário faz (PENDENTE DE APROVAÇÃO; grátis, conta externa)
 
-Só depois do "aprovado" do marco e da OQ-M11-01 (a OQ-M11-02 já foi respondida na D-26). O agente **nunca** recebe nem grava a chave.
+Só depois do "aprovado" do marco (OQ-M11-01 respondida na D-32; OQ-M11-02 na D-26). O agente **nunca** recebe nem grava a chave.
 
 1. Entre em https://console.firebase.google.com com a conta Google do projeto e clique em **Criar projeto** (nome: `meet-and-eat`). Desligue o Google Analytics, porque não precisamos dele (minimização). O plano fica Spark, sem cartão.
 2. No projeto, clique em **Adicionar app → Android**. O nome do pacote precisa ser igual ao `android.package` do `apps/mobile/app.json`. Baixe o `google-services.json`.
 3. **Não** coloque o arquivo no repositório (já está no `.gitignore`). Envie-o como variável de ambiente do tipo arquivo no EAS (expo.dev → projeto → Environment variables → `GOOGLE_SERVICES_JSON`, tipo *file*, ambientes development/preview/production). O agente troca o `app.json` por um `app.config.ts` que lê essa variável (PROPOSTA). Para build local, o arquivo fica só na sua máquina, fora do Git.
 4. Em Configurações do projeto → **Contas de serviço**, clique em **Gerar nova chave privada**. Esse JSON **é segredo**.
-   - Alternativa B: no seu terminal, rode `supabase secrets set FCM_SERVICE_ACCOUNT="$(cat chave.json)"` no projeto hospedado (que ainda não existe; ver 4.2) e apague o arquivo local. No Supabase local, use o `supabase/functions/.env`, que já é ignorado.
-   - Alternativa A: envie a chave em expo.dev → Credentials → Android → FCM V1 service account key.
+   - **D-32 (alternativa B):** no seu terminal, no projeto hospedado (que ainda não existe; ver 4.2), rode `supabase secrets set FCM_SERVICE_ACCOUNT="$(cat chave.json)"` e apague o arquivo local. No Supabase local, coloque a mesma linha `FCM_SERVICE_ACCOUNT=...` no `supabase/functions/.env`, que já é ignorado pelo Git. **Não** envie a chave para a Expo.
+   - Crie também o segredo do agendador (texto aleatório, 32+ caracteres; ex.: `openssl rand -hex 32`): `supabase secrets set PUSH_DISPATCH_SECRET=<o texto>`.
+   - No SQL Editor do projeto hospedado (o Vault guarda criptografado; nunca no Git): `select vault.create_secret('https://<ref-do-projeto>.supabase.co/functions/v1/push-dispatch', 'push_dispatch_url');` e `select vault.create_secret('<o mesmo texto>', 'push_dispatch_secret');`. Sem esses dois, o agendador não chama a função e a fila só espera (descartada após 24 h).
+   - Publique a função: `supabase functions deploy push-dispatch` (o `config.jsonc` já desliga o `verify_jwt` dela; ela confere o segredo acima).
+   - Para trocar a chave (rotação): gere uma nova chave no Firebase, rode o `secrets set` de novo e apague a antiga no console. Para desligar tudo: apague o segredo `push_dispatch_url` do Vault.
 5. Crie a **conta Expo gratuita** (https://expo.dev/signup; D-26) e rode `eas login` + `eas init` no seu terminal. O id do projeto não é segredo, mas os tokens de acesso são.
 6. Confirme ao agente só "feito" e o nome do pacote. Nunca cole chave ou JSON no chat.
 
@@ -107,11 +110,11 @@ Firebase/FCM US$ 0. EAS no plano gratuito US$ 0 (ou build local). Push pela Expo
 
 ### 1.8 OPEN QUESTIONS do push
 
-- **OQ-M11-01:** envio direto pelo FCM (B, recomendado) ou pelo serviço da Expo (A)?
+- ~~OQ-M11-01~~ **Respondida (D-32):** direto pelo FCM HTTP v1 (B).
 - ~~OQ-M11-02~~ **Respondida (D-26):** sim, com um dev build.
 - ~~OQ-M11-03~~ **Respondida (D-26):** todos os eventos ligados por padrão; a pessoa desliga cada um.
 - ~~OQ-M11-04~~ **Respondida (D-26):** só "Novidade no Meet & Eat" por padrão.
-- **OQ-M11-05:** horário de silêncio? PROPOSTA: desligado, com opção 22h–8h (Recife).
+- ~~OQ-M11-05~~ **Respondida (D-32):** opcional, 22h–8h (Recife), desligado por padrão.
 - ~~OQ-M11-06~~ **Respondida (D-26):** conta Expo gratuita (EAS), criada pelo usuário.
 
 ---
@@ -241,7 +244,7 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | M11-C1 | Banco: bloco `food` no card + visibilidade + pgTAP (PR #53) | D-26, D-28, D-29 | QA + Gatekeeper, CI verde, teste de upgrade. **Merge na `main` permitido; implantação hospedada só junto com o C2** (trava abaixo) |
 | M11-C2 | App: seções do perfil, "Mostrar no perfil", TalkBack + política (L-40) | C1 | QA + Gatekeeper; item na sessão de aparelho |
 | M11-C3 | Banco: motivos do score respeitam o "Mostrar no perfil" de cozinhas e horários (D-30), pgTAP | C1, D-30 | QA + Gatekeeper, CI verde; sai junto com C1+C2 na implantação |
-| M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, OQ-M11-01, OQ-M11-05 | QA + Gatekeeper; nenhum segredo no diff |
+| M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, D-32 | QA + Gatekeeper; nenhum segredo no diff |
 | M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, D-26, contas Firebase e Expo criadas pelo usuário | QA no dev build + TalkBack |
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
 | M11-J | Jogo dentro da conversa (D-27, seção 8): só app; o `get_icebreaker_games` já devolve `created_at`/`revealed_at`. Sem migração (D-28: o card fica no lugar) | M11-0 aprovado | QA + Gatekeeper; Jest de linha do tempo e vazamento; T-21 no aparelho |
@@ -266,10 +269,10 @@ Cada PR segue o fluxo do CLAUDE.md: branch curta, QA, Gatekeeper independente, C
 Responda "aprovado" ou ajuste item por item:
 
 1. **Marco 11 com este escopo** (seções 1–5), sem gasto.
-2. **Alternativa de push** (OQ-M11-01). Sair do "só Expo Go" já foi decidido (D-26).
+2. ~~Alternativa de push~~ decidida (D-32: FCM direto). Sair do "só Expo Go" já foi decidido (D-26).
 3. **Criar o projeto Firebase gratuito** (você, seção 1.3), conta externa com dados.
 4. **Criar a conta Expo gratuita** (você; D-26 escolheu o EAS gratuito).
-5. **Horário de silêncio** (OQ-M11-05). Eventos e tela bloqueada já decididos (D-26). Aprovar também a PROPOSTA de a pessoa poder trocar a tela bloqueada para `tipo` (GK52-3), ou manter só "Novidade no Meet & Eat" sem opção.
+5. ~~Horário de silêncio~~ decidido (D-32). Eventos e tela bloqueada já decididos (D-26). Aprovar também a PROPOSTA de a pessoa poder trocar a tela bloqueada para `tipo` (GK52-3), ou manter só "Novidade no Meet & Eat" sem opção.
 6. Campos do perfil já decididos (D-26, D-28, D-29).
 7. **Agendar a sessão de aparelho** (seção 3).
 8. **Jogo dentro da conversa** (seção 8, D-27): aprovar o desenho PROPOSTA (a posição do card já foi decidida na D-28).
