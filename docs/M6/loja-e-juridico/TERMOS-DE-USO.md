@@ -80,6 +80,7 @@ Preço: `[a confirmar — o piloto foi descrito como gratuito; o app não tem co
 
 ## 9. Moderação, advertência, suspensão e banimento
 
+- Para moderar, a administração pode ver o conteúdo escrito e as fotos de qualquer conta e as surpresas, com cada acesso registrado em auditoria (Política de Privacidade, seção 3.6).
 - A moderação pode ocultar fotos, respostas, profissão, comentários, respostas do jogo, observações de surpresa e itens do cardápio; advertir, suspender ou banir contas que descumpram estes termos.
 - Depois de uma ocultação, a pessoa fica **em revisão por 30 dias**: textos novos ou editados só aparecem para os outros depois de aprovados. O mesmo texto ocultado não volta em outro lugar. Editar não reexibe um conteúdo ocultado. (PROPOSTA, M9A1-03.) `[LACUNA L-32]`
 - Conta suspensa ou banida não aparece para outras pessoas e não pode curtir, conversar ou propor encontros. Conta banida não pode denunciar nem bloquear. A suspensão pode ser revertida; o banimento não.

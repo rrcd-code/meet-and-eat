@@ -254,6 +254,7 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.
 - GK36-3 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): `ReportSurprise` — `h2` aninhado sob `h3` e o foco não volta a "Moderar a surpresa atual" ao fechar. A conferir.
 - GK36-5 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589), nit): admin que também é dono/gerente vê botões de decisão e cada leitura grava `surprises_listed` — documentar se intencional. **PO**.
+- CI-46 (PR #46, [GK #46](https://github.com/rrcd-code/meet-and-eat/pull/46#issuecomment-7983427741), [run](https://github.com/rrcd-code/meet-and-eat/actions/runs/51272220618)): `ModerationTab.test.tsx` ("erro do servidor fica no diálogo… Esc fecha e devolve o foco") falhou de forma intermitente na 1ª execução e passou na 2ª, num commit só de docs — estabilizar (estabilidade do CI).
 - QA42-1 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): mapeamento para `p_kind`/`p_author` sem teste unitário com `supabase.rpc` mockado.
 - QA42-2 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): item `jogo_resposta` da fila sem "Ver conta".
 - QA42-3 ([QA #42](https://github.com/rrcd-code/meet-and-eat/pull/42#issuecomment-7981063384)): "Restam" usa relógio fixado na montagem; "Atualizar" não renova o `now`.
@@ -276,6 +277,7 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - GK44-1 ([GK #44](https://github.com/rrcd-code/meet-and-eat/pull/44#issuecomment-7982002291)): a partir do primeiro ambiente hospedado, migração mergeada não se edita; só migração nova (Z-10).
 - GK44-2 ([GK #44](https://github.com/rrcd-code/meet-and-eat/pull/44#issuecomment-7982002291)): teste de upgrade fixa `BASE_VERSION=20261222040000`; marcos futuros com upgrade de dados precisam de base/fixture próprios.
 - M10-01 (este PR, L-33): `daily_like_counters` sem limpeza periódica — PROPOSTA apagar dias anteriores na `purge_expired`. **PENDENTE DE APROVAÇÃO** (migração).
+- M10-03 (GK #46 P2-1, L-39, OPEN QUESTION): a administração lê conteúdo de qualquer conta e qualquer surpresa sem denúncia (com auditoria). Decidir se restringe a casos com denúncia/fila. **PENDENTE DE APROVAÇÃO** (migração).
 - M10-02 (este PR, L-14/L-36): `restaurant_invitations` vencidas/revogadas e `surprise_feature_blocks` fora da limpeza. Definir prazo com o jurídico.
 
 ### Docs

@@ -14,7 +14,7 @@ Legenda: **[x]** feito · **[ ]** pendente · **Quem**: agente (docs/código, se
 - [x] Página pública de exclusão de conta pronta no código (`/excluir-conta`, US-34) — PR #20.
 - [x] Permissões mínimas no `app.json`: bloqueadas `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `CAMERA`, `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`; localização só aproximada e em uso; fotos sem EXIF.
 - [x] Rascunhos de política de privacidade, termos, segurança dos dados, classificação e ficha da loja — PR #24, **atualizados neste PR (M10)** para M8 e M9.
-- [x] Checklist jurídico com 38 lacunas (L-01..L-38) e 19 inconsistências (I-01..I-19) — este PR.
+- [x] Checklist jurídico com 39 lacunas (L-01..L-39) e 19 inconsistências (I-01..I-19) — este PR.
 - [x] Rotina diária de retenção (`private.purge_expired`, `pg_cron`; sem custo extra) cobrindo eventos, reservas, arquivo de conversas, notas da surpresa e jogos vencidos.
 - [x] CI com pgTAP e teste de upgrade de migração (PR #44).
 
@@ -50,7 +50,7 @@ Nada abaixo foi feito. Cada item exige aprovação explícita (CLAUDE.md regra 4
 | P-06 | Build Android assinado (EAS Build) | US$ 0 (cota mensal gratuita) | Gerar o AAB de produção | Sim (conta Expo gratuita) |
 | P-07 | **Push / FCM (Firebase)** — opcional | US$ 0 | Avisos de match, mensagem, reserva e surpresa (US-14, US-21/22, US-51) | Sim (conta Google/Firebase); exige atualizar política e segurança de dados (L-26) |
 | P-08 | **Conversão de áudio no servidor** — opcional, só se o áudio voltar (D-23) | **a orçar** (serviço pago) | Reativar resposta em áudio com garantia de 30 s (M9A2-03) | Depende do serviço; exige liberar `RECORD_AUDIO` e atualizar política/segurança de dados no mesmo PR |
-| P-09 | **Revisão jurídica** (termos, política, prazos) | **a orçar** | 38 lacunas abertas (checklist) | Profissional externo |
+| P-09 | **Revisão jurídica** (termos, política, prazos) | **a orçar** | 39 lacunas abertas (checklist) | Profissional externo |
 | P-10 | Revisão de segurança independente | a orçar | Checklist final do runbook (§9) | Profissional externo |
 
 **Total mínimo previsto para o beta:** US$ 25 uma vez + cerca de US$ 25/mês + domínio, mais revisão jurídica (e de segurança). Contas gratuitas (P-04..P-07) também precisam de aprovação porque são serviços externos com dados.

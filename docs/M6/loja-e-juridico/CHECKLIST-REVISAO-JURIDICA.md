@@ -2,7 +2,7 @@
 >
 > Lista do que um(a) advogado(a) precisa confirmar antes de publicar a Política de Privacidade, os Termos de Uso e as declarações da Google Play. Quem fará a revisão: **decidir depois** (D-16). Cada lacuna aponta para a OPEN QUESTION do repositório quando existe.
 >
-> **Atualização M10 (2026-12-23, D-24 — preparar publicação sem gasto):** status de L-01..L-29 conferido contra a `main` (até o PR #45); lacunas novas L-30..L-38 para o M8 (cardápio, papéis, surpresa) e o M9 (perfil completo, curtida com comentário, limite diário, jogo, revisão de moderação, áudio adiado); inconsistências I-01..I-13 reavaliadas e novas I-14..I-19. Nenhuma lacuna foi fechada por decisão jurídica: "Parcial (app)" quer dizer que o app passou a ter a função, mas o texto legal ainda depende do jurídico.
+> **Atualização M10 (2026-12-23, D-24 — preparar publicação sem gasto):** status de L-01..L-29 conferido contra a `main` (até o PR #45); lacunas novas L-30..L-39 para o M8 (cardápio, papéis, surpresa) e o M9 (perfil completo, curtida com comentário, limite diário, jogo, revisão de moderação, áudio adiado); inconsistências I-01..I-13 reavaliadas e novas I-14..I-19. Nenhuma lacuna foi fechada por decisão jurídica: "Parcial (app)" quer dizer que o app passou a ter a função, mas o texto legal ainda depende do jurídico.
 
 # Checklist de revisão jurídica — Marco 6 (atualizado no M10)
 
@@ -10,7 +10,7 @@ Documentos a revisar (todos nesta pasta): `POLITICA-DE-PRIVACIDADE.md`, `TERMOS-
 
 Legenda de status: **Aberta** · **Parcial (app)** = o app já tem a função, falta a decisão/texto jurídico · **Fato conferido** = comportamento do banco confirmado, falta decidir o texto.
 
-## A. Lacunas (38)
+## A. Lacunas (39)
 
 ### Identificação e contato
 
@@ -66,6 +66,7 @@ Legenda de status: **Aberta** · **Parcial (app)** = o app já tem a função, f
 - [ ] **L-35 — Jogo de perguntas (M9-A2).** Respostas ≤ 200; revelação simultânea; jogo apagado ao desfazer match, bloquear ou excluir conta (`matches_delete_games_on_close`); não revelado e vencido apagado 30 dias após o prazo; cópia na evidência inclui só respostas reveladas e a de quem denunciou. Confirmar retenção e o efeito "ocultar depois de revelar desfaz a revelação" (GK #41 P3-GK6).
 - [ ] **L-36 — Equipe do restaurante e convites (M8-A).** E-mail do convidado guardado em `restaurant_invitations` (7 dias de validade; linhas não são limpas); dono e gerente veem e-mails e status dos convites (PROPOSTA, GK #32 item 3); contas existentes recebem código genérico do Auth (GK #31 item 3). Base legal e termo para a equipe.
 - [ ] **L-37 — Cardápio e fotos públicas (M8-A).** Bucket `menu-photos` de leitura pública (M8A-06, exceção ao ADR-008); regra "sem pessoas identificáveis"; EXIF removido pelo painel; etiquetas de alérgenos autodeclaradas (R-02). Direitos de imagem e responsabilidade pelas informações no termo de parceria. **OPEN QUESTION (UX4-OQ-04):** se a foto real do restaurante for implementada, entra na mesma regra.
+- [ ] **L-39 — Acesso da administração (GK #46 P2-1).** O banco deixa a administração ver o conteúdo escrito e as fotos de qualquer conta (`admin_get_profile_content`, `admin_list_profile_photos`) e qualquer surpresa (`admin_get_surprise`) sem denúncia, com auditoria. A política (§3.6) descreve isso. Confirmar se é aceitável (necessidade, art. 6º III) ou se o acesso deve exigir denúncia/item na fila (migração; OPEN QUESTION).
 - [ ] **L-38 — Publicação sem gasto (D-24).** Nenhuma URL pública existe; a política não pode ser linkada no app nem na loja até haver hospedagem (gasto ou conta externa). Confirmar se o beta fechado pode usar uma URL provisória gratuita e qual.
 
 ## B. Textos do app × política (inconsistências)

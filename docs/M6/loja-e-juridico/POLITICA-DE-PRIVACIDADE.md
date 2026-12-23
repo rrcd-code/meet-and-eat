@@ -58,14 +58,14 @@ Não coletamos resposta em **áudio**: a função foi adiada (D-23) e a permiss�
 | Dado | Como é coletado | Quem vê | Origem |
 | --- | --- | --- | --- |
 | Curtidas e "passar" | Uso do app | Só quem curtiu ou passou vê as próprias ações. Uma curtida simples só fica visível ao outro lado quando vira match | `discovery_match` |
-| **Curtida com comentário** (você curte uma foto ou uma resposta e pode escrever até 140 caracteres, antes do match) | Uso do app | **A pessoa que recebe** vê a sua curtida em destaque, com o comentário e a foto/resposta curtida. Depois do match, o comentário aparece no topo da conversa para os dois. A administração vê se houver denúncia | `m9a1_profiles_likes` (`like_comments`), US-64/65 **[LACUNA L-34]** |
+| **Curtida com comentário** (você curte uma foto ou uma resposta e pode escrever até 140 caracteres, antes do match) | Uso do app | **A pessoa que recebe** vê a sua curtida em destaque, com o comentário e a foto/resposta curtida. Depois do match, o comentário aparece no topo da conversa para os dois. A administração pode ver os comentários enviados por uma conta, para moderação e denúncias, com acesso registrado em auditoria (seção 3.6) | `m9a1_profiles_likes` (`like_comments`), US-64/65 **[LACUNA L-34]** |
 | Matches | Uso do app | Só as duas pessoas do match | `discovery_match` |
 | Bloqueios | Uso do app | Só quem bloqueou; a pessoa bloqueada não é avisada | `discovery_match` |
 | Mensagens do chat (só texto, só após match mútuo) | Uso do app | Só os dois participantes; a administração não lê conversas, exceto as cópias de evidência de denúncia e a cópia de conversas de conta excluída (seção 7) | `chat_account` |
-| **Jogo de perguntas no chat** (uma pessoa escolhe uma pergunta da nossa lista; as duas respondem com até 200 caracteres) | Uso do app | Só os dois do match. **A resposta da outra pessoa só aparece depois que as duas responderem** (revelação ao mesmo tempo) | `m9a2_icebreaker_game` **[LACUNA L-35]** |
+| **Jogo de perguntas no chat** (uma pessoa escolhe uma pergunta da nossa lista; as duas respondem com até 200 caracteres) | Uso do app | Entre as pessoas do app, só os dois do match. **A resposta da outra pessoa só aparece depois que as duas responderem** (revelação ao mesmo tempo). A administração pode ver respostas na fila de revisão (de quem está em revisão) e a cópia guardada numa denúncia (seção 3.6) | `m9a2_icebreaker_game` **[LACUNA L-35]** |
 | Propostas de encontro e pedidos de reserva | Uso do app | Os dois participantes; o restaurante vê o mínimo (seção 5) | `reservations` |
 | **Surpresa para o encontro** (tipo de uma lista fechada — ex.: aniversário, comida específica, pedido de namoro, música —, observação curta para o restaurante, prato opcional do cardápio; e, do convidado, limites de uma lista fechada e uma observação curta) | Uso do app, só em reserva confirmada | Ver seção 3.4 | `m8c_surprise`, `m8_d20_surprise_adjustments` **[LACUNA L-30]** |
-| Denúncias (categoria, descrição opcional e cópia do conteúdo denunciado como evidência) | Quando você denuncia alguém | Só a administração; quem denunciou não aparece para quem é denunciado | `discovery_match`, `admin_trust`, `m9a1_profiles_likes`, `m9a2_icebreaker_game` |
+| Denúncias (categoria, descrição opcional e cópia do conteúdo denunciado como evidência) | Quando você denuncia alguém | Só a administração (seção 3.6); quem denunciou não aparece para quem é denunciado | `discovery_match`, `admin_trust`, `m9a1_profiles_likes`, `m9a2_icebreaker_game` |
 | Advertências, suspensões, banimentos, bloqueio do recurso de surpresa | Moderação | Só a administração **[LACUNA L-24 · M5-07]** | `admin_trust`, `m8c_surprise` |
 | Conteúdo ocultado pela moderação e "revisão" de 30 dias (seção 3.5) | Moderação | Você vê "Em análise" no seu conteúdo; os outros deixam de vê-lo | `m9a1_profiles_likes` (M9A1-03) **[LACUNA L-32]** |
 | Registros de aceite (termos, privacidade, autorizações) com versão e data | Cadastro | Sistema | `onboarding` |
@@ -80,8 +80,8 @@ A surpresa só existe numa reserva já confirmada pelo restaurante. Regras imple
 | --- | --- |
 | Quem prepara a surpresa (criador) | Tudo o que escreveu, o status, os limites e a observação do convidado, e o motivo se o restaurante recusar |
 | Convidado | **Só que existe uma surpresa** e o status. Nunca o tipo, o prato nem a observação do criador. Ele escolhe aceitar ou recusar e pode marcar limites (ex.: "nada em público"); o campo avisa que o restaurante e o criador vão ler a observação dele. Pode revogar até 2 h antes (PROPOSTA, OQ-D18-05) |
-| Restaurante (dono, gerente e funcionário) | **Só depois do aceite do convidado:** tipo, limites, observações já filtradas, prato e horário, com a indicação "para o titular da reserva" ou "para o acompanhante". **Nunca** nome novo, identificador, foto, perfil, conversa, restrições alimentares ou data de nascimento de ninguém. Só dono e gerente aceitam ou recusam |
-| Administração | Quando há denúncia ou moderação: a surpresa e seu histórico, com acesso auditado |
+| Restaurante (dono, gerente e funcionário) | **Só depois do aceite do convidado:** tipo, limites, observações já filtradas, prato e horário, com a indicação "para o titular da reserva" ou "para o acompanhante". **Nenhum nome além do primeiro nome de quem pediu a reserva** (que o restaurante já recebe), nem identificador, foto, perfil, conversa, restrições alimentares ou data de nascimento de ninguém. Só dono e gerente aceitam ou recusam |
+| Administração | Pode abrir qualquer surpresa (tipo, observações, limites, prato, status e histórico) para moderação, denúncias e suporte, e ocultar observações ou cancelar a surpresa. Cada acesso fica registrado em auditoria (seção 3.6) |
 
 O servidor recusa links, e-mails, telefones e @perfis nas observações. Pedimos que ninguém escreva dados sensíveis (religião, saúde, orientação) nelas.
 
@@ -92,7 +92,24 @@ O servidor recusa links, e-mails, telefones e @perfis nas observações. Pedimos
 - Guardamos uma **impressão do texto ocultado** (minúsculas, sem acentos nem pontuação) para que o mesmo texto não volte em outro lugar. Hoje essa impressão só é apagada se a administração aprovar o texto ou se você excluir a conta **[LACUNA L-32]**.
 - Não usamos moderação automática por inteligência artificial nem serviços externos de moderação. A regra acima é fixa, e a decisão de reexibir é sempre humana.
 
-### 3.6 Restaurantes parceiros (painel web)
+### 3.6 O que a administração da plataforma pode ver
+
+Contas com papel de administração usam o painel web. Hoje o banco permite à administração (funções `admin_*` das migrações `admin_trust`, `m8c_surprise`, `m9a1_profiles_likes` e `m9a2_icebreaker_game`):
+
+| O quê | Quando / finalidade | Registro |
+| --- | --- | --- |
+| Lista e detalhe de denúncias, com a cópia guardada como evidência (mensagens, cópia do perfil, respostas reveladas do jogo e a de quem denunciou, cópia da surpresa) — **sem** mostrar quem denunciou | Análise de denúncias | `report_viewed`, `report_surprise_viewed` |
+| Conteúdo escrito de **qualquer conta**: respostas do perfil, bio, profissão e comentários de curtida enviados, com o estado de moderação | Moderação e análise de conta, **mesmo sem denúncia** | `profile_content_viewed` |
+| Fila de revisão: respostas do perfil, bio, profissão, comentários e respostas do jogo pendentes ou ocultados | Moderação (revisão de 30 dias) | `review_queue_viewed` |
+| Fotos do perfil de qualquer conta (para remover as impróprias) | Moderação | `photo_removed` ao remover |
+| Surpresas de um restaurante e o detalhe de qualquer surpresa | Moderação, denúncias e suporte, **mesmo sem denúncia** | `surprises_listed`, `surprise_viewed` |
+| Restaurantes, equipe, cardápio, pedidos de reserva | Operação e moderação do painel | Alterações auditadas |
+| Métricas agregadas (eventos pseudônimos, k = 5) | Medir o beta | `metrics_viewed` |
+| Status da conta (ativa, suspensa, banida), advertências e ações de moderação | Moderação | Auditadas |
+
+A administração **não** lê conversas do chat fora da cópia de denúncia e do arquivo de conta excluída, não vê gênero, "quero conhecer" nem restrições alimentares como rótulo, e não vê respostas do jogo não reveladas fora da fila de revisão e da denúncia. **OPEN QUESTION (L-39):** restringir o acesso ao conteúdo da conta e às surpresas a casos com denúncia ou item na fila? (Hoje não há essa restrição; mudar exige migração.)
+
+### 3.7 Restaurantes parceiros (painel web)
 
 | Dado | Quem vê | Origem |
 | --- | --- | --- |
@@ -137,7 +154,7 @@ Não usamos seus dados para publicidade, não vendemos dados e não tomamos deci
 ### Restaurantes parceiros
 
 - **Reserva:** quando você e seu match pedem uma reserva, o restaurante recebe **somente o primeiro nome de quem pediu, o número de pessoas e a data/hora**. Se a conta for excluída, o restaurante passa a ver só "Cliente".
-- **Surpresa:** só depois do aceite do convidado, o restaurante recebe o que está na seção 3.4, sem nenhum nome novo.
+- **Surpresa:** só depois do aceite do convidado, o restaurante recebe o que está na seção 3.4, sem nenhum nome além do primeiro nome de quem pediu a reserva.
 - O restaurante **nunca** recebe gênero, orientação, restrições alimentares, idade, fotos, localização, conversas, respostas do perfil, detalhes do perfil, comentários ou respostas do jogo.
 - **[LACUNA L-20 · L-30]** — papel do restaurante na LGPD (controlador ou operador) e termo de parceria.
 
