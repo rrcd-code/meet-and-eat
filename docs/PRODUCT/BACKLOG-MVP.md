@@ -213,3 +213,11 @@ Critérios Dado/Quando/Então, listas de perguntas, modelo de dados e OPEN QUEST
 ## Cenários obrigatórios de QA (do módulo multiperfil, aplicáveis ao MVP)
 
 Restaurante não acessa pedido de outro · operador sem vínculo não altera pedido · dois pedidos simultâneos não geram estado inconsistente · cancelamento atualiza status e notifica · mudança de status gera histórico · usuário não vê dados privados de outros · ações de admin vão para auditoria.
+
+## Pendências do M9-A1 (Gatekeeper PR #40, P3 — não bloqueiam)
+
+- PO: confirmar as PROPOSTA de revisão por pessoa de 30 dias, impressão permanente do texto oculto (M9A1-03), bio sob as mesmas regras e OQ-D21-01 (migração `conhecer_pessoas`) antes do beta.
+- Privacidade: definir prazo de retenção de `private.moderation_fingerprints` (hoje só sai ao aprovar ou excluir a conta) e registrar no baseline; texto curto ocultado (ex.: "oi") passa a ocultar todo reuso da mesma pessoa.
+- Admin: exigir nota ao reexibir/aprovar e ao encerrar revisão (hoje aceita vazia).
+- App (M9-B): tratar `answer_not_allowed` e "bio em revisão" na edição da bio; `display_name` segue sem moderação (issue própria).
+- Do QA: resposta oculta conta para o mínimo de 1; homóglifos/leet passam pela impressão depois da revisão; corrida na primeira ocultação; recusa por raio ~0,3 ms mais lenta no banco; bio > 500 cai no CHECK bruto (código limpo); varredura das bios antigas antes do beta.

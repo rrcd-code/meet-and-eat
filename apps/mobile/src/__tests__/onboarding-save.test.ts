@@ -37,7 +37,7 @@ const food = {
   cuisines: ['japonesa', 'nordestina', 'italiana'],
   outingStyles: ['boteco'],
   priceRange: 2,
-  intent: 'conhecer_pessoas' as const,
+  intent: 'casual' as const,
 };
 
 describe('gravação do onboarding sem upsert', () => {

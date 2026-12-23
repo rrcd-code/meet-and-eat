@@ -43,8 +43,8 @@ update public.profile_private set birth_date = '1996-01-01', gender = 'mulher', 
   lat_rounded = -8.12, lng_rounded = -34.90, radius_km = 10
   where profile_id = '90000000-0000-4000-8000-000000000010';
 insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
-  ('90000000-0000-4000-8000-00000000000b', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'conhecer_pessoas'),
-  ('90000000-0000-4000-8000-000000000010', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'conhecer_pessoas');
+  ('90000000-0000-4000-8000-00000000000b', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'casual'),
+  ('90000000-0000-4000-8000-000000000010', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'casual');
 insert into public.availability (profile_id, weekday, period) values
   ('90000000-0000-4000-8000-00000000000b', 5, 'noite'), ('90000000-0000-4000-8000-000000000010', 5, 'noite');
 insert into storage.objects (bucket_id, name) values
@@ -182,7 +182,7 @@ insert into m5_functions values
   ('public.admin_metrics_d30(date, date)'), ('public.admin_run_purge()'), ('public.admin_find_user_by_email(text)'),
   -- redefinidas no M5
   ('public.prepare_account_deletion()'), ('public.admin_link_operator(text, uuid)'),
-  ('public.get_operator_restaurants()'), ('public.interact(uuid, public.interaction_type)'),
+  ('public.get_operator_restaurants()'), ('public.interact(uuid, public.interaction_type, text, uuid, text)'),
   ('public.report_user(uuid, public.report_context, public.report_category, text)');
 
 select is(

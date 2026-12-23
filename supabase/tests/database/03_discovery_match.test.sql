@@ -37,11 +37,11 @@ update public.profile_private set radius_km = 20 where profile_id = '30000000-00
 update public.profiles set last_active_at = now() - interval '40 days' where id = '30000000-0000-4000-8000-00000000000c';
 
 insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'relacionamento_serio'
+select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'namoro_serio'
 from public.profiles where id::text like '30000000%';
-update public.food_profiles set relationship_intent = 'ainda_decidindo' where profile_id = '30000000-0000-4000-8000-000000000007';
+update public.food_profiles set relationship_intent = 'ainda_descobrindo' where profile_id = '30000000-0000-4000-8000-000000000007';
 update public.food_profiles set cuisines = '{italiana,japonesa}', outing_styles = '{boteco,jantar_romantico}',
-  price_range = 3, relationship_intent = 'ainda_decidindo'
+  price_range = 3, relationship_intent = 'ainda_descobrindo'
   where profile_id = '30000000-0000-4000-8000-00000000000f';
 
 insert into public.availability (profile_id, weekday, period)

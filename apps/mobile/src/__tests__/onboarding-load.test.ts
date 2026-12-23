@@ -75,11 +75,11 @@ describe('carregamento do onboarding salvo (US-10)', () => {
         cuisines: ['japonesa'],
         outing_styles: ['boteco'],
         price_range: 2,
-        relationship_intent: 'ainda_decidindo',
+        relationship_intent: 'ainda_descobrindo',
       },
       error: null,
     };
-    expect(await loadSavedFood()).toMatchObject({ priceRange: 2, intent: 'ainda_decidindo' });
+    expect(await loadSavedFood()).toMatchObject({ priceRange: 2, intent: 'ainda_descobrindo' });
   });
 
   it('dietary: só devolve restrições com consentimento ativo', async () => {

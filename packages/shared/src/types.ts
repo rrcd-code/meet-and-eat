@@ -1,5 +1,5 @@
-/** Valores PROPOSTOS no M2; revisar com o PO antes do M3. */
-export type RelationshipIntent = 'relacionamento_serio' | 'conhecer_pessoas' | 'ainda_decidindo';
+/** Intenção com 4 valores (D-21 US-55; migração do M9-A1). */
+export type RelationshipIntent = 'namoro_serio' | 'casual' | 'amizade' | 'ainda_descobrindo';
 
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type Period = 'manha' | 'tarde' | 'noite';

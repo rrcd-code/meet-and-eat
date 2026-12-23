@@ -12,7 +12,7 @@ const base: MatchProfile = {
   cuisines: ['nordestina', 'japonesa', 'frutos_do_mar'],
   outingStyles: ['jantar_romantico'],
   favoriteRestaurantIds: ['r1'],
-  intent: 'relacionamento_serio',
+  intent: 'namoro_serio',
   availability: [{ weekday: 5, period: 'noite' }],
   priceRange: 2,
   radiusKm: 10,
@@ -29,7 +29,7 @@ describe('computeScore', () => {
       cuisines: ['italiana'],
       outingStyles: ['boteco'],
       favoriteRestaurantIds: [],
-      intent: 'conhecer_pessoas',
+      intent: 'casual',
       availability: [{ weekday: 1, period: 'manha' }],
       priceRange: 4,
       radiusKm: 5,
@@ -53,7 +53,7 @@ describe('computeScore', () => {
       ...base,
       cuisines: ['japonesa', 'italiana'],
       priceRange: 3,
-      intent: 'ainda_decidindo',
+      intent: 'ainda_descobrindo',
     };
     expect(computeScore(base, other, 3).score).toBe(computeScore(other, base, 3).score);
   });
@@ -124,8 +124,11 @@ describe('helpers', () => {
     expect(overlapRatio([], ['a'])).toBe(0);
   });
   it('intentCompatibility', () => {
-    expect(intentCompatibility('ainda_decidindo', 'relacionamento_serio')).toBe(0.5);
-    expect(intentCompatibility('conhecer_pessoas', 'relacionamento_serio')).toBe(0);
+    expect(intentCompatibility('ainda_descobrindo', 'namoro_serio')).toBe(0.5);
+    expect(intentCompatibility('ainda_descobrindo', 'casual')).toBe(0.5);
+    expect(intentCompatibility('casual', 'namoro_serio')).toBe(0);
+    expect(intentCompatibility('amizade', 'ainda_descobrindo')).toBe(0);
+    expect(intentCompatibility('amizade', 'amizade')).toBe(1);
   });
   it('distanceFactor usa a faixa, o menor raio e trata entradas inválidas', () => {
     expect(distanceFactor(4.2, 10, 20)).toBeCloseTo(0.8);
@@ -142,7 +145,7 @@ describe('paridade com o servidor (G-06)', () => {
       cuisines: ['frutos_do_mar', 'japonesa', 'nordestina'],
       outingStyles: ['jantar_romantico'],
       favoriteRestaurantIds: [],
-      intent: 'relacionamento_serio',
+      intent: 'namoro_serio',
       availability: [{ weekday: 5, period: 'noite' }],
       priceRange: 2,
       radiusKm: 10,
@@ -151,7 +154,7 @@ describe('paridade com o servidor (G-06)', () => {
       cuisines: ['italiana', 'japonesa'],
       outingStyles: ['boteco', 'jantar_romantico'],
       favoriteRestaurantIds: [],
-      intent: 'ainda_decidindo',
+      intent: 'ainda_descobrindo',
       availability: [
         { weekday: 5, period: 'noite' },
         { weekday: 6, period: 'tarde' },
@@ -167,11 +170,11 @@ describe('paridade com o servidor (G-06)', () => {
       cuisines: ['frutos_do_mar', 'japonesa', 'nordestina'],
       outingStyles: ['jantar_romantico'],
       favoriteRestaurantIds: [],
-      intent: 'relacionamento_serio',
+      intent: 'namoro_serio',
       availability: [{ weekday: 5, period: 'noite' }],
       priceRange: 2,
       radiusKm: 10,
     };
-    expect(computeScore(a, { ...a, intent: 'ainda_decidindo' }, 0).score).toBe(93);
+    expect(computeScore(a, { ...a, intent: 'ainda_descobrindo' }, 0).score).toBe(93);
   });
 });

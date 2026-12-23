@@ -58,7 +58,9 @@ export function commonSlots(a: readonly Slot[], b: readonly Slot[]): Slot[] {
 
 export function intentCompatibility(a: RelationshipIntent, b: RelationshipIntent): number {
   if (a === b) return 1;
-  if (a === 'ainda_decidindo' || b === 'ainda_decidindo') return 0.5;
+  // pares com amizade só existem entre amizade (C-7); ainda_descobrindo × namoro_serio/casual = 0,5 (D21-03)
+  if (a === 'amizade' || b === 'amizade') return 0;
+  if (a === 'ainda_descobrindo' || b === 'ainda_descobrindo') return 0.5;
   return 0;
 }
 

@@ -44,8 +44,9 @@ function confirmNextAlert(label: string) {
   });
 }
 
-const today = new Date();
-today.setHours(12, 0, 0, 0);
+// meio-dia do dia corrente em Recife (UTC-3): estável em qualquer fuso e horário do CI (o separador usa o dia de Recife)
+const recifeDay = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+const today = new Date(`${recifeDay}T12:00:00-03:00`);
 const yesterday = new Date(today.getTime() - 24 * 3600_000);
 
 beforeEach(() => {

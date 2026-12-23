@@ -226,7 +226,7 @@ describe('Edição: gostos gastronômicos', () => {
       cuisines: ['japonesa', 'nordestina', 'italiana'],
       outingStyles: ['boteco'],
       priceRange: 2,
-      intent: 'conhecer_pessoas',
+      intent: 'casual',
     });
   });
 
@@ -240,7 +240,7 @@ describe('Edição: gostos gastronômicos', () => {
         cuisines: ['japonesa', 'nordestina', 'italiana', 'pizza'],
         outingStyles: ['boteco'],
         priceRange: 2,
-        intent: 'conhecer_pessoas',
+        intent: 'casual',
       }),
     );
     expect(mockBack).toHaveBeenCalled();

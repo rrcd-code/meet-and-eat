@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(54);
+select plan(56);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -43,7 +43,7 @@ select throws_ok($$ select public.complete_onboarding() $$, '22023', null, 'onbo
 select throws_ok($$ insert into public.food_profiles (profile_id, cuisines) values ('10000000-0000-4000-8000-00000000000a', '{inventada}') $$,
   '22023', null, 'culinária fora do catálogo é recusada');
 select lives_ok($$ insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-  values ('10000000-0000-4000-8000-00000000000a', '{japonesa,nordestina,frutos_do_mar,japonesa}', '{boteco}', 2, 'relacionamento_serio') $$,
+  values ('10000000-0000-4000-8000-00000000000a', '{japonesa,nordestina,frutos_do_mar,japonesa}', '{boteco}', 2, 'namoro_serio') $$,
   'usuário cria o próprio perfil gastronômico');
 select results_eq($$ select cuisines::text from public.food_profiles $$, $$ values ('{frutos_do_mar,japonesa,nordestina}') $$,
   'culinárias repetidas são normalizadas');
@@ -108,6 +108,8 @@ select lives_ok($$ insert into public.consents (profile_id, type, version) value
   ('10000000-0000-4000-8000-00000000000a', 'genero_preferencia', 'v1') $$, 'usuário aceita termos, privacidade e consentimento de gênero');
 select lives_ok($$ update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = '10000000-0000-4000-8000-00000000000a' $$,
   'usuário define gênero e quem quer conhecer');
+select throws_ok($$ select public.complete_onboarding() $$, 'P0001', 'prompt_required', 'sem resposta em texto: prompt_required (US-52)');
+select lives_ok($$ select public.save_profile_prompt('comida_conforto', 'Feijoada da minha avó') $$, 'usuário responde uma pergunta do perfil');
 select results_eq($$ select public.complete_onboarding()::text $$, $$ values ('active') $$, 'onboarding completo ativa o perfil');
 select throws_ok($$ delete from public.profile_photos where profile_id = '10000000-0000-4000-8000-00000000000a'; set constraints all immediate $$,
   '23514', null, 'perfil ativo não fica sem foto');
