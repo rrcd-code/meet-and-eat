@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { AccessibilityInfo, FlatList } from 'react-native';
+import { AccessibilityInfo, FlatList, Keyboard } from 'react-native';
 import ChatScreen from '@/app/chat/[id]';
 import { loadIcebreakers, loadMessages } from '@/lib/chat';
 import {
@@ -209,19 +209,28 @@ describe('M11-J: o jogo vive dentro da conversa (US-88)', () => {
   });
 });
 
-describe('Limite: botão desativado com frase neutra (US-88)', () => {
+describe('Limite: botão indisponível com frase neutra visível (US-88, QA #54 P2)', () => {
   const NEUTRAL =
     'Por agora não dá para mandar outra pergunta nesta conversa. Tente de novo mais tarde.';
 
-  it('pergunta minha ainda em jogo (1 aberta): botão desativado, sem dizer qual limite', async () => {
+  it('pergunta minha ainda em jogo (1 aberta): tocar mostra a frase neutra na tela, sem abrir a escolha', async () => {
     m.games.mockResolvedValue([
       game({ sent_by_me: true, my_answer: 'Puro', pending_for_me: false }),
     ]);
     await renderChat();
     const btn = screen.getByTestId('composer-game');
-    await waitFor(() => expect(btn.props.accessibilityState).toEqual({ disabled: true }));
+    await waitFor(() =>
+      expect(btn.props.accessibilityLabel).toBe('Jogo de perguntas, indisponível agora'),
+    );
     expect(btn.props.accessibilityHint).toBe(NEUTRAL);
+    // antes do toque, a frase não polui a conversa
+    expect(screen.queryByTestId('game-limit-note')).toBeNull();
     await fireEvent.press(btn);
+    // visível para quem enxerga (não só no hint do TalkBack)
+    const note = await screen.findByTestId('game-limit-note');
+    expect(within(note).getByText(NEUTRAL)).toBeTruthy();
+    expect(note.props.accessibilityLiveRegion).toBe('polite');
+    expect(m.catalog).not.toHaveBeenCalled();
     expect(screen.queryByText('Escolha uma pergunta')).toBeNull();
     expect(screen.queryByText(/ainda está em jogo|Amanhã tem mais|3 perguntas/)).toBeNull();
   });
@@ -241,8 +250,13 @@ describe('Limite: botão desativado com frase neutra (US-88)', () => {
     m.games.mockResolvedValue([done('a', 'k1'), done('b', 'k2'), done('c', 'k3')]);
     await renderChat();
     const btn = screen.getByTestId('composer-game');
-    await waitFor(() => expect(btn.props.accessibilityState).toEqual({ disabled: true }));
+    await waitFor(() =>
+      expect(btn.props.accessibilityLabel).toBe('Jogo de perguntas, indisponível agora'),
+    );
     expect(btn.props.accessibilityHint).toBe(NEUTRAL);
+    await fireEvent.press(btn);
+    expect(within(await screen.findByTestId('game-limit-note')).getByText(NEUTRAL)).toBeTruthy();
+    expect(screen.queryByText('Escolha uma pergunta')).toBeNull();
   });
 
   it('pergunta da outra pessoa em aberto não bloqueia o meu botão', async () => {
@@ -250,6 +264,10 @@ describe('Limite: botão desativado com frase neutra (US-88)', () => {
     await renderChat();
     const btn = screen.getByTestId('composer-game');
     await waitFor(() => expect(btn.props.accessibilityState).toEqual({ disabled: false }));
+    expect(btn.props.accessibilityLabel).toBe('Jogo de perguntas');
+    await fireEvent.press(btn);
+    expect(await screen.findByText('Escolha uma pergunta')).toBeTruthy();
+    expect(screen.queryByTestId('game-limit-note')).toBeNull();
   });
 
   it('o servidor recusa com game_limit: frase neutra, sem detalhe técnico', async () => {
@@ -450,6 +468,84 @@ describe('Linha do tempo (US-89, D-28)', () => {
   });
 });
 
+describe('Teclado e rolagem ao responder um card (QA #54 P3)', () => {
+  const at = (min: number) => new Date(Date.now() - (60 - min) * 60_000).toISOString();
+  let toEnd: jest.SpyInstance;
+  let toIndex: jest.SpyInstance;
+  beforeEach(() => {
+    toEnd = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => undefined);
+    toIndex = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    toEnd.mockRestore();
+    toIndex.mockRestore();
+  });
+
+  async function chatWithCardInTheMiddle() {
+    m.messages.mockResolvedValue([
+      { id: 1, match_id: 'm1', sender_id: 'u2', body: 'Oi!', created_at: at(1) },
+      { id: 2, match_id: 'm1', sender_id: 'u2', body: 'Bora?', created_at: at(3) },
+    ]);
+    m.games.mockResolvedValue([game({ created_at: at(2) })]);
+    await renderChat();
+    // [Hoje, Oi!, card, Bora?] → o card é o índice 2
+    return screen.getByTestId('chat-list');
+  }
+
+  it('mensagem nova enquanto a pessoa digita no card: não desce para o fim, mantém o card', async () => {
+    const listEl = await chatWithCardInTheMiddle();
+    await fireEvent(screen.getByLabelText('Sua resposta'), 'focus');
+    toEnd.mockClear();
+    toIndex.mockClear();
+    m.messages.mockResolvedValue([
+      { id: 1, match_id: 'm1', sender_id: 'u2', body: 'Oi!', created_at: at(1) },
+      { id: 2, match_id: 'm1', sender_id: 'u2', body: 'Bora?', created_at: at(3) },
+      { id: 3, match_id: 'm1', sender_id: 'u2', body: 'Chegou', created_at: at(4) },
+    ]);
+    const onSignal = jest.mocked(subscribeMatchSignals).mock.calls.at(-1)![1];
+    await act(async () => onSignal('mensagem'));
+    await screen.findByText('Chegou');
+    await fireEvent(listEl, 'contentSizeChange', 360, 2000);
+    expect(toEnd).not.toHaveBeenCalled();
+    expect(toIndex).toHaveBeenLastCalledWith(expect.objectContaining({ index: 2 }));
+  });
+
+  it('o teclado abre com o campo do card em foco: o card volta à vista', async () => {
+    const listeners: Record<string, () => void> = {};
+    const add = jest.spyOn(Keyboard, 'addListener').mockImplementation(((
+      ev: string,
+      cb: () => void,
+    ) => {
+      listeners[ev] = cb;
+      return { remove: () => undefined };
+    }) as never);
+    await chatWithCardInTheMiddle();
+    await fireEvent(screen.getByLabelText('Sua resposta'), 'focus');
+    toIndex.mockClear();
+    await act(async () => listeners.keyboardDidShow?.());
+    expect(toIndex).toHaveBeenCalledWith(expect.objectContaining({ index: 2 }));
+    add.mockRestore();
+  });
+
+  it('depois de sair do campo, mensagem nova volta a descer para o fim', async () => {
+    const listEl = await chatWithCardInTheMiddle();
+    const field = screen.getByLabelText('Sua resposta');
+    await fireEvent(field, 'focus');
+    await fireEvent(field, 'blur');
+    m.messages.mockResolvedValue([
+      { id: 1, match_id: 'm1', sender_id: 'u2', body: 'Oi!', created_at: at(1) },
+      { id: 2, match_id: 'm1', sender_id: 'u2', body: 'Bora?', created_at: at(3) },
+      { id: 3, match_id: 'm1', sender_id: 'u2', body: 'Chegou', created_at: at(4) },
+    ]);
+    const onSignal = jest.mocked(subscribeMatchSignals).mock.calls.at(-1)![1];
+    await act(async () => onSignal('mensagem'));
+    await screen.findByText('Chegou');
+    toEnd.mockClear();
+    await fireEvent(listEl, 'contentSizeChange', 360, 2100);
+    expect(toEnd).toHaveBeenCalled();
+  });
+});
+
 describe('Indicador discreto (US-68) e segurança (US-69)', () => {
   it('"1 pergunta para você" rola até o card na conversa', async () => {
     m.games.mockResolvedValue([game()]);
@@ -489,6 +585,45 @@ describe('Indicador discreto (US-68) e segurança (US-69)', () => {
     m.games.mockRejectedValue(new Error('network'));
     await render(<ChatScreen />);
     expect(await screen.findByText('Não foi possível carregar as perguntas agora.')).toBeTruthy();
+  });
+});
+
+describe('GameCard sozinho (QA #54: travas próprias do componente)', () => {
+  it('dois toques no mesmo quadro, antes de qualquer re-render: uma chamada só (sendingRef)', async () => {
+    let done!: (v: string | null) => void;
+    const onAnswer = jest.fn(() => new Promise<string | null>((r) => (done = r)));
+    await render(<GameCard game={game()} otherName="Bia Teste" onAnswer={onAnswer} />);
+    await fireEvent.changeText(screen.getByLabelText('Sua resposta'), 'Puro');
+    // o clique do Pressable (o mesmo do TalkBack), duas vezes de forma síncrona: o "loading" do
+    // Button ainda não chegou, então só a trava sendingRef do card segura o segundo
+    const host = screen.getByRole('button', { name: 'Enviar resposta' });
+    const click = (host.props as { onClick?: (e: unknown) => void }).onClick;
+    expect(typeof click).toBe('function');
+    const ev = { nativeEvent: {}, persist: () => undefined };
+    await act(async () => {
+      click!(ev);
+      click!(ev);
+    });
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    await act(async () => done(null));
+  });
+
+  it('linha "maliciosa" renderizada direto no card: nada da resposta do outro aparece', async () => {
+    await render(
+      <GameCard
+        game={game({
+          status: 'revelada',
+          my_answer: 'Puro.',
+          other_answer: 'SEGREDO-DO-OUTRO',
+          pending_for_me: false,
+          revealed_at: null,
+        })}
+        otherName="Bia Teste"
+      />,
+    );
+    expect(screen.getByTestId('game-aguardando')).toBeTruthy();
+    expect(screen.queryByText(/SEGREDO/)).toBeNull();
+    expect(screen.queryByLabelText(/SEGREDO/)).toBeNull();
   });
 });
 

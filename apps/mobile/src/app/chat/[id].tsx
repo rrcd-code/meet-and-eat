@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -187,7 +188,17 @@ export default function ChatScreen() {
   const pendingText = pendingLabel(pendingGames);
   // limite (1 aberta por pessoa ou 3 por dia): o botão fica desativado com a frase neutra
   const gameBlocked = sendBlock(games, new Date()) !== null;
-  const gameButtonOff = !id || gamesLoading || gameBlocked;
+  // carregando: desativado de verdade; no limite continua tocável só para explicar (QA #54 P2)
+  const gameButtonOff = !id || gamesLoading;
+  const [limitNote, setLimitNote] = useState(false);
+  function onGameButton() {
+    if (gameBlocked) {
+      setLimitNote(true);
+      return;
+    }
+    setLimitNote(false);
+    openPicker();
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -300,12 +311,31 @@ export default function ChatScreen() {
 
   const items = useMemo(() => chatItems(messages, me, new Date(), games), [messages, me, games]);
 
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   /** Rola até um card do jogo (indicador "1 pergunta para você" e foco no campo do card). */
-  function scrollToGame(gameId: string) {
-    const index = items.findIndex((it) => it.key === gameItemKey(gameId));
-    if (index < 0) return;
-    list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduced });
-  }
+  const scrollToGame = useCallback(
+    (gameId: string) => {
+      const index = itemsRef.current.findIndex((it) => it.key === gameItemKey(gameId));
+      if (index < 0) return;
+      list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduced });
+    },
+    [reduced],
+  );
+
+  /**
+   * Campo de resposta de um card em foco (QA #54 P3): enquanto a pessoa responde, a lista não desce
+   * para o fim por mensagem nova, e o card volta à vista quando o teclado abre.
+   */
+  const focusedGame = useRef<string | null>(null);
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      if (focusedGame.current) scrollToGame(focusedGame.current);
+    });
+    return () => sub.remove();
+  }, [scrollToGame]);
   const firstPending = games.find((g) => g.pending_for_me && g.status === 'aguardando');
 
   // desce para o fim quando chega item novo no fim (mensagem ou card novo) ou quando a pessoa já
@@ -318,6 +348,12 @@ export default function ChatScreen() {
     atEnd.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 80;
   }
   function onContentSize() {
+    if (focusedGame.current) {
+      // respondendo um card: não arrasta para o fim; mantém o card à vista
+      scrolledKey.current = lastKey;
+      scrollToGame(focusedGame.current);
+      return;
+    }
     if (lastKey === scrolledKey.current && !atEnd.current) return;
     scrolledKey.current = lastKey;
     list.current?.scrollToEnd({ animated: !reduced });
@@ -394,10 +430,16 @@ export default function ChatScreen() {
           data={items}
           keyExtractor={(it) => it.key}
           contentContainerStyle={styles.list}
+          testID="chat-list"
           keyboardShouldPersistTaps="handled"
-          onScrollToIndexFailed={({ averageItemLength, index }) =>
-            list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })
-          }
+          onScrollToIndexFailed={({ averageItemLength, index }) => {
+            // item fora da janela medida: chega perto e tenta de novo uma vez, já medido
+            list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+            setTimeout(() => {
+              if (index < itemsRef.current.length)
+                list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduced });
+            }, 120);
+          }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -472,7 +514,13 @@ export default function ChatScreen() {
                   otherName={person}
                   onAnswer={onAnswerGame}
                   onSafety={() => setMenu(true)}
-                  onFieldFocus={() => scrollToGame(item.game.game_id)}
+                  onFieldFocus={() => {
+                    focusedGame.current = item.game.game_id;
+                    scrollToGame(item.game.game_id);
+                  }}
+                  onFieldBlur={() => {
+                    if (focusedGame.current === item.game.game_id) focusedGame.current = null;
+                  }}
                 />
               );
             }
@@ -524,20 +572,27 @@ export default function ChatScreen() {
             <ErrorText>{error}</ErrorText>
           </View>
         ) : null}
+        {gameBlocked && limitNote ? (
+          <View style={styles.limitNote} accessibilityLiveRegion="polite" testID="game-limit-note">
+            <Text style={styles.limitNoteText}>{GAME_LIMIT_TEXT}</Text>
+          </View>
+        ) : null}
         <View style={styles.composer}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Jogo de perguntas"
+            accessibilityLabel={
+              gameBlocked ? 'Jogo de perguntas, indisponível agora' : 'Jogo de perguntas'
+            }
             accessibilityHint={
               gameBlocked ? GAME_LIMIT_TEXT : 'Escolha uma pergunta para vocês dois responderem'
             }
             accessibilityState={{ disabled: gameButtonOff }}
             disabled={gameButtonOff}
-            onPress={openPicker}
+            onPress={onGameButton}
             testID="composer-game"
             style={({ pressed }) => [
               styles.gameButton,
-              gameButtonOff && styles.sendOff,
+              (gameButtonOff || gameBlocked) && styles.sendOff,
               pressed && pressedStyle(reduced),
             ]}
           >
@@ -708,6 +763,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   gamesError: { marginTop: spacing.sm },
+  limitNote: {
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.skeleton,
+  },
+  limitNoteText: { ...type.small, color: colors.text },
   pending: {
     flexDirection: 'row',
     alignItems: 'center',

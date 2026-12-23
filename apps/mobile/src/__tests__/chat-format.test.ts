@@ -147,6 +147,15 @@ describe('chatItems com jogos (M11-J, US-89 e D-28)', () => {
     expect(keys(items)).toEqual(['[Hoje]', '7', 'game-ga', 'game-gb']);
   });
 
+  it('empate no mesmo instante: a mensagem vem antes mesmo se o id do jogo "ganharia" (QA #54)', () => {
+    const t = '2026-12-22T12:00:00Z';
+    // uuid que começa com zeros: pelo id puro ("00000000-" < "000…07") o jogo viria antes
+    const items = chatItems([msg(7, 'ela', t)], 'eu', NOW, [
+      gameAt('00000000-0000-4000-8000-000000000001', t),
+    ]);
+    expect(keys(items)).toEqual(['[Hoje]', '7', 'game-00000000-0000-4000-8000-000000000001']);
+  });
+
   it('jogo repetido na recarga (sinal duas vezes) vira um card só, com a versão mais nova', () => {
     const items = chatItems([], 'eu', NOW, [
       gameAt('g1', '2026-12-22T12:00:00Z'),

@@ -34,6 +34,7 @@ export interface GameCardProps {
   onSafety?: () => void;
   /** O campo do card ganhou foco (a tela rola até o card, acima do teclado). */
   onFieldFocus?: TextInputProps['onFocus'];
+  onFieldBlur?: TextInputProps['onBlur'];
 }
 
 const VIEW_ICON: Record<GameView, keyof typeof Ionicons.glyphMap> = {
@@ -55,6 +56,7 @@ export function GameCard({
   onAnswer,
   onSafety,
   onFieldFocus,
+  onFieldBlur,
 }: GameCardProps) {
   const game = visibleGame(raw);
   const view = gameView(game);
@@ -143,6 +145,7 @@ export function GameCard({
             value={draft}
             onChangeText={setDraft}
             onFocus={onFieldFocus}
+            onBlur={onFieldBlur}
             multiline
             maxLength={GAME_ANSWER_MAX + 20}
             placeholder="Escreva do seu jeito"
