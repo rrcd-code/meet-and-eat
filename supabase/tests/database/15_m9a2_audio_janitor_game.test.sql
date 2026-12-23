@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(199);
+select plan(202);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher (vê B) · B homem com áudio · B2 homem com áudio (exclusão de conta) · C, D homens com match com A
@@ -294,6 +294,11 @@ select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-0000000
 select lives_ok($$ select public.admin_resolve_report((select id from ref where k = 'rep2'), 'archive') $$, 'admin arquiva a denúncia');
 reset role;
 select is((private.storage_maintenance()->>'evidence_deletes_enqueued')::int, 1, 'denúncia resolvida: exclusão da cópia enfileirada antes do dia 85');
+update private.storage_jobs set deadline = now() - interval '1 second', alerted_at = now()
+  where op = 'delete' and ref_kind = 'evidence' and ref_id = (select t from ref where k = 'ev2');
+select is((private.storage_maintenance()->>'critical_alerts')::int, 1, 'dia 90 vencido com o arquivo presente: segundo alerta crítico');
+select is((private.storage_maintenance()->>'critical_alerts')::int, 0, 'segundo alerta só uma vez');
+select ok(exists (select 1 from public.audit_log where action = 'storage_alert_deadline_missed'), 'alerta de prazo vencido auditado');
 -- cópia sem sucesso em 24 h
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"b1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
