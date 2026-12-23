@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(200);
+select plan(216);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A mulher namoro (quem vê) · B homem namoro · C homem casual · D homem ainda_descobrindo · H homem namoro (bloqueia)
@@ -474,8 +474,16 @@ reset role;
 insert into ref select 'w_rua', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'comida_rua';
 insert into ref select 'w_cafe', id from public.profile_prompt_answers where profile_id = 'a1000000-0000-4000-8000-000000000014' and prompt_key = 'cafe_domingo';
 set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ update public.profiles set bio = '  Gosto   de café ' where id = auth.uid() $$, 'W escreve a bio');
+select throws_ok($$ update public.profiles set bio = 'me chama no zap 81999998888' where id = auth.uid() $$, 'P0001', 'answer_not_allowed',
+  'bio com contato é recusada (mesmo filtro)');
+select throws_ok($$ update public.profiles set bio_hidden_at = null where id = auth.uid() $$, '42501', null, 'dono não mexe na ocultação da bio');
+set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
 select is(jsonb_array_length((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'prompts'), 2, 'antes da moderação: fluxo normal (2 respostas visíveis)');
+select results_eq($$ select bio from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' $$, $$ values ('Gosto de café'::text) $$,
+  'sem revisão: bio aparece (espaços aparados)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
 select lives_ok($$ select public.admin_moderate_content('resposta', (select id from ref where k = 'w_rua'), true, 'contato disfarçado');
@@ -487,23 +495,30 @@ select lives_ok($$ select public.save_profile_prompt('cafe_domingo', 'Sem celula
   'W edita uma resposta que estava visível');
 select lives_ok($$ select public.set_profile_details('{"profession":"Garçom"}') $$, 'W troca a profissão');
 select lives_ok($$ select public.interact('a1000000-0000-4000-8000-000000000012', 'like', 'foto', 'a3000000-0000-4000-8000-000000000012', 'Oi, adorei a foto') $$, 'W curte L com comentário');
+select lives_ok($$ update public.profiles set bio = 'Me chama três três dois um' where id = auth.uid() $$, 'W cola o texto oculto na bio');
+select ok((public.get_my_profile_extras()->>'bio_hidden_by_moderation')::boolean, 'autor vê a bio pendente');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
 select results_eq($$ select jsonb_array_length(c->'prompts'), c->'details' ? 'profession' from (select public.get_profile_card('a1000000-0000-4000-8000-000000000014') c) x $$,
   $$ values (0, false) $$, 'em revisão: texto colado em outra pergunta, resposta editada e profissão nova nascem ocultas');
 select ok(not exists (select 1 from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' and liked_me is not null),
   'comentário de quem está em revisão não aparece (pendente)');
+select results_eq($$ select bio from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' $$, $$ values (null::text) $$,
+  'QA #40 reteste 2: texto oculto colado na bio não aparece');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
-select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Me chama três três dois um') $$, 'outra pessoa usa o mesmo texto');
+select lives_ok($$ select public.save_profile_prompt('comida_rua', 'Me chama três três dois um');
+  update public.profiles set bio = 'Me chama três três dois um' where id = auth.uid() $$, 'outra pessoa usa o mesmo texto (resposta e bio)');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
 select is(jsonb_array_length((public.get_profile_card('a1000000-0000-4000-8000-000000000013'))->'prompts'), 1, 'outra pessoa não é afetada (sem revisão, sem impressão)');
+select results_eq($$ select bio from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000013' $$, $$ values ('Me chama três três dois um'::text) $$,
+  'bio da outra pessoa também não é afetada');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
 select results_eq($$ select (select count(*)::int from jsonb_array_elements(q->'pending') x where x->>'user_id' = 'a1000000-0000-4000-8000-000000000014'),
   (select count(*)::int from jsonb_array_elements(q->'users_in_review') x where x->>'user_id' = 'a1000000-0000-4000-8000-000000000014') from (select public.admin_list_review_queue() q) z $$,
-  $$ values (4, 1) $$, 'fila de revisão: 4 itens pendentes de W (resposta colada, editada, profissão, comentário)');
+  $$ values (5, 1) $$, 'fila de revisão: 5 itens pendentes de W (resposta colada, editada, profissão, comentário, bio)');
 select lives_ok($$ select public.admin_clear_review('a1000000-0000-4000-8000-000000000014', 'ok') $$, 'admin encerra a revisão de W');
 select throws_ok($$ select public.admin_clear_review('a1000000-0000-4000-8000-000000000014') $$, 'P0001', 'review_unavailable', 'revisão já encerrada');
 set local role authenticated;
@@ -539,6 +554,30 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
 select ok(exists (select 1 from jsonb_array_elements((public.get_profile_card('a1000000-0000-4000-8000-000000000014'))->'prompts') p where p->>'prompt_key' = 'cafe_domingo'),
   'aprovada: aparece');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ update public.profiles set bio = 'Gosto de chá' where id = auth.uid() $$, 'W troca a bio pendente');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select results_eq($$ select bio from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' $$, $$ values (null::text) $$,
+  'trocar a bio oculta nunca reexibe');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_moderate_content('bio', 'a1000000-0000-4000-8000-000000000014', false) $$, 'admin aprova a bio');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select results_eq($$ select bio from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' $$, $$ values ('Gosto de chá'::text) $$, 'bio aprovada aparece');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000014","role":"authenticated"}', true);
+select lives_ok($$ update public.profiles set bio = 'me CHAMA, tres três... dois um' where id = auth.uid() $$, 'W reusa o texto oculto (variação) na bio');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000012","role":"authenticated"}', true);
+select results_eq($$ select bio from public.get_discovery_feed() where profile_id = 'a1000000-0000-4000-8000-000000000014' $$, $$ values (null::text) $$,
+  'impressão: reuso na bio nasce oculto mesmo sem revisão');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+select lives_ok($$ select public.admin_moderate_content('bio', 'a1000000-0000-4000-8000-000000000014', true, 'contato disfarçado') $$, 'admin também oculta bio diretamente');
+select throws_ok($$ select public.admin_moderate_content('bio', 'a1000000-0000-4000-8000-00000000000a', true, 'x') $$, 'P0001', 'content_unavailable', 'bio vazia: nada a ocultar');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
 select throws_ok($$ select public.admin_list_review_queue() $$, 'P0001', 'not_allowed', 'só admin vê a fila de revisão');

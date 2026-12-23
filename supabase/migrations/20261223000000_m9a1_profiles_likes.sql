@@ -474,6 +474,49 @@ $$;
 revoke all on function private.note_moderation(uuid, text, boolean) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- 6c. Bio sob as mesmas regras (QA #40 reteste 2): filtro de contatos, revisão por pessoa, impressão do texto,
+--     ocultar/aprovar pelo admin. Bios existentes não mudam (o gatilho só age quando a bio é alterada).
+-- ---------------------------------------------------------------------------
+alter table public.profiles add column bio_hidden_at timestamptz;
+
+-- quem ocultou e a nota ficam fora de profiles (que o dono lê inteira): sem acesso de cliente.
+-- hidden_by null (ou sem linha) com bio_hidden_at = pendente de revisão
+create table private.bio_moderation (
+  profile_id uuid primary key references public.profiles (id) on delete cascade,
+  hidden_by uuid references public.profiles (id) on delete set null,
+  note text
+);
+
+revoke all on private.bio_moderation from public, anon, authenticated;
+
+create function private.moderate_bio_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.bio is not distinct from old.bio then return new; end if;
+  new.bio := nullif(btrim(regexp_replace(coalesce(new.bio, ''), '\s+', ' ', 'g')), '');
+  if new.bio is null then return new; end if;
+  if private.has_contact(new.bio) then perform private.biz_error('answer_not_allowed'); end if;
+  if old.bio_hidden_at is not null or private.needs_review(new.id, new.bio) then
+    -- oculta e alterada continua oculta; em revisão (ou texto já ocultado) nasce oculta — pendente de revisão
+    new.bio_hidden_at := coalesce(old.bio_hidden_at, now());
+    insert into private.bio_moderation (profile_id, hidden_by, note) values (new.id, null, 'pendente de revisão')
+    on conflict (profile_id) do update set hidden_by = null, note = 'pendente de revisão';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.moderate_bio_change() from public, anon, authenticated;
+
+create trigger profiles_moderate_bio
+  before update of bio on public.profiles
+  for each row execute function private.moderate_bio_change();
+
+-- ---------------------------------------------------------------------------
 -- 7. RPCs do dono: respostas (US-52)
 -- ---------------------------------------------------------------------------
 -- Cria (p_answer_id null) ou edita uma resposta em texto; troca de pergunta permitida.
@@ -1024,7 +1067,8 @@ begin
 
   return query
   with candidates as (
-    select p.id, p.display_name, p.bio, pp.birth_date, private.compute_score(v_uid, p.id) as s
+    select p.id, p.display_name, case when p.bio_hidden_at is null then p.bio end as bio, pp.birth_date,
+      private.compute_score(v_uid, p.id) as s
     from public.profiles p
     join public.profile_private pp on pp.profile_id = p.id
     join public.food_profiles fp on fp.profile_id = p.id
@@ -1275,6 +1319,7 @@ begin
       from public.profile_details d where d.profile_id = v_uid), '{}'::jsonb),
     'hidden_fields', coalesce((select to_jsonb(hidden_fields) from public.profile_details where profile_id = v_uid), '[]'::jsonb),
     'profession_hidden_by_moderation', coalesce((select profession_hidden_at is not null from public.profile_details where profile_id = v_uid), false),
+    'bio_hidden_by_moderation', coalesce((select bio_hidden_at is not null from public.profiles where id = v_uid), false),
     'prompts', coalesce((
       select jsonb_agg(jsonb_build_object('id', a.id, 'prompt_key', a.prompt_key, 'prompt', c.label,
           'prompt_active', c.active, 'position', a.position, 'kind', a.kind, 'answer', a.answer_text,
@@ -1397,6 +1442,8 @@ begin
     delete from public.like_comments where actor_id = new.id or target_id = new.id;
     delete from private.moderation_review where profile_id = new.id;
     delete from private.moderation_fingerprints where profile_id = new.id;
+    delete from private.bio_moderation where profile_id = new.id;
+    update public.profiles set bio_hidden_at = null where id = new.id and bio_hidden_at is not null;
   end if;
   return null;
 end;
@@ -1482,6 +1529,7 @@ begin
         from public.profile_prompt_answers a join public.catalog_profile_prompts c on c.key = a.prompt_key
         where a.profile_id = p_target), '[]'::jsonb),
       'profissao', (select profession from public.profile_details where profile_id = p_target),
+      'bio', (select bio from public.profiles where id = p_target),
       'comentario', (select jsonb_build_object('id', lc.id, 'texto', lc.comment, 'alvo', lc.target_kind, 'em', lc.created_at)
         from public.like_comments lc where lc.actor_id = p_target and lc.target_id = v_uid)
     ), 'perfil');
@@ -1572,6 +1620,8 @@ begin
           order by a.position)
       from public.profile_prompt_answers a join public.catalog_profile_prompts c on c.key = a.prompt_key
       where a.profile_id = p_user_id), '[]'::jsonb),
+    'bio', (select jsonb_build_object('text', pr.bio, 'hidden', pr.bio_hidden_at is not null, 'hidden_note', bm.note)
+      from public.profiles pr left join private.bio_moderation bm on bm.profile_id = pr.id where pr.id = p_user_id),
     'profession', (select jsonb_build_object('text', d.profession, 'hidden', d.profession_hidden_at is not null,
         'hidden_note', d.profession_hidden_note) from public.profile_details d where d.profile_id = p_user_id),
     'comments_sent', coalesce((
@@ -1596,7 +1646,7 @@ declare
   v_note text := private.admin_note(p_note);
   v_owner uuid;
 begin
-  if p_kind is null or p_kind not in ('resposta', 'profissao', 'comentario') or p_hide is null or p_id is null then
+  if p_kind is null or p_kind not in ('resposta', 'profissao', 'comentario', 'bio') or p_hide is null or p_id is null then
     perform private.biz_error('invalid_action');
   end if;
   if p_hide and v_note is null then perform private.biz_error('invalid_note'); end if;
@@ -1610,6 +1660,17 @@ begin
       set profession_hidden_at = case when p_hide then now() end, profession_hidden_by = case when p_hide then v_uid end,
           profession_hidden_note = case when p_hide then v_note end
       where profile_id = p_id and profession is not null returning profile_id into v_owner;
+  elsif p_kind = 'bio' then
+    update public.profiles set bio_hidden_at = case when p_hide then now() end
+      where id = p_id and bio is not null returning id into v_owner;
+    if v_owner is not null then
+      if p_hide then
+        insert into private.bio_moderation (profile_id, hidden_by, note) values (p_id, v_uid, v_note)
+        on conflict (profile_id) do update set hidden_by = excluded.hidden_by, note = excluded.note;
+      else
+        delete from private.bio_moderation where profile_id = p_id;
+      end if;
+    end if;
   else
     update public.like_comments
       set hidden_at = case when p_hide then now() end, hidden_by = case when p_hide then v_uid end,
@@ -1621,9 +1682,11 @@ begin
   perform private.note_moderation(v_owner, case p_kind
       when 'resposta' then (select answer_text from public.profile_prompt_answers where id = p_id)
       when 'profissao' then (select profession from public.profile_details where profile_id = p_id)
+      when 'bio' then (select bio from public.profiles where id = p_id)
       else (select comment from public.like_comments where id = p_id) end, p_hide);
   perform private.admin_audit(case when p_hide then 'content_hidden' else 'content_unhidden' end,
-    case p_kind when 'resposta' then 'profile_prompt_answers' when 'profissao' then 'profile_details' else 'like_comments' end,
+    case p_kind when 'resposta' then 'profile_prompt_answers' when 'profissao' then 'profile_details'
+      when 'bio' then 'profiles' else 'like_comments' end,
     p_id::text, jsonb_build_object('kind', p_kind, 'owner_id', v_owner, 'note', v_note));
 end;
 $$;
@@ -1652,6 +1715,10 @@ begin
         select jsonb_build_object('kind', 'profissao', 'id', d.profile_id, 'user_id', d.profile_id, 'text', d.profession,
           'created_at', d.profession_hidden_at)
         from public.profile_details d where d.profession_hidden_at is not null and d.profession_hidden_by is null
+        union all
+        select jsonb_build_object('kind', 'bio', 'id', pr.id, 'user_id', pr.id, 'text', pr.bio, 'created_at', pr.bio_hidden_at)
+        from public.profiles pr left join private.bio_moderation bm on bm.profile_id = pr.id
+        where pr.bio_hidden_at is not null and pr.bio is not null and bm.hidden_by is null
         union all
         select jsonb_build_object('kind', 'comentario', 'id', c.id, 'user_id', c.actor_id, 'text', c.comment,
           'created_at', c.hidden_at)
