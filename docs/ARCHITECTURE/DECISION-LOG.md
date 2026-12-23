@@ -84,7 +84,7 @@ Migration `20261217000000_p3_hardening_2.sql`, testes `08_p3_hardening_2`, Edge 
 | UX4-OQ-01 | RESOLVIDA (D-24; backend M10-A, M10A-01) | "Não lida" na lista de conversas: marca de leitura por participante (`match_reads`, `mark_match_read`), contagem no servidor (`get_my_matches`); sem confirmação de leitura (PROPOSTA). |
 | UX4-OQ-02 | RESOLVIDA (M10-A, M10A-01)            | `get_my_matches` devolve a última mensagem (`last_message_at`/`_body`/`_mine`); a lista não precisa mais de uma consulta por match. |
 | UX4-OQ-03 | OPEN QUESTION                         | Compactar/reordenar posições de fotos exige RPC (ligada à UX3-OQ-01). |
-| UX4-OQ-04 | RESOLVIDA (D-24; backend M10-A, M10A-03) | Foto real de restaurante: capa por restaurante no bucket público `restaurant-covers`; sem capa, segue a ilustrada (DS-03). |
+| UX4-OQ-04 | RESOLVIDA (D-24; backend M10-A, M10A-03) | Foto real de restaurante: capa por restaurante no bucket privado `restaurant-covers` (API autenticada / link assinado curto, nunca URL pública); sem capa, segue a ilustrada (DS-03). |
 
 ## D-18 — Cardápio e surpresa (produto, 2026-12-22)
 

@@ -328,7 +328,7 @@ create policy restaurant_covers_delete on storage.objects
   );
 
 -- Painel (dono/gerente/admin): define (p_path) ou remove (null) a capa. Devolve o caminho anterior (o painel apaga
--- o arquivo velho). Erros: restaurant_not_found, not_allowed, cover_hidden, invalid_photo_path,
+-- o arquivo velho). Erros: not_allowed (também para id inexistente), restaurant_not_found (só admin), cover_hidden, invalid_photo_path,
 -- photo_not_uploaded, photo_too_small.
 create function public.restaurant_set_cover(p_restaurant_id uuid, p_path text)
 returns text
@@ -342,10 +342,11 @@ declare
   v_size bigint;
 begin
   if (select auth.uid()) is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  -- permissão antes da existência (GK #47 P3-2): quem não edita recebe not_allowed, exista o id ou não
+  v_uid := (select private.menu_require_editor(p_restaurant_id));
   if not exists (select 1 from public.restaurants where id = p_restaurant_id) then
     perform private.biz_error('restaurant_not_found');
   end if;
-  v_uid := (select private.menu_require_editor(p_restaurant_id));
   insert into public.restaurant_covers (restaurant_id, updated_by) values (p_restaurant_id, v_uid)
     on conflict (restaurant_id) do nothing;
   select * into c from public.restaurant_covers where restaurant_id = p_restaurant_id for update;

@@ -60,7 +60,7 @@ export interface SuggestedRestaurant {
   neighborhood: string;
   address: string;
   reason: string;
-  /** M10-A: caminho da capa no bucket público restaurant-covers (null sem capa). */
+  /** M10-A: caminho da capa no bucket PRIVADO restaurant-covers (null sem capa): baixar pela API autenticada ou link assinado curto (≤ 60 s), nunca getPublicUrl. */
   cover_path?: string | null;
 }
 

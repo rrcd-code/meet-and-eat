@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(124);
+select plan(126);
 
 -- ---------------------------------------------------------------- fixtures (como postgres)
 -- A, B, C, D usuários (A–B e A–C com match; D de fora) · O dono e G gerente e F funcionário do R1 · O2 dono do R2
@@ -260,7 +260,8 @@ select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-
 select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000007.jpg') $$, 'P0001', 'photo_not_uploaded', 'arquivo não enviado');
 select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000003.png') $$, 'P0001', 'photo_too_small', 'arquivo pequeno demais');
 select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-000000000002', 'c1100000-0000-4000-8000-000000000002/c1200000-0000-4000-8000-000000000004.jpg') $$, 'P0001', 'not_allowed', 'dono do R1 não mexe no R2');
-select throws_ok($$ select public.restaurant_set_cover(gen_random_uuid(), null) $$, 'P0001', 'restaurant_not_found', 'restaurante inexistente');
+select throws_ok($$ select public.restaurant_set_cover(gen_random_uuid(), null) $$, 'P0001', 'not_allowed', 'id inexistente: not_allowed, sem revelar existência (GK #47 P3-2)');
+select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-000000000003', null) $$, 'P0001', 'not_allowed', 'restaurante inativo de outro dono: not_allowed');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
 select throws_ok($$ select public.restaurant_set_cover('c1100000-0000-4000-8000-000000000001', null) $$, 'P0001', 'not_allowed', 'funcionário não mexe na capa');
@@ -307,6 +308,7 @@ select throws_ok($$ select public.admin_moderate_restaurant_cover('c1100000-0000
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
 select throws_ok($$ select public.admin_moderate_restaurant_cover('c1100000-0000-4000-8000-000000000001', true, '  ') $$, 'P0001', 'invalid_reason', 'ocultar exige motivo');
+select throws_ok($$ select public.restaurant_set_cover(gen_random_uuid(), null) $$, 'P0001', 'restaurant_not_found', 'admin: id inexistente → restaurant_not_found');
 select is(public.admin_moderate_restaurant_cover('c1100000-0000-4000-8000-000000000001', true, 'Imagem com contato'), 'c1100000-0000-4000-8000-000000000001/c1200000-0000-4000-8000-000000000002.jpg', 'admin oculta e recebe o arquivo para apagar');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
