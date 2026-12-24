@@ -9,7 +9,7 @@
 - Versão: `[VERSÃO — a definir; deve ser a mesma gravada no aceite do app]` **[LACUNA L-23 · OQ-13]**
 - Vigente a partir de: `[DATA — a definir]`
 - Responsável pelo serviço: `[NOME/CPF ou CNPJ do controlador — a definir]` **[LACUNA L-01]**
-- Contato: `[CANAL DE SUPORTE — a definir]` **[LACUNA L-02]**
+- Contato: `[E-MAIL DE SUPORTE — a informar pelo dono]` **[LACUNA L-02 · canal = e-mail (D41-04); endereço PENDENTE do dono]**
 
 ## 1. O que é o Meet & Eat
 
@@ -131,4 +131,4 @@ Lei brasileira. Foro: `[FORO — a definir]` **[LACUNA L-22]**.
 
 ## 17. Contato
 
-`[CANAL DE SUPORTE — a definir]`
+`[E-MAIL DE SUPORTE — a informar pelo dono]`

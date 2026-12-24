@@ -6,9 +6,13 @@ export type AccountRoute = 'auth' | 'blocked' | 'onboarding' | 'ready';
 /**
  * Decide o grupo de telas a partir da sessão e do status da conta (QA62-12).
  *
- * Lista positiva, igual à do servidor: só `pending_onboarding` vai para o onboarding e só `active` chega às
- * tabs. Qualquer outro status — `suspended`, `banned`, `underage`, `deleted` ou um valor que o app ainda não
- * conhece (status novo no enum do banco) — cai em `blocked`, que sempre oferece "Sair". O fallback é
+ * Lista positiva: só `pending_onboarding` vai para o onboarding e só `active` chega às tabs. No servidor, as
+ * RPCs de conta ativa seguem a mesma ideia, mas as exceções do QA65-1 (RPCs e políticas que ainda aceitam
+ * `suspended` e `banned`) só passam a usar lista positiva no M13-C. Mesmo depois dele fica uma exceção:
+ * a conta suspensa ou banida ainda revoga o consentimento de `genero_preferencia` e
+ * `restricoes_alimentares`, e só desses dois tipos (D-40, D-41). Qualquer outro status —
+ * `suspended`, `banned`, `underage`, `deleted` ou um valor que o app ainda não conhece (status novo no enum
+ * do banco) — cai em `blocked`, que sempre oferece "Sair". O fallback é
  * `blocked` e não o login porque a sessão existe: o login só é liberado sem sessão, e mandar para ele exigiria
  * encerrar a sessão em silêncio, deixando a pessoa sem explicação e entrando de novo na mesma conta.
  */

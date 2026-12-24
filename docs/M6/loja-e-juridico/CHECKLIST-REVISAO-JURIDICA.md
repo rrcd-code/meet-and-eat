@@ -15,7 +15,7 @@ Legenda de status: **Aberta** · **Parcial (app)** = o app já tem a função, f
 ### Identificação e contato
 
 - [ ] **L-01 — Controlador.** Aberta. `[NOME/CPF ou CNPJ do controlador — a definir]`. Operação solo do usuário (OQ-09). Pessoa física ou jurídica? Impacta termos, política e ficha da loja.
-- [ ] **L-02 — Canal de suporte / privacidade.** Aberta. OPEN QUESTION US-34 / D-16. A Google Play exige contato; a página `/excluir-conta` manda "falar com o suporte"; a política passou a depender dele também para portabilidade e contestação de moderação. Um e-mail gratuito provisório é possível sem custo, mas o runbook sugere `suporte@<domínio>` (domínio = gasto).
+- [ ] **L-02 — Canal de suporte / privacidade.** Aberta. *Meio decidido pelo dono (D41-04, 2026-12-24): e-mail de suporte; endereço PENDENTE (dono), placeholder `[E-MAIL DE SUPORTE — a informar pelo dono]`; pedidos de exclusão e cópia dos dados de conta suspensa ou banida atendidos em até 15 dias (D40-02, prazo a validar aqui).* OPEN QUESTION US-34 / D-16. A Google Play exige contato; a página `/excluir-conta` manda "falar com o suporte"; a política passou a depender dele também para portabilidade e contestação de moderação. Um e-mail gratuito provisório é possível sem custo, mas o runbook sugere `suporte@<domínio>` (domínio = gasto).
 - [ ] **L-03 — Encarregado (DPO).** Aberta. Confirmar se é obrigatório para o porte do controlador e, se dispensado, como fica o canal com titulares.
 
 ### Bases legais e dados sensíveis
