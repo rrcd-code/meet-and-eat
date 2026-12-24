@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { accountRoute } from '@/lib/account-route';
 import { SessionProvider, useSession } from '@/providers/session';
 import { BrandLoading } from '@/ui/Illustrations';
 import { colors } from '@/ui/theme';
@@ -32,15 +33,13 @@ function RootNavigator() {
     );
   }
 
-  const signedIn = !!session;
-  const blocked =
-    signedIn &&
-    (account?.status === 'underage' ||
-      account?.status === 'suspended' ||
-      account?.status === 'deleted');
-  // Onboarding cobre data de nascimento + consentimentos + 5 passos; só "active" chega à tela inicial.
-  const onboarding = signedIn && !blocked && account?.status === 'pending_onboarding';
-  const ready = signedIn && !blocked && account?.status === 'active';
+  // Lista positiva (QA62-12): só "active" chega às tabs e só "pending_onboarding" ao onboarding (data de
+  // nascimento + consentimentos + 5 passos). Suspensa, banida, menor, excluída ou status desconhecido → blocked.
+  const route = accountRoute(!!session, account?.status);
+  const signedIn = route !== 'auth';
+  const blocked = route === 'blocked';
+  const onboarding = route === 'onboarding';
+  const ready = route === 'ready';
 
   return (
     <Stack

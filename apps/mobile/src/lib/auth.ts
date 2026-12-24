@@ -1,7 +1,9 @@
 import { supabase } from './supabase';
 import { normalizeEmail } from './validation';
 
-export type ProfileStatus = 'pending_onboarding' | 'active' | 'suspended' | 'underage' | 'deleted';
+// Espelha o enum public.profile_status; `banned` vem de 20261212000000_admin_trust.sql (QA62-12).
+export type ProfileStatus =
+  'pending_onboarding' | 'active' | 'suspended' | 'banned' | 'underage' | 'deleted';
 
 export async function sendLoginCode(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
