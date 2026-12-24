@@ -283,7 +283,63 @@ describe('D-34 — tela única "Sobre você" (antes "Sobre você" + "Mais sobre 
     expect(screen.getByLabelText('Profissão')).toBeTruthy();
     expect(screen.getByText('Trabalho e estudo')).toBeTruthy();
     expect(screen.getByTestId('bio-counter')).toHaveTextContent('0/500');
-    expect(screen.getByLabelText('Sobre mim (opcional)').props.maxLength).toBe(500);
+    // QA58 P3-1: digitação com folga; quem limita é o texto normalizado (contador e Salvar)
+    expect(screen.getByLabelText('Sobre mim (opcional)').props.maxLength).toBe(1000);
+  });
+
+  it('QA58 P3-1: espaços e quebras repetidos não travam a digitação antes de 500 no contador', async () => {
+    await render(<EditAboutScreen />);
+    const bio = await screen.findByLabelText('Sobre mim (opcional)');
+    await fireEvent.changeText(bio, 'a\n\n\n\n'.repeat(120)); // 600 cru, 239 normalizado
+    expect(screen.getByTestId('bio-counter')).toHaveTextContent('239/500');
+    expect(screen.queryByText(/passou de 500/)).toBeNull();
+    await fireEvent.changeText(bio, 'ab '.repeat(200)); // 599 normalizado
+    expect(
+      screen.getByText('A descrição passou de 500 caracteres. Encurte para salvar.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+  });
+
+  it('GK58-1: se só os detalhes falham, nome, bio e bairro seguem editáveis e salvos', async () => {
+    ex.loadMyExtras.mockRejectedValueOnce(new Error('falha sintética'));
+    pr.loadMyBio.mockResolvedValue('Bio antiga');
+    await render(<EditAboutScreen />);
+    expect(
+      await screen.findByText(
+        'Não foi possível carregar os detalhes. O resto pode ser editado e salvo.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Profissão')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Como quer ser chamado(a)'), 'Outro Nome');
+    await fireEvent.changeText(screen.getByLabelText('Sobre mim (opcional)'), 'Bio nova');
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(pr.saveAbout).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: 'Outro Nome' }),
+    );
+    expect(pr.saveBio).toHaveBeenCalledWith('Bio nova');
+    expect(ex.saveDetails).not.toHaveBeenCalled(); // nunca grava detalhes que não foram carregados
+  });
+
+  it('GK58-1: "Tentar novamente" recarrega só os detalhes, sem perder o que foi digitado', async () => {
+    ex.loadMyExtras
+      .mockRejectedValueOnce(new Error('falha sintética'))
+      .mockResolvedValueOnce(myExtras({ details: { profession: 'Chef' } }));
+    await render(<EditAboutScreen />);
+    await fireEvent.changeText(
+      await screen.findByLabelText('Como quer ser chamado(a)'),
+      'Nome Digitado',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect((await screen.findByLabelText('Profissão')).props.value).toBe('Chef');
+    expect(screen.getByLabelText('Como quer ser chamado(a)').props.value).toBe('Nome Digitado');
+    expect(ob.loadSavedBasics).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(ex.saveDetails).not.toHaveBeenCalled(); // detalhes recarregados e não mudados
+    expect(pr.saveAbout).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: 'Nome Digitado' }),
+    );
   });
 
   it('salva nome, bio e detalhes; a bio e os detalhes só são gravados quando mudam', async () => {
