@@ -3,22 +3,22 @@ import {
   BricolageGrotesque_800ExtraBold,
 } from '@expo-google-fonts/bricolage-grotesque';
 import {
-  Figtree_400Regular,
-  Figtree_500Medium,
-  Figtree_600SemiBold,
-  Figtree_700Bold,
-} from '@expo-google-fonts/figtree';
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '@/providers/session';
-import { LogoMark } from '@/ui/Logo';
-import { colors, spacing } from '@/ui/theme';
+import { BrandLoading } from '@/ui/Illustrations';
+import { colors } from '@/ui/theme';
 
 // Mantém a splash até as fontes da marca carregarem (evita "piscar" a fonte do sistema).
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -28,17 +28,8 @@ function RootNavigator() {
 
   if (loading || (session && !account)) {
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing.lg,
-          backgroundColor: colors.background,
-        }}
-      >
-        <LogoMark size={64} />
-        <ActivityIndicator accessibilityLabel="Carregando" color={colors.primary} />
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <BrandLoading />
       </View>
     );
   }
@@ -54,7 +45,9 @@ function RootNavigator() {
   const ready = signedIn && !blocked && account?.status === 'active';
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
+    >
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
@@ -75,6 +68,7 @@ function RootNavigator() {
         <Stack.Screen name="surprise/accept" />
         <Stack.Screen name="report" options={{ presentation: 'modal' }} />
         <Stack.Screen name="privacy" />
+        <Stack.Screen name="licenses" />
         <Stack.Screen name="edit/photos" />
         <Stack.Screen name="edit/about" />
         <Stack.Screen name="edit/food" />
@@ -93,10 +87,10 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     BricolageGrotesque_700Bold,
     BricolageGrotesque_800ExtraBold,
-    Figtree_400Regular,
-    Figtree_500Medium,
-    Figtree_600SemiBold,
-    Figtree_700Bold,
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
   });
   const fontsReady = fontsLoaded || !!fontError;
 
@@ -112,7 +106,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SessionProvider>
-          <StatusBar style="dark" />
+          <StatusBar style="light" />
           <RootNavigator />
         </SessionProvider>
       </SafeAreaProvider>

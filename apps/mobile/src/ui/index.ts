@@ -17,7 +17,14 @@ export { Skeleton, SkeletonGroup } from './Skeleton';
 export { Sheet, type SheetProps } from './Sheet';
 export { Toast, ErrorText, type ToastProps } from './Toast';
 export { SectionTitle } from './SectionTitle';
-export { Logo, LogoMark } from './Logo';
+export { BrandSymbol, Logo, LogoMark } from './Logo';
+export {
+  BrandLoading,
+  PlatePlaceholder,
+  PlateScene,
+  accentFor,
+  type PlateVariant,
+} from './Illustrations';
 export { useReducedMotion } from './useReducedMotion';
 export { haptic, type HapticKind } from './haptics';
 export {

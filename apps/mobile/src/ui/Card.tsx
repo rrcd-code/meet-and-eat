@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, radii, shadows, spacing } from './theme';
+import { colors, radii, spacing } from './theme';
 
 export interface CardProps {
   children: ReactNode;
   /** Com `onPress` o cartão vira botão; informe `accessibilityLabel`. */
   onPress?: () => void;
   accessibilityLabel?: string;
-  /** `outlined` = borda de destaque (ex.: plano ativo); `flat` = sem sombra. */
-  tone?: 'default' | 'outlined' | 'flat';
+  /**
+   * `default` = superficie sobre carvao; `nested` = superficie-2 dentro de outro cartão;
+   * `outlined` = borda de destaque (ex.: plano ativo); `flat` = só a borda fina. Sem sombras (M12-A).
+   */
+  tone?: 'default' | 'nested' | 'outlined' | 'flat';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -23,6 +26,7 @@ export function Card({
 }: CardProps) {
   const base = [
     styles.card,
+    tone === 'nested' && styles.nested,
     tone === 'outlined' && styles.outlined,
     tone === 'flat' && styles.flat,
     style,
@@ -53,9 +57,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    ...shadows.card,
   },
+  nested: { backgroundColor: colors.surface2, borderRadius: radii.md },
   outlined: { borderWidth: 1.5, borderColor: colors.primary },
-  flat: { elevation: 0, shadowOpacity: 0, borderWidth: 1, borderColor: colors.border },
+  flat: { borderWidth: 1, borderColor: colors.border },
   pressed: { opacity: 0.9 },
 });

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Children, useCallback, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { signOut } from '@/lib/auth';
 import { INTENT_LABEL, MAX_PHOTOS } from '@/lib/onboarding-rules';
 import { loadOwnSummary, previewCandidate, type OwnSummary } from '@/lib/profile';
@@ -34,10 +34,11 @@ function EditRow({
   href: Href;
 }) {
   return (
-    <Card
+    <Pressable
+      accessibilityRole="button"
       onPress={() => router.push(href)}
       accessibilityLabel={`${title}. ${subtitle}`}
-      style={styles.row}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       <View style={styles.rowInner}>
         <Ionicons name={icon} size={24} color={colors.primary} />
@@ -47,6 +48,23 @@ function EditRow({
         </View>
         <Ionicons name="chevron-forward" size={20} color={colors.muted} />
       </View>
+    </Pressable>
+  );
+}
+
+/**
+ * M12-A: atalhos de uma seção num único cartão, separados por linha fina — em vez de um bloco
+ * cinza do mesmo peso por atalho.
+ */
+function RowGroup({ children }: { children: ReactNode }) {
+  const items = Children.toArray(children);
+  return (
+    <Card style={styles.group}>
+      {items.map((child, i) => (
+        <View key={i} style={i > 0 ? styles.divider : undefined}>
+          {child}
+        </View>
+      ))}
     </Card>
   );
 }
@@ -122,72 +140,82 @@ export default function ProfileScreen() {
       ) : null}
 
       <SectionTitle title="Editar perfil" />
-      <EditRow
-        icon="images-outline"
-        title="Fotos"
-        subtitle={`${photoCount} de ${MAX_PHOTOS}`}
-        href="/edit/photos"
-      />
-      <EditRow
-        icon="person-outline"
-        title="Sobre você"
-        subtitle="Nome, descrição, gênero, bairro, estilo de vida, profissão e mais"
-        href="/edit/about"
-      />
-      <EditRow
-        icon="restaurant-outline"
-        title="Gostos gastronômicos"
-        subtitle={
-          extras?.intent
-            ? `Intenção: ${INTENT_LABEL[extras.intent]}. Culinárias, estilo e preço`
-            : 'Culinárias, estilo de saída, preço e intenção'
-        }
-        href="/edit/food"
-      />
-      <EditRow
-        icon="eye-outline"
-        title="O que aparece no perfil"
-        subtitle="Cozinhas, estilo, preço, horários e favoritos em comum"
-        href="/edit/food-visibility"
-      />
-      <EditRow
-        icon="chatbubble-ellipses-outline"
-        title="Respostas do perfil"
-        subtitle={
-          promptCount === null
-            ? `Até ${MAX_PROMPTS} perguntas, pelo menos 1`
-            : `${promptCount} de ${MAX_PROMPTS}`
-        }
-        href="/edit/prompts"
-      />
-      <EditRow
-        icon="nutrition-outline"
-        title="Restrições alimentares"
-        subtitle="Privado, só para filtrar restaurantes"
-        href="/edit/dietary"
-      />
-      <EditRow
-        icon="storefront-outline"
-        title="Restaurantes favoritos"
-        subtitle="Até 5"
-        href="/edit/favorites"
-      />
-      <EditRow
-        icon="calendar-outline"
-        title="Disponibilidade e distância"
-        subtitle={
-          summary?.radiusKm ? `Raio de ${summary.radiusKm} km` : 'Dias, períodos e raio de busca'
-        }
-        href="/edit/availability"
-      />
+      <RowGroup>
+        <EditRow
+          icon="images-outline"
+          title="Fotos"
+          subtitle={`${photoCount} de ${MAX_PHOTOS}`}
+          href="/edit/photos"
+        />
+        <EditRow
+          icon="person-outline"
+          title="Sobre você"
+          subtitle="Nome, descrição, gênero, bairro, estilo de vida, profissão e mais"
+          href="/edit/about"
+        />
+        <EditRow
+          icon="restaurant-outline"
+          title="Gostos gastronômicos"
+          subtitle={
+            extras?.intent
+              ? `Intenção: ${INTENT_LABEL[extras.intent]}. Culinárias, estilo e preço`
+              : 'Culinárias, estilo de saída, preço e intenção'
+          }
+          href="/edit/food"
+        />
+        <EditRow
+          icon="eye-outline"
+          title="O que aparece no perfil"
+          subtitle="Cozinhas, estilo, preço, horários e favoritos em comum"
+          href="/edit/food-visibility"
+        />
+        <EditRow
+          icon="chatbubble-ellipses-outline"
+          title="Respostas do perfil"
+          subtitle={
+            promptCount === null
+              ? `Até ${MAX_PROMPTS} perguntas, pelo menos 1`
+              : `${promptCount} de ${MAX_PROMPTS}`
+          }
+          href="/edit/prompts"
+        />
+        <EditRow
+          icon="nutrition-outline"
+          title="Restrições alimentares"
+          subtitle="Privado, só para filtrar restaurantes"
+          href="/edit/dietary"
+        />
+        <EditRow
+          icon="storefront-outline"
+          title="Restaurantes favoritos"
+          subtitle="Até 5"
+          href="/edit/favorites"
+        />
+        <EditRow
+          icon="calendar-outline"
+          title="Disponibilidade e distância"
+          subtitle={
+            summary?.radiusKm ? `Raio de ${summary.radiusKm} km` : 'Dias, períodos e raio de busca'
+          }
+          href="/edit/availability"
+        />
+      </RowGroup>
 
       <SectionTitle title="Conta" />
-      <EditRow
-        icon="shield-checkmark-outline"
-        title="Privacidade e dados"
-        subtitle="Autorizações, bloqueios e exclusão da conta"
-        href="/privacy"
-      />
+      <RowGroup>
+        <EditRow
+          icon="shield-checkmark-outline"
+          title="Privacidade e dados"
+          subtitle="Autorizações, bloqueios e exclusão da conta"
+          href="/privacy"
+        />
+        <EditRow
+          icon="document-text-outline"
+          title="Licenças"
+          subtitle="Fontes e outros componentes de terceiros"
+          href="/licenses"
+        />
+      </RowGroup>
       <Button
         title="Sair"
         variant="secondary"
@@ -211,8 +239,11 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   identity: { alignItems: 'center', gap: spacing.sm },
-  name: { ...type.heading, color: colors.text, textAlign: 'center' },
-  row: { padding: spacing.md },
+  name: { ...type.nomePerfil, color: colors.text, textAlign: 'center' },
+  group: { padding: 0, gap: 0, overflow: 'hidden' },
+  row: { paddingHorizontal: spacing.md, paddingVertical: spacing.smd },
+  rowPressed: { backgroundColor: colors.surface2 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   rowText: { flex: 1, gap: spacing.xxs },
   rowTitle: { ...type.bodyStrong, color: colors.text },

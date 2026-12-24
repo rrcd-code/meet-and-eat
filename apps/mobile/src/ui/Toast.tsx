@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import type { IconName } from './Button';
-import { colors, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 type Tone = 'info' | 'success' | 'error';
@@ -72,7 +72,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 4,
     borderRadius: radii.md,
     marginHorizontal: spacing.md,
-    ...shadows.raised,
   },
   text: { ...type.smallStrong, flex: 1 },
   inline: {

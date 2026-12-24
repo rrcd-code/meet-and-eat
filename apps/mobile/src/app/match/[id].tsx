@@ -21,7 +21,7 @@ import { MatchCelebration } from '@/ui/MatchCelebration';
 import { RestaurantCover } from '@/ui/RestaurantCover';
 import { Sheet } from '@/ui/Sheet';
 import { Skeleton } from '@/ui/Skeleton';
-import { colors, radii, shadows, spacing, type } from '@/ui/theme';
+import { colors, radii, spacing, type } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
 function RestaurantCard({ r, featured }: { r: SuggestedRestaurant; featured: boolean }) {
@@ -267,7 +267,6 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    ...shadows.card,
   },
   restaurantFeatured: { borderWidth: 1.5, borderColor: colors.success },
   plate: {

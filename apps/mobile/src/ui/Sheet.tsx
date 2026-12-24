@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { IconButton } from './Button';
-import { colors, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 export interface SheetProps {
@@ -66,7 +66,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     paddingBottom: spacing.xl,
-    ...shadows.modal,
   },
   handle: {
     alignSelf: 'center',

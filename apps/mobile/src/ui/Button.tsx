@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { haptic, type HapticKind } from './haptics';
-import { colors, radii, shadows, spacing, touch, type } from './theme';
+import { colors, radii, spacing, touch, type } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 /**
@@ -104,7 +104,7 @@ const TONE: Record<NonNullable<IconButtonProps['tone']>, { bg: string; fg: strin
   primary: { bg: colors.primary, fg: colors.primaryText },
   neutral: { bg: colors.surface, fg: colors.text },
   success: { bg: colors.success, fg: colors.successText },
-  accent: { bg: colors.accent, fg: colors.text },
+  accent: { bg: colors.accent, fg: colors.accentText },
 };
 
 /** Botão circular só com ícone (ações de descoberta, voltar, fechar). */
@@ -155,8 +155,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  primary: { backgroundColor: colors.primary, ...shadows.card },
-  secondary: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.primary },
+  primary: { backgroundColor: colors.primary },
+  secondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.primary },
   ghost: { backgroundColor: 'transparent', paddingHorizontal: spacing.sm },
   danger: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.error },
   label: { ...type.button, textAlign: 'center' },
@@ -167,7 +167,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.raised,
   },
   circleNeutral: { borderWidth: 1, borderColor: colors.border },
 });

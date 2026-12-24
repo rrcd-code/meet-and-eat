@@ -15,10 +15,10 @@ import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { reasonIcon } from '@/lib/profile-blocks';
 import { cardCuisineLine } from '@/lib/profile-food-rules';
 import { INTENT_ICON, isIntent } from '@/lib/profile-extras-rules';
-import { initials } from './Avatar';
+import { PlatePlaceholder } from './Illustrations';
 import { LikedMeBanner, likedMeSummary } from './LikedMeBanner';
 import { ScoreBadge } from './ScoreBadge';
-import { colors, fonts, palette, radii, shadows, spacing, type } from './theme';
+import { colors, fonts, palette, radii, spacing, type, withAlpha } from './theme';
 
 /** Resolve as URLs assinadas de todas as fotos do candidato (na ordem de `photo_paths`). */
 export function usePhotoUrls(paths: string[]): (string | null)[] {
@@ -155,10 +155,7 @@ export function CandidateCard({
           accessibilityIgnoresInvertColors
         />
       ) : (
-        <View style={styles.placeholder}>
-          <Text style={styles.placeholderText}>{initials(candidate.display_name)}</Text>
-          <Ionicons name="restaurant" size={28} color={colors.brand} />
-        </View>
+        <PlatePlaceholder name={candidate.display_name} />
       )}
 
       {behind ? null : (
@@ -211,7 +208,11 @@ export function CandidateCard({
             importantForAccessibility="no"
           >
             <LinearGradient
-              colors={['rgba(42,30,26,0)', 'rgba(42,30,26,0.72)', 'rgba(42,30,26,0.94)']}
+              colors={[
+                withAlpha(palette.carvao, 0),
+                withAlpha(palette.carvao, 0.72),
+                withAlpha(palette.carvao, 0.94),
+              ]}
               locations={[0, 0.35, 1]}
               style={styles.gradient}
             >
@@ -227,21 +228,21 @@ export function CandidateCard({
                 <Text style={styles.name} numberOfLines={1}>
                   {name}, <Text style={styles.age}>{candidate.age}</Text>
                 </Text>
-                <Ionicons name="information-circle-outline" size={26} color={palette.white} />
+                <Ionicons name="information-circle-outline" size={26} color={palette.tinta} />
               </View>
               {intent ? (
                 <View style={styles.metaRow}>
-                  <Ionicons name={INTENT_ICON[intent]} size={16} color={palette.white} />
+                  <Ionicons name={INTENT_ICON[intent]} size={16} color={palette.tinta} />
                   <Text style={styles.meta}>{INTENT_LABEL[intent]}</Text>
                 </View>
               ) : null}
               {distance ? (
                 <View style={styles.metaRow}>
-                  <Ionicons name="location-outline" size={16} color={palette.white} />
+                  <Ionicons name="location-outline" size={16} color={palette.tinta} />
                   <Text style={styles.meta}>{distance}</Text>
                   {!candidate.has_common_slot ? (
                     <>
-                      <Ionicons name="calendar-outline" size={16} color={palette.white} />
+                      <Ionicons name="calendar-outline" size={16} color={palette.tinta} />
                       <Text style={styles.meta}>Sem horário em comum</Text>
                     </>
                   ) : null}
@@ -249,7 +250,7 @@ export function CandidateCard({
               ) : null}
               {cuisineLine ? (
                 <View style={styles.metaRow} testID="card-cuisines">
-                  <Ionicons name="restaurant-outline" size={16} color={palette.white} />
+                  <Ionicons name="restaurant-outline" size={16} color={palette.tinta} />
                   <Text style={[styles.meta, styles.cuisines]} numberOfLines={1}>
                     {cuisineLine.text}
                   </Text>
@@ -259,7 +260,7 @@ export function CandidateCard({
                 <View style={styles.reasons}>
                   {candidate.reasons.slice(0, 2).map((r) => (
                     <View key={r} style={styles.reasonChip}>
-                      <Ionicons name={reasonIcon(r)} size={14} color={palette.basilSoft} />
+                      <Ionicons name={reasonIcon(r)} size={14} color={palette.mare} />
                       <Text style={styles.reason} numberOfLines={1}>
                         {r}
                       </Text>
@@ -281,24 +282,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.xl,
     overflow: 'hidden',
     backgroundColor: colors.skeleton,
-    ...shadows.raised,
-  },
-  placeholder: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.primarySoft,
-  },
-  placeholderText: {
-    fontFamily: fonts.display,
-    fontSize: 112,
-    lineHeight: 124,
-    color: colors.brand,
   },
   tapZones: {
     position: 'absolute',
@@ -321,9 +304,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 4,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: withAlpha(palette.tinta, 0.45),
   },
-  indicatorActive: { backgroundColor: palette.white },
+  indicatorActive: { backgroundColor: palette.tinta },
   badge: { alignSelf: 'flex-end' },
   infoWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   gradient: {
@@ -333,10 +316,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  name: { ...type.display, color: palette.white, flexShrink: 1 },
+  name: { ...type.display, color: palette.tinta, flexShrink: 1 },
   age: { fontFamily: fonts.displayBold },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  meta: { ...type.smallStrong, color: palette.white, marginRight: spacing.sm },
+  meta: { ...type.smallStrong, color: palette.tinta, marginRight: spacing.sm },
   cuisines: { flexShrink: 1 },
   reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2 },
   reasonChip: {
@@ -347,7 +330,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(31,81,52,0.92)',
+    backgroundColor: withAlpha(palette.carvao, 0.85),
+    borderWidth: 1,
+    borderColor: palette.mare,
   },
-  reason: { ...type.caption, color: palette.white, flexShrink: 1 },
+  reason: { ...type.caption, color: palette.tinta, flexShrink: 1 },
 });

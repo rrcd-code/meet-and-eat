@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { pressedStyle } from './Button';
 import { coverFor } from './coverFor';
 import { haptic } from './haptics';
-import { colors, fonts, radii, shadows, spacing, type } from './theme';
+import { colors, fonts, palette, radii, spacing, type, withAlpha } from './theme';
 import { RestaurantCover } from './RestaurantCover';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -99,7 +99,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 2,
     borderColor: 'transparent',
-    ...shadows.card,
   },
   selected: { borderColor: colors.primary },
   cover: { height: 96, justifyContent: 'flex-end', padding: spacing.sm },
@@ -110,7 +109,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.display,
     fontSize: 56,
     lineHeight: 64,
-    color: 'rgba(42, 30, 26, 0.18)',
+    color: withAlpha(palette.tinta, 0.14),
   },
   badge: {
     width: 32,

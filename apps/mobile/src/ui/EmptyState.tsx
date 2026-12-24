@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, type IconName } from './Button';
+import { PlateScene, type PlateVariant } from './Illustrations';
 import { colors, radii, spacing, type } from './theme';
 
 export interface EmptyStateProps {
   icon: IconName;
+  /** Cena de pratos da marca no lugar do ícone (Descobrir, Matches, conversa, erro). */
+  illustration?: PlateVariant;
   title: string;
   text: string;
   action?: { label: string; onPress: () => void };
@@ -12,16 +15,29 @@ export interface EmptyStateProps {
 }
 
 /** Estado vazio: sempre diz o que aconteceu e oferece um próximo passo. */
-export function EmptyState({ icon, title, text, action, secondaryAction }: EmptyStateProps) {
+export function EmptyState({
+  icon,
+  illustration,
+  title,
+  text,
+  action,
+  secondaryAction,
+}: EmptyStateProps) {
   return (
     <View style={styles.wrap}>
-      <View
-        style={styles.plate}
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-      >
-        <Ionicons name={icon} size={40} color={colors.brand} />
-      </View>
+      {illustration ? (
+        <View style={styles.scene}>
+          <PlateScene variant={illustration} />
+        </View>
+      ) : (
+        <View
+          style={styles.plate}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          <Ionicons name={icon} size={40} color={colors.brand} />
+        </View>
+      )}
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>
@@ -41,20 +57,21 @@ export function EmptyState({ icon, title, text, action, secondaryAction }: Empty
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.smd,
     paddingVertical: spacing.xl,
     paddingHorizontal: spacing.md,
   },
-  // "prato": círculo creme com borda dupla, motivo visual recorrente dos vazios
+  scene: { marginBottom: spacing.sm },
+  // "prato": círculo em superficie-2 com aro em linha, motivo visual recorrente dos vazios
   plate: {
     width: 96,
     height: 96,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surface2,
     borderWidth: 6,
-    borderColor: colors.primarySoft,
+    borderColor: colors.border,
     marginBottom: spacing.sm,
   },
   title: { ...type.heading, color: colors.text, textAlign: 'center' },

@@ -123,3 +123,95 @@ join (values
   ('Bolo vegano de cenoura', 'vegano'), ('Bolo vegano de cenoura', 'sem_lactose'),
   ('Bowl verde', 'vegano'), ('Bowl verde', 'sem_gluten'), ('Bowl verde', 'sem_lactose')
 ) as t (item, tag) on t.item = i.name;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Perfis de demonstração do app (M12-A, D-35) — SÓ para o ambiente local; pessoas 100% fictícias.
+-- Nomes, bios e respostas inventados; sem fotos: o app mostra o prato ilustrado da marca (gerado, não fotográfico).
+-- Nunca use foto de pessoa real. Login como em docs/DEVELOPMENT.md (código de 6 dígitos no Mailpit; sem senha).
+-- E-mails no domínio reservado .test (RFC 6761). Este bloco aprova as bios direto (sem fila de moderação):
+-- NUNCA rode este seed fora do banco local.
+-- ---------------------------------------------------------------------------------------------------------------
+create temp table demo_people (
+  id uuid, email text, nome text, nascimento date, genero public.gender, busca public.gender[], bairro text,
+  lat numeric, lng numeric, bio text, cozinhas text[], estilos text[], preco smallint, intencao text, profissao text
+);
+insert into demo_people values
+  ('de000000-0000-4000-8000-000000000001', 'demo.marina@exemplo.test', 'Marina', '1997-03-14', 'mulher', '{homem}',
+   'Graças', -8.05, -34.90,
+   'Arquiteta, viciada em feira de domingo e em descobrir o melhor caldinho de cada bairro.',
+   '{nordestina,frutos_do_mar,japonesa,cafe_doces}', '{boteco,brunch}', 2, 'namoro_serio', 'Arquiteta'),
+  ('de000000-0000-4000-8000-000000000002', 'demo.rafael@exemplo.test', 'Rafael', '1994-08-02', 'homem', '{mulher}',
+   'Boa Viagem', -8.12, -34.90,
+   'Cozinho moqueca para os amigos todo mês. Procuro alguém para dividir a mesa e a conta da sobremesa.',
+   '{frutos_do_mar,nordestina,italiana,petiscos}', '{jantar_romantico,boteco}', 3, 'namoro_serio', 'Engenheiro civil'),
+  ('de000000-0000-4000-8000-000000000003', 'demo.julia@exemplo.test', 'Júlia', '1999-11-21', 'mulher', '{homem,mulher}',
+   'Espinheiro', -8.04, -34.89,
+   'Professora de música. Sou do time do café coado e do bolo de rolo na padaria da esquina.',
+   '{cafe_doces,vegetariana,arabe,japonesa}', '{cafe,brunch}', 1, 'ainda_descobrindo', 'Professora'),
+  ('de000000-0000-4000-8000-000000000004', 'demo.thiago@exemplo.test', 'Thiago', '1996-05-09', 'homem', '{mulher}',
+   'Recife Antigo', -8.06, -34.87,
+   'Designer e ciclista. Meu programa favorito é happy hour no Recife Antigo depois do pôr do sol.',
+   '{petiscos,hamburguer,japonesa,mexicana}', '{happy_hour,boteco}', 2, 'casual', 'Designer'),
+  ('de000000-0000-4000-8000-000000000005', 'demo.bianca@exemplo.test', 'Bianca', '1993-01-27', 'mulher', '{homem}',
+   'Casa Forte', -8.03, -34.92,
+   'Nutricionista que não dispensa uma tapioca de queijo coalho. Gosto de restaurante pequeno e conversa longa.',
+   '{nordestina,vegetariana,portuguesa,peruana}', '{jantar_romantico,experiencia_gastronomica}', 3, 'namoro_serio',
+   'Nutricionista'),
+  ('de000000-0000-4000-8000-000000000006', 'demo.caio@exemplo.test', 'Caio', '1998-07-30', 'homem', '{homem}',
+   'Madalena', -8.06, -34.91,
+   'Jornalista, curioso por comida de rua. Topo atravessar a cidade por um acarajé bem feito.',
+   '{nordestina,chinesa,petiscos,vegana}', '{almoco,boteco}', 1, 'ainda_descobrindo', 'Jornalista');
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+)
+select '00000000-0000-0000-0000-000000000000', d.id, 'authenticated', 'authenticated', d.email, '', now(),
+  '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''
+from demo_people d;
+insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+select gen_random_uuid(), d.id, d.id::text,
+  jsonb_build_object('sub', d.id::text, 'email', d.email, 'email_verified', true), 'email', now(), now(), now()
+from demo_people d;
+
+-- o perfil é criado pelo gatilho on_auth_user_created; aqui só completa o onboarding
+insert into public.consents (profile_id, type, version)
+select d.id, c.type::public.consent_type, 'v0-rascunho'
+from demo_people d cross join (values ('termos'), ('privacidade'), ('genero_preferencia')) as c (type);
+update public.profile_private pp
+  set birth_date = d.nascimento, gender = d.genero, seeking = d.busca, neighborhood = d.bairro, radius_km = 20,
+      lat_rounded = d.lat, lng_rounded = d.lng
+  from demo_people d where pp.profile_id = d.id;
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
+select d.id, d.cozinhas, d.estilos, d.preco, d.intencao::public.relationship_intent from demo_people d;
+insert into public.availability (profile_id, weekday, period)
+select d.id, s.weekday, s.period::public.day_period
+from demo_people d cross join (values (5, 'noite'), (6, 'tarde'), (0, 'manha')) as s (weekday, period);
+insert into public.profile_details (profile_id, profession, drinking, exercise)
+select d.id, d.profissao, 'as_vezes', 'frequente' from demo_people d;
+update public.profiles p
+  set status = 'active', display_name = d.nome, bio = d.bio, last_active_at = now()
+  from demo_people d where p.id = d.id;
+-- seed roda como postgres: a bio dos perfis de demonstração já nasce aprovada
+update public.profiles p set bio_hidden_at = null from demo_people d where p.id = d.id;
+delete from private.bio_moderation where profile_id in (select id from demo_people);
+
+insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text)
+select d.id, a.prompt_key, a.position, 'texto', a.answer
+from demo_people d
+join (values
+  ('Marina', 'comida_rua', 1, 'Caldinho de feijão com queijo coalho, de pé no balcão.'),
+  ('Marina', 'cafe_domingo', 2, 'Cuscuz com ovo, café passado e o jornal do bairro.'),
+  ('Rafael', 'cozinho_bem', 1, 'Moqueca de peixe com pirão. A receita é da minha avó.'),
+  ('Rafael', 'dividir_sobremesa', 2, 'Cartola, sem discussão.'),
+  ('Júlia', 'doce_ou_salgado', 1, 'Doce. Bolo de rolo resolve qualquer tarde.'),
+  ('Júlia', 'proximo_restaurante', 2, 'Um árabe pequeno que abriu perto da praça.'),
+  ('Thiago', 'pedido_bar_esquina', 1, 'Dadinho de tapioca e uma conversa sem pressa.'),
+  ('Thiago', 'encontro_bom', 2, 'Começa com petisco no Recife Antigo e termina com sorvete na beira do rio.'),
+  ('Bianca', 'lugar_impressionar', 1, 'Um bistrô escondido em Casa Forte com mesa no quintal.'),
+  ('Bianca', 'receita_familia', 2, 'O bolo de macaxeira da minha tia.'),
+  ('Caio', 'atravesso_cidade', 1, 'Acarajé com vatapá caprichado.'),
+  ('Caio', 'mais_diferente_provei', 2, 'Sorvete de tapioca com coco queimado.')
+) as a (nome, prompt_key, position, answer) on a.nome = d.nome;
+drop table demo_people;

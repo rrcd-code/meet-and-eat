@@ -164,7 +164,7 @@ O painel do restaurante ganhou a seção **Surpresas** (badge com o número de s
 
 Denúncias com contexto **Surpresa** (aba Denúncias) têm "Ver cópia da surpresa" (leitura auditada) e "Moderar a surpresa atual".
 
-**Receita local (dados fictícios).** O seed não cria usuários do app. Crie duas contas fictícias pelo app no emulador (ex.: `ana.teste@exemplo.com`, `bruno.teste@exemplo.com`) ou no Studio (Authentication → Add user) e rode no SQL Editor do Studio:
+**Receita local (dados fictícios).** O seed só cria os perfis de demonstração do M12-A (abaixo). Crie duas contas fictícias pelo app no emulador (ex.: `ana.teste@exemplo.com`, `bruno.teste@exemplo.com`) ou no Studio (Authentication → Add user) e rode no SQL Editor do Studio:
 
 ```sql
 -- 1) perfis ativos + match + reserva confirmada no "Cozinha Exemplo Mar" daqui a 2 dias (tudo fictício)
@@ -228,6 +228,31 @@ update public.profiles set bio = 'Bio fictícia para moderação ' || now()::tex
 5. Auditoria: `select action, entity, entity_id from public.audit_log where action in ('review_queue_viewed', 'profile_content_viewed', 'content_hidden', 'content_unhidden', 'review_cleared') order by created_at desc;`.
 
 **Testes.** `pnpm --filter @meet-and-eat/web test` (`ModerationTab.test.tsx`, `moderation-view.test.ts`, `ReportsTab.test.tsx`, `AdminPanel.test.tsx`); o banco já tem pgTAP das RPCs (M9-A1/M9-A2).
+
+## Perfis de demonstração e marca (M12-A)
+
+O `supabase/seed.sql` cria, **só no banco local**, seis pessoas fictícias já com onboarding completo — `demo.marina@exemplo.test`, `demo.rafael@exemplo.test`, `demo.julia@exemplo.test`, `demo.thiago@exemplo.test`, `demo.bianca@exemplo.test` e `demo.caio@exemplo.test` (domínio reservado `.test`, RFC 6761; sem senha; entre pelo app com o código de 6 dígitos do Mailpit, http://127.0.0.1:54324). Elas têm nome, idade, bairro, descrição, cozinhas, estilo de saída, agenda, profissão e duas respostas; **não têm foto** — o app mostra o prato ilustrado da marca. Nunca use foto de pessoa real em dados de teste ou demonstração.
+
+Contas que você criou à mão no emulador (ex.: nome "H", descrição "perfil de teste") continuam com o que foi digitado. Para deixá-las apresentáveis sem mudar o e-mail de login, rode no SQL Editor do Studio local (troque o e-mail; dados fictícios):
+
+```sql
+update public.profiles
+  set display_name = 'Helena', bio = 'Fã de tapioca na praia e de jantar sem pressa. Topo descobrir um restaurante novo por semana.'
+  where id = (select id from auth.users where email = 'ana.teste@exemplo.com');
+update public.profiles set bio_hidden_at = null
+  where id = (select id from auth.users where email = 'ana.teste@exemplo.com');
+```
+
+**Marca no app.** Cores, tipos, espaços e raios vêm de `docs/BRAND/tokens.json` (espelhados em `apps/mobile/src/ui/theme.ts`; o teste `brand.test.tsx` falha se divergirem). **Todos os ativos da marca saem de uma fonte só: o SVG do símbolo** (`docs/BRAND/meet-and-eat-simbolo.svg`). O script compõe o ícone do app (fundo em degradê `superficie-2` → `carvao`, dos tokens, com o símbolo no centro) e gera as variantes; nenhum outro arquivo é desenhado à mão:
+
+```bash
+node scripts/brand-assets.mjs                                  # regenera tudo a partir do símbolo
+node scripts/brand-assets.mjs --symbol caminho/novo-simbolo.svg  # testar outro símbolo (grava no repositório)
+node scripts/brand-assets.mjs --symbol novo.svg --out /tmp/x     # testar sem tocar no repositório
+node scripts/brand-assets.mjs --check                          # falha se algum ativo não bater com o símbolo
+```
+
+Saídas: `apps/mobile/assets/{icon,favicon,android-icon-foreground,android-icon-background,android-icon-monochrome,splash-icon}.png`, `apps/mobile/src/ui/brand-symbol.generated.ts` (o `<BrandSymbol />` desenha este) e, em `docs/BRAND/`, `meet-and-eat-icone-app.svg` e `meet-and-eat-simbolo-claro.svg` (cores do tema Dia). Os gerados trazem o cabeçalho "GERADO por scripts/brand-assets.mjs"; não edite à mão. O `brand.test.tsx` roda o `--check` e troca o símbolo por um de outra cor para confirmar que todo ativo derivado muda (a única exceção é a camada de fundo do adaptive icon, que é só o degradê). Para trocar o logo: substitua `meet-and-eat-simbolo.svg` (com `viewBox`, cores da paleta), rode o script e confira os PNGs. Ícone e splash mudam só num novo build (dev build/EAS); no Expo Go aparecem os do Expo Go.
 
 ## Verificações (as mesmas do CI)
 

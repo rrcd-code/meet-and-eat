@@ -20,7 +20,7 @@ import { ErrorText, ScrollScreen, Title } from '@/ui/components';
 import { EmptyState } from '@/ui/EmptyState';
 import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
-import { colors, fonts, radii, shadows, spacing, touch, type } from '@/ui/theme';
+import { colors, fonts, radii, spacing, touch, type } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
 interface Loaded {
@@ -121,6 +121,7 @@ export default function MatchesScreen() {
       {data?.matches.length === 0 ? (
         <EmptyState
           icon="chatbubbles-outline"
+          illustration="matches"
           title="Nenhum match ainda"
           text="Quando a curtida for recíproca, o match aparece aqui. Que tal ver quem está por perto?"
           action={{ label: 'Ir para Descobrir', onPress: () => router.navigate('/') }}
@@ -241,7 +242,6 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    ...shadows.card,
   },
   texts: { flex: 1, gap: spacing.xxs },
   nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },

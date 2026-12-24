@@ -18,6 +18,20 @@ describe('LoginScreen', () => {
     mockedSend.mockReset();
   });
 
+  it('QA60-3: marca como cabeçalho único e slogan lido pelo leitor de tela', async () => {
+    await render(<LoginScreen />);
+    expect(screen.getByRole('header', { name: 'Meet & Eat' })).toBeTruthy();
+    // um foco só para a marca (sem Logo acessível aninhado num grupo acessível)
+    expect(screen.getAllByLabelText('Meet & Eat')).toHaveLength(1);
+    // o slogan não fica escondido nem engolido pelo rótulo de um grupo
+    const tagline = screen.getByText('Conectando pessoas pelo que elas amam comer.');
+    let node = tagline.parent;
+    while (node) {
+      expect(node.props.accessible).not.toBe(true);
+      node = node.parent;
+    }
+  });
+
   it('mantém o botão desabilitado com e-mail inválido', async () => {
     await render(<LoginScreen />);
     await fireEvent.changeText(screen.getByLabelText('E-mail'), 'ana@');

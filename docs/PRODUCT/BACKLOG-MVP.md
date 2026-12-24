@@ -279,6 +279,8 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 
 ### Painel web
 
+- M12-A (D-35, PROPOSTA): aplicar os tokens da marca (`docs/BRAND/tokens.json`, tema Dia) e a palavra-marca "Meet & Eat." no painel web; hoje só o app usa a marca nova. Fica para depois da escolha do novo símbolo (D35-07).
+
 - ~~GK32-1 ([GK #32](https://github.com/rrcd-code/meet-and-eat/pull/32#issuecomment-7960072462)): depois que gerente ou funcionário sai do restaurante, sem aviso de sucesso nem tratamento de foco.~~ RESOLVIDO no M10-C (`feat/m10c-painel-capa`): aviso "Você saiu de …" com foco.
 - ~~GK36-3 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589)): `ReportSurprise` — `h2` aninhado sob `h3` e o foco não volta a "Moderar a surpresa atual" ao fechar. A conferir.~~ RESOLVIDO no M10-C: `SurpriseModeration` com `headingLevel` (h4/h5 sob a denúncia) e foco volta ao botão.
 - GK36-5 ([GK #36](https://github.com/rrcd-code/meet-and-eat/pull/36#issuecomment-7964775589), nit): admin que também é dono/gerente vê botões de decisão e cada leitura grava `surprises_listed` — documentar se intencional. **PO**.

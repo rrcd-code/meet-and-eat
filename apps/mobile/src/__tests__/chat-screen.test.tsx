@@ -93,6 +93,15 @@ describe('Chat (UX-4)', () => {
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled();
   });
 
+  it('M12-A: conversa vazia mostra a cena de pratos da marca e o convite', async () => {
+    load.mockResolvedValue([]);
+    await render(<ChatScreen />);
+    expect(await screen.findByText('Vocês deram match!')).toBeTruthy();
+    expect(
+      screen.getByTestId('plate-scene-conversa', { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
   it('envio com limite de taxa mostra a mensagem específica e mantém o texto', async () => {
     load.mockResolvedValue([]);
     send.mockRejectedValue({ code: '53400' });

@@ -4,7 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "^0.4.2",
-    "@expo-google-fonts/figtree": "^0.4.1",
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/vector-icons": "^15.1.1",
     "@meet-and-eat/shared": "workspace:*",
     "@supabase/supabase-js": "^2.120.0",

@@ -10,7 +10,7 @@ import {
   priceText,
   slotText,
 } from '@/lib/profile-food-rules';
-import { colors, palette, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -167,13 +167,12 @@ export function foodBlocks(food: ProfileFood, preview: boolean): ReactNode[] {
 const styles = StyleSheet.create({
   block: {
     padding: spacing.md,
-    gap: spacing.sm,
+    gap: spacing.smd,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    ...shadows.card,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { ...type.label, color: colors.muted, flex: 1 },
+  title: { ...type.tituloBloco, color: colors.text, flex: 1 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tag: {
     flexDirection: 'row',
@@ -182,14 +181,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md - 4,
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,
-    backgroundColor: palette.flour,
+    backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  tagCommon: { backgroundColor: colors.successSoft, borderColor: colors.success },
+  // "em comum": borda brasa e texto tinta (docs/BRAND, componentes do app)
+  tagCommon: { backgroundColor: colors.primarySoft, borderColor: colors.brand, borderWidth: 1.5 },
   emoji: { fontSize: 18 },
   tagText: { ...type.label, color: colors.text },
-  tagTextCommon: { color: palette.basilDeep },
+  tagTextCommon: { color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
   body: { ...type.body, color: colors.text, flexShrink: 1 },
   muted: { ...type.small, color: colors.muted },
