@@ -74,8 +74,12 @@ export interface CommonFavorite {
  * Nunca traz a agenda inteira nem os favoritos do outro: só interseções (no máximo 3), e favoritos só com match ativo.
  */
 export interface ProfileFood {
-  cuisines?: FoodCatalogItem[];
-  outing_styles?: FoodCatalogItem[];
+  /**
+   * Ausente = oculto pelo dono. `null` ou `[]` = visível, mas sem item ativo no catálogo
+   * (M11C3-01; o M13 trata ausente, `null` e `[]` igual no rótulo, §3.2).
+   */
+  cuisines?: FoodCatalogItem[] | null;
+  outing_styles?: FoodCatalogItem[] | null;
   /** 1 a 4 ("$" a "$$$$"); desligado por padrão (D-26). */
   price_range?: 1 | 2 | 3 | 4;
   /** Lista vazia = "Sem horário em comum ainda" (US-84). */

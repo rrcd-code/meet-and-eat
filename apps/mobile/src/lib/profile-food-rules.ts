@@ -93,15 +93,18 @@ export function hasFoodContent(food: ProfileFood | null | undefined, preview = f
   );
 }
 
-/** Textos de "Mostrar no perfil" por campo (tela "O que aparece no perfil"). */
+/**
+ * Textos de "Mostrar no perfil" por campo (tela "O que aparece no perfil"). As frases sobre a
+ * identidade gastronômica nas dicas de cozinhas e estilo são do M13 §5.1 (PROPOSTA, não mostradas ao dono).
+ */
 export const FOOD_FIELD_INFO: Record<FoodVisibilityField, { title: string; hint: string }> = {
   cuisines: {
     title: 'Cozinhas favoritas',
-    hint: 'A lista que você escolheu. As que vocês têm em comum aparecem destacadas.',
+    hint: 'A lista que você escolheu. As que vocês têm em comum aparecem destacadas. Também forma sua identidade gastronômica.',
   },
   outing_styles: {
     title: 'Estilo de saída',
-    hint: 'Como você gosta de sair, com os estilos em comum destacados.',
+    hint: 'Como você gosta de sair, com os estilos em comum destacados. Também forma sua identidade gastronômica.',
   },
   price_range: {
     title: 'Faixa de preço',
@@ -135,9 +138,18 @@ export function normalizeFields(raw: readonly string[] | null | undefined): Food
   return FOOD_VISIBILITY_FIELDS.filter((f) => known.has(f));
 }
 
-/** Aviso do cadastro (D-28, D-29): o que aparece no perfil e que dá para ocultar depois. */
+/**
+ * Nota no fim da tela "O que aparece no perfil" (M13 §5.1, PROPOSTA, não mostrada ao dono).
+ */
+export const FOOD_IDENTITY_VISIBILITY_NOTE =
+  'Sua identidade gastronômica (por exemplo, "Paladar boêmio") é calculada só com as cozinhas e o estilo de saída que estiverem visíveis aqui. Com os dois ocultos, ela não aparece.';
+
+/**
+ * Aviso do cadastro (D-28, D-29): o que aparece no perfil e que dá para ocultar depois.
+ * Texto exato CONFIRMADO pelo dono na D38-02 (M13 §5.1, M13-20).
+ */
 export const SIGNUP_VISIBILITY_NOTICE =
-  'Suas cozinhas e seu estilo de saída aparecem no seu perfil. Para quem vê, também aparecem os horários que vocês dois têm livres e, só depois do match, os restaurantes favoritos em comum. A faixa de preço fica oculta. Você pode ocultar cada item quando quiser em Perfil > O que aparece no perfil.';
+  'Suas cozinhas e seu estilo de saída aparecem no seu perfil e formam sua identidade gastronômica, um rótulo como "Paladar boêmio" que aparece no seu perfil e no Descobrir. Para quem vê, também aparecem os horários que vocês dois têm livres e, só depois do match, os restaurantes favoritos em comum. A faixa de preço fica oculta. Você pode ocultar cada item quando quiser em Perfil > O que aparece no perfil.';
 
 /** Mesmo aviso, na etapa da disponibilidade. */
 export const SIGNUP_SLOTS_NOTICE =

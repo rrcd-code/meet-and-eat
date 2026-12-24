@@ -801,6 +801,26 @@ describe('Comentário da curtida no topo do chat (US-65)', () => {
     });
   });
 
+  it('M13-15 (QA63-4): o card vem com bloco food que gera rótulo, e o chat não mostra o rótulo', async () => {
+    const food = {
+      cuisines: [
+        { key: 'nordestina', label: 'Nordestina', common: true },
+        { key: 'japonesa', label: 'Japonesa', common: false },
+        { key: 'italiana', label: 'Italiana', common: false },
+      ],
+      outing_styles: [{ key: 'boteco', label: 'Boteco descontraído', common: true }],
+    };
+    m.comments.mockResolvedValue([c({})]);
+    m.card.mockImplementation(async (id) => ({ ...(id === 'u2' ? herCard : myCard), food }));
+    await render(<ChatScreen />);
+    await screen.findByTestId('like-context');
+    await waitFor(() => expect(m.card).toHaveBeenCalled());
+    const label = /Paladar|Identidade gastronômica|Por que este rótulo/;
+    expect(screen.queryAllByText(label, { includeHiddenElements: true })).toHaveLength(0);
+    expect(screen.queryAllByLabelText(label, { includeHiddenElements: true })).toHaveLength(0);
+    expect(screen.queryByTestId('food-identity')).toBeNull();
+  });
+
   it('comentário que eu mandei: foto dela, sem botão de denunciar', async () => {
     m.comments.mockResolvedValue([
       c({ from_me: true, target_kind: 'foto', target_ref: 'f2', comment: 'Que lugar é esse?' }),
