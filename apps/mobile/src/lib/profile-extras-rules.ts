@@ -23,6 +23,8 @@ export const HEIGHT_MAX = 230;
 export const DAILY_LIKE_LIMIT = 25;
 /** Descrição pessoal "Sobre mim" (D-34): mesmo limite do CHECK de `profiles.bio` (≤ 500). */
 export const BIO_MAX = 500;
+/** Limite de digitação (texto cru): quebras e espaços repetidos viram um só no servidor (QA58 P3-1). */
+export const BIO_RAW_MAX = 1000;
 
 // ---------------------------------------------------------------------------
 // Campos do perfil (US-56..US-59): listas fechadas iguais às do servidor

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { BIO_MAX, normalizeText } from '@/lib/profile-extras-rules';
-import { Field } from './components';
+import { BIO_MAX, BIO_RAW_MAX, normalizeText } from '@/lib/profile-extras-rules';
+import { ErrorText, Field } from './components';
 import { InReviewBadge } from './InReviewBadge';
 import { colors, spacing, type } from './theme';
 
@@ -27,7 +27,8 @@ export function BioField({
         value={value}
         onChangeText={onChange}
         multiline
-        maxLength={BIO_MAX}
+        // QA58 P3-1: o limite de digitação é folgado; quem vale é o texto normalizado (contador)
+        maxLength={BIO_RAW_MAX}
         placeholder="Conte um pouco de você: o que gosta de comer, de fazer, o que procura."
         accessibilityHint={`Até ${BIO_MAX} caracteres. Aparece logo abaixo do seu nome. Sem contatos ou redes sociais.`}
         autoCapitalize="sentences"
@@ -41,6 +42,9 @@ export function BioField({
       >
         {`${length}/${BIO_MAX}`}
       </Text>
+      {length > BIO_MAX ? (
+        <ErrorText>{`A descrição passou de ${BIO_MAX} caracteres. Encurte para salvar.`}</ErrorText>
+      ) : null}
       {inReview ? <InReviewBadge /> : null}
     </View>
   );

@@ -4,7 +4,7 @@ import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { activeConsents, grantConsents, loadSavedBasics } from '@/lib/onboarding';
 import { GENDER_LABEL, SEEKING_LABEL, toggleWithLimit, type Gender } from '@/lib/onboarding-rules';
 import { loadMyBio, saveAbout, saveBio } from '@/lib/profile';
-import { loadMyExtras, saveDetails } from '@/lib/profile-extras';
+import { loadMyExtras, saveDetails, type MyProfileExtras } from '@/lib/profile-extras';
 import { bioText, bioValid, errorMessage } from '@/lib/profile-extras-rules';
 import { BioField } from '@/ui/BioField';
 import { Body, Chip, ChipGroup, ErrorText, Field, Notice, Section } from '@/ui/components';
@@ -30,6 +30,8 @@ const GENDERS: Gender[] = ['mulher', 'homem', 'nao_binario'];
  * profissão, escolaridade), mais a descrição pessoal "Sobre mim" (≤ 500). Gênero e preferência
  * exigem o consentimento `genero_preferencia`; sem ele, a pessoa pode autorizar de novo aqui.
  * Só grava a parte que mudou: bio e detalhes têm moderação própria no servidor.
+ * GK58-1: se só `loadMyExtras` falhar, o resto (nome, bio, gênero, bairro) continua editável e os
+ * detalhes mostram erro com "Tentar novamente" (sem gravar detalhes que não foram carregados).
  */
 export default function EditAboutScreen() {
   const [displayName, setDisplayName] = useState('');
@@ -43,11 +45,21 @@ export default function EditAboutScreen() {
   const [consented, setConsented] = useState(false);
   const [authorize, setAuthorize] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // GK58-1: carga parcial — os detalhes vêm de get_my_profile_extras, que pode falhar sozinho
+  const [extrasState, setExtrasState] = useState<'ok' | 'error' | 'loading'>('ok');
+  // detalhes como carregados (ou já gravados nesta tela); estado, porque o render compara com eles
+  const [loadedDetails, setLoadedDetails] = useState('');
   // o que foi carregado (ou já gravado nesta tela), para gravar só o que mudou
-  const loaded = useRef<{ bio: string | null; details: string }>({ bio: null, details: '' });
+  const loaded = useRef<{ bio: string | null }>({ bio: null });
 
   const form = useEditForm({
-    load: () => Promise.all([loadSavedBasics(), activeConsents(), loadMyBio(), loadMyExtras()]),
+    load: () =>
+      Promise.all([
+        loadSavedBasics(),
+        activeConsents(),
+        loadMyBio(),
+        loadMyExtras().catch(() => null),
+      ]),
     apply: ([saved, consents, savedBio, extras]) => {
       setDisplayName(saved.displayName);
       setGender(saved.gender);
@@ -55,20 +67,18 @@ export default function EditAboutScreen() {
       setNeighborhood(saved.neighborhood);
       setConsented(consents.includes('genero_preferencia'));
       setBio(savedBio);
-      setBioInReview(extras.bio_hidden_by_moderation);
-      const d = draftFromDetails(extras.details, extras.hidden_fields);
-      setDraft(d);
-      setProfessionInReview(extras.profession_hidden_by_moderation);
-      loaded.current = { bio: bioText(savedBio), details: JSON.stringify(detailsPayload(d)) };
+      loaded.current = { ...loaded.current, bio: bioText(savedBio) };
+      if (extras) applyExtras(extras);
+      else setExtrasState('error');
     },
-    snapshot: ([saved, , savedBio, extras]) => ({
+    snapshot: ([saved, , savedBio]) => ({
       name: saved.displayName,
       gender: saved.gender,
       seeking: [...saved.seeking].sort(),
       neighborhood: saved.neighborhood,
       authorize: false,
       bio: bioText(savedBio),
-      details: detailsPayload(draftFromDetails(extras.details, extras.hidden_fields)),
+      details: 'unchanged',
     }),
     current: {
       name: displayName,
@@ -77,14 +87,35 @@ export default function EditAboutScreen() {
       neighborhood,
       authorize,
       bio: bioText(bio),
-      details: detailsPayload(draft),
+      // comparado com o que foi carregado (também depois de "Tentar novamente" só nos detalhes)
+      details: detailsChanged() ? detailsPayload(draft) : 'unchanged',
     },
   });
+
+  function applyExtras(extras: MyProfileExtras) {
+    setBioInReview(extras.bio_hidden_by_moderation);
+    const d = draftFromDetails(extras.details, extras.hidden_fields);
+    setDraft(d);
+    setProfessionInReview(extras.profession_hidden_by_moderation);
+    setLoadedDetails(JSON.stringify(detailsPayload(d)));
+    setExtrasState('ok');
+  }
+
+  function detailsChanged() {
+    return extrasState === 'ok' && JSON.stringify(detailsPayload(draft)) !== loadedDetails;
+  }
+
+  function retryExtras() {
+    setExtrasState('loading');
+    loadMyExtras()
+      .then(applyExtras)
+      .catch(() => setExtrasState('error'));
+  }
 
   const name = displayName.trim();
   const genderAllowed = consented || authorize;
   const genderComplete = gender !== null && seeking.length >= 1;
-  const detailsInvalid = Object.keys(draftErrors(draft)).length > 0;
+  const detailsInvalid = extrasState === 'ok' && Object.keys(draftErrors(draft)).length > 0;
   // com consentimento, gênero e "quero conhecer" seguem obrigatórios (descoberta depende deles)
   const valid =
     name.length >= 1 &&
@@ -112,9 +143,9 @@ export default function EditAboutScreen() {
           loaded.current = { ...loaded.current, bio: nextBio };
         }
         const payload = detailsPayload(draft);
-        if (JSON.stringify(payload) !== loaded.current.details) {
+        if (detailsChanged()) {
           await saveDetails(payload.details, payload.hidden);
-          loaded.current = { ...loaded.current, details: JSON.stringify(payload) };
+          setLoadedDetails(JSON.stringify(payload));
         }
       });
       if (!saved) return;
@@ -205,7 +236,20 @@ export default function EditAboutScreen() {
           <Text style={styles.hint}>
             Os campos abaixo são opcionais. Você escolhe o que aparece no perfil.
           </Text>
-          <DetailsForm draft={draft} onChange={setDraft} professionInReview={professionInReview} />
+          {extrasState === 'ok' ? (
+            <DetailsForm
+              draft={draft}
+              onChange={setDraft}
+              professionInReview={professionInReview}
+            />
+          ) : extrasState === 'loading' ? (
+            <SkeletonGroup accessibilityLabel="Carregando os detalhes" />
+          ) : (
+            <LoadError
+              message="Não foi possível carregar os detalhes. O resto pode ser editado e salvo."
+              onRetry={retryExtras}
+            />
+          )}
         </>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
