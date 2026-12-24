@@ -2,7 +2,7 @@
 
 Data: 2026-12-24. Autor: PO (agente). Origem: pedido do dono **D-35** ("continuar o desenvolvimento para preencher as lacunas vistas"); a lacuna é o pilar 1 do Product Brief ("Identidade gastronômica"), que hoje existe só como listas de cozinhas e estilos, sem uma leitura curta de quem a pessoa é à mesa.
 
-**Estado do documento:** formato e OQ-M13-01..03 **CONFIRMADOS pelo dono em 2026-12-24 (D-37)**; textos dos arquétipos, do sufixo e das tendências, texto do `SIGNUP_VISIBILITY_NOTICE` e regra do estilo desconhecido **CONFIRMADOS (D-38)**; modelos da explicação, avisos do perfil próprio e dicas de "Mostrar no perfil" continuam PROPOSTA; implementação autorizada pelo dono a continuar (D-10/D-35) no PR `feat/m13-identidade`, sem custo e sem serviço externo; os itens PROPOSTA acima seguem PENDENTES DE APROVAÇÃO. Sem migração: consequência técnica da D37-03, validada pelo Arquiteto (não é fala do dono).
+**Estado do documento:** formato e OQ-M13-01..03 **CONFIRMADOS pelo dono em 2026-12-24 (D-37)**; textos dos arquétipos, do sufixo e das tendências, texto do `SIGNUP_VISIBILITY_NOTICE` e regra do estilo desconhecido **CONFIRMADOS (D-38)**; modelos da explicação, avisos do perfil próprio e dicas de "Mostrar no perfil" continuam PROPOSTA; implementação **AUTORIZADA** pelo dono (D-10/D-35, GK63-1) no PR #63 (`feat/m13-identidade`), sem custo e sem serviço externo; os itens PROPOSTA acima seguem PENDENTES DE APROVAÇÃO. Sem migração: consequência técnica da D37-03, validada pelo Arquiteto (não é fala do dono).
 
 Rótulos usados: **CONFIRMADO** (dito pelo dono ou já no código da `main` 95e3d79), **PROPOSTA** (desenho do PO, revisável), **HIPÓTESE** (suposição a validar no beta), **PENDENTE DE APROVAÇÃO** (precisa do dono), **OPEN QUESTION** (decisão do dono; as do M13 foram respondidas, §9).
 
@@ -87,7 +87,7 @@ Acrescenta " nordestino" ao arquétipo quando `nordestina` ∈ `C`. Ex.: "Palada
 
 ### 3.5 Tendência — lista fechada (regras PROPOSTA; textos CONFIRMADOS, D38-01)
 
-**Ressalva (GK62-11):** na D-38 o dono viu os textos por família e exemplos de texto por cozinha ("japonesa", "italiana", "vegana", "de churrascaria", "uma cozinha específica"), não a coluna "Texto da chave" inteira. Os textos por cozinha ("de pizzaria", "de churrascaria", "de hamburgueria", "de petisco" e os demais) ficam **CONFIRMADOS por extensão**, a reconfirmar na demonstração no aparelho.
+**Ressalva (GK62-11, GK63-2) — fonte dos textos:** mensagem do coordenador ao dono no chat, enviada em 24/12/2026 antes da pergunta da D-38, com os arquétipos e suas condições, o sufixo "nordestino", a linha de tendências "Exemplos: "tendência asiática", "japonesa", "latina", "mediterrânea", "italiana", "do mar", "verde", "vegana", "de brasa e petisco", "de churrascaria" e "doce"" e o exemplo completo "Paladar apreciador nordestino · tendência do mar"; a pergunta em si mostrou só as famílias e "uma cozinha específica". Mostrados (fonte literal acima): todas as famílias (asiática, latina, mediterrânea, do mar, verde, de brasa e petisco, doce) e, por cozinha, "japonesa", "italiana", "do mar", "vegana", "de churrascaria" e "doce". Não mostrados: "chinesa", "mexicana", "peruana", "portuguesa", "árabe", "de pizzaria", "vegetariana", "de hamburgueria" e "de petisco"; ficam **CONFIRMADOS por extensão**, com a ressalva de reconfirmação na demonstração no aparelho (GK62-11, GK63-2).
 
 Sobre `C' = C \ {nordestina}`:
 
@@ -390,8 +390,8 @@ Perguntas de múltipla escolha; respostas literais.
 
 | Pergunta | Resposta do dono | Efeito |
 | -------- | ---------------- | ------ |
-| Os textos dos rótulos da identidade gastronômica estão bons? (7 tipos de paladar, "nordestino" e as tendências) | "Aprovar como estão (Recomendado)" | §3.3–3.5: textos CONFIRMADOS (D38-01); textos por cozinha por extensão, com ressalva (GK62-11, §3.5) |
+| Os textos dos rótulos da identidade gastronômica estão bons? (7 tipos de paladar, "nordestino" e as tendências) | "Aprovar como estão (Recomendado)" | §3.3–3.5: textos CONFIRMADOS (D38-01); fonte dos textos mostrados e textos por cozinha confirmados por extensão: ressalva da §3.5 (GK62-11, GK63-2) |
 | Aprova o novo aviso do cadastro? (texto do `SIGNUP_VISIBILITY_NOTICE` da §5.1) | "Aprovar (Recomendado)" | §5.1 e M13-20: aviso do cadastro CONFIRMADO (D38-02) |
 | Quem escolheu só um estilo de saída que ainda não existe na lista atual e nenhuma cozinha deve ficar sem rótulo até o texto desse estilo ser aprovado? | "Sim, fica sem rótulo (Recomendado)" | §3.3 e M13-21: CONFIRMADO (D38-03) |
 
-Continuam **PENDENTES DE APROVAÇÃO** do dono: o marco M13 (implementação), os avisos do perfil próprio (§3.7.1), os modelos da explicação (§3.8) e as dicas e a nota de "Mostrar no perfil" (§5.1), que seguem PROPOSTA.
+A implementação do M13 está **AUTORIZADA** pelo dono pela D-10 ("dou todas as autorizações para vc seguir desenvolvendo") e pela D-35 ("continuar o desenvolvimento para preencher as lacunas vistas"); PR #63 (GK63-1). Continuam **PROPOSTA, PENDENTES DE APROVAÇÃO** do dono: os avisos do perfil próprio (§3.7.1), os modelos da explicação (§3.8) e as dicas e a nota de "Mostrar no perfil" (§5.1).
