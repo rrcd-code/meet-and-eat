@@ -315,7 +315,7 @@ Respostas do dono por perguntas de múltipla escolha (AskUserQuestion), texto li
 
 | ID | Status | Decisão |
 | -- | ------ | ------- |
-| D37-01 | CONFIRMADO (dono, 2026-12-24) | Formato — "Sim, \"Paladar …\" (Recomendado)": `Paladar <arquétipo>[ nordestino][ · tendência <x>]`, neutro de gênero (OQ-06). Os textos das listas fechadas continuam PROPOSTA. |
+| D37-01 | CONFIRMADO (dono, 2026-12-24) | Formato — "Sim, \"Paladar …\" (Recomendado)": `Paladar <arquétipo>[ nordestino][ · tendência <x>]`, neutro de gênero (OQ-06). Os textos das listas fechadas continuam PROPOSTA *(textos atualizados pela D-38, D38-01)*. |
 | D37-02 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-01 — "Não, nunca (Recomendado)": favoritos fora do cálculo do rótulo, antes e depois do match (coerente com D-26/D-33). |
 | D37-03 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-02 — "Segue cozinhas/estilo (Recomendado)": sem interruptor próprio; o rótulo é calculado só do bloco `food` visível. *Consequência técnica (Arquiteto, PR #62; não é fala do dono):* sem chave nova em `visible_fields` e sem migração. |
 | D37-04 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-03 — "Não por enquanto (Recomendado)": `price_range` fora do rótulo no M13. |
@@ -326,6 +326,6 @@ Respostas do dono por perguntas de múltipla escolha (AskUserQuestion), texto li
 
 | ID | Status | Decisão |
 | -- | ------ | ------- |
-| D38-01 | CONFIRMADO (dono, 2026-12-24) | Textos dos rótulos — "Aprovar como estão (Recomendado)": arquétipos (explorador, boêmio, apreciador, romântico, diurno, certeiro, versátil), sufixo "nordestino" e tendências (famílias e chaves) da §3.3–3.5. Modelos da explicação (§3.8) e avisos do perfil próprio (§3.7.1) não foram mostrados: continuam PROPOSTA. |
+| D38-01 | CONFIRMADO (dono, 2026-12-24) | Textos dos rótulos — "Aprovar como estão (Recomendado)": arquétipos (explorador, boêmio, apreciador, romântico, diurno, certeiro, versátil), sufixo "nordestino" e tendências da §3.3–3.5. **Ressalva (GK62-11):** a pergunta mostrou os tipos de paladar, "nordestino", as tendências por família e exemplos ("japonesa", "italiana", "vegana", "de churrascaria", "uma cozinha específica"); os textos por cozinha ("de pizzaria", "de churrascaria", "de hamburgueria", "de petisco" e os demais da tabela da §3.5) não foram mostrados um a um ao dono. Ficam CONFIRMADOS por extensão, com esta ressalva, e devem ser reconfirmados na demonstração no aparelho. Modelos da explicação (§3.8) e avisos do perfil próprio (§3.7.1) não foram mostrados: continuam PROPOSTA. |
 | D38-02 | CONFIRMADO (dono, 2026-12-24) | Aviso do cadastro — "Aprovar (Recomendado)": novo texto do `SIGNUP_VISIBILITY_NOTICE` (§5.1, M13-20). Dicas de "Cozinhas" e "Estilo" e a nota da tela "O que aparece no perfil" não foram mostradas: continuam PROPOSTA. |
 | D38-03 | CONFIRMADO (dono, 2026-12-24) | Estilo desconhecido sem cozinha — "Sim, fica sem rótulo (Recomendado)": com `C` vazio e só estilos fora das regras (`S_k` vazio), o resultado é `null` até o texto do estilo ser aprovado (origem GK62-1; M13-21). |

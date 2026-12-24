@@ -331,6 +331,10 @@ Levantadas pela API REST nos comentários finais de QA e Gatekeeper de cada PR. 
 - QA58 P3-4: o passo do cadastro continua com o título "Mais sobre você". OPEN QUESTION para o PO (alinhar com "Sobre você"?).
 - Corrigidos no M11-B (PR #59): GK57-1 (corrida do `push_report`/`push_claim`), GK57-2 (teto do lote), GK57-3/4/5 (docs), GK58-1 (`/edit/about` com carga parcial quando `loadMyExtras` falha) e QA58 P3-1 (limite de digitação da bio).
 
+### M13 (PR #62, P3)
+
+- **QA62-12 (PR #62, P3, anterior ao M13; não corrigir no M13):** a conta `banned` não tem rota útil no app. O status existe no banco (`20261212000000_admin_trust.sql`), mas não está no `ProfileStatus` do app (`apps/mobile/src/lib/auth.ts`), então a guarda de `_layout.tsx` não a leva nem a `(tabs)` nem à tela `blocked`. Acrescentar `banned` ao `ProfileStatus` e mandá-la para `blocked` com texto próprio (PROPOSTA), num PR do app.
+
 ### Fechados nos PRs seguintes (sem ação)
 
 GK25 escala com "reduzir movimento" (UX-2) · GK34 P3-1/P3-2 (PR #36) · GK36 P3-1 marca do pedido e P3-2 prazo do restaurante (PR #39, `latestSurpriseFor`, `decide_until`) · GK35 itens 1 e 3 (M8C-12 atualizado; trava de push duplo no PR #39) · PR #43 P2-1, P3-1..P3-5 e GK-P3-1 (PR #45) · GK31 item 5 (telas no PR #32) · GK30 P3-3 / OQ-D18-10 (respondida).

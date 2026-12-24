@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { foodIdentity } from '@meet-and-eat/shared';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ import {
 } from '@/lib/profile-extras-rules';
 import { Button, IconButton } from './Button';
 import { ErrorText, Field } from './components';
+import { FoodIdentitySection } from './FoodIdentity';
 import { foodBlocks } from './FoodProfileBlocks';
 import { LikedMeBanner } from './LikedMeBanner';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -299,6 +301,14 @@ export function ProfileDetail({
     );
   }
   if (candidate.food) {
+    // M13 (§3.7): identidade gastronômica no início do bloco food, antes das cozinhas
+    rest.push(
+      <FoodIdentitySection
+        key="food-identity"
+        result={foodIdentity(candidate.food)}
+        who={preview ? 'self' : 'other'}
+      />,
+    );
     // M11-C2: bloco food do servidor (M11-C1) — chave ausente = oculto pelo dono
     foodBlocks(candidate.food, !!preview).forEach((b) => rest.push(b));
   } else {

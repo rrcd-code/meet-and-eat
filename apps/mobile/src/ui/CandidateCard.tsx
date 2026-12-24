@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { foodIdentity } from '@meet-and-eat/shared';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
@@ -13,6 +14,7 @@ import {
 import { photoUrl, type Candidate } from '@/lib/discovery';
 import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { reasonIcon } from '@/lib/profile-blocks';
+import { formatFoodIdentity } from '@/lib/food-identity-text';
 import { cardCuisineLine } from '@/lib/profile-food-rules';
 import { INTENT_ICON, isIntent } from '@/lib/profile-extras-rules';
 import { PlatePlaceholder } from './Illustrations';
@@ -76,6 +78,9 @@ export function CandidateCard({
   const likedMe = candidate.liked_me ?? null;
   // M11-C2: até 3 cozinhas do bloco food (em comum primeiro); oculto pelo dono = sem linha
   const cuisineLine = cardCuisineLine(candidate.food);
+  // M13 (§3.7): identidade gastronômica, só do bloco food visível; null = nada desenhado
+  const identity = foodIdentity(candidate.food);
+  const identityText = formatFoodIdentity(identity, 'visual');
 
   /** Troca a foto e anuncia "Foto N de T" ao leitor de tela (QA #26 P3-3). */
   const go = (delta: number) => {
@@ -97,6 +102,7 @@ export function CandidateCard({
     `compatibilidade ${candidate.score} por cento`,
     total > 1 ? `foto ${current + 1} de ${total}` : null,
     cuisineLine?.a11y ?? null,
+    formatFoodIdentity(identity, 'a11y'),
     ...candidate.reasons,
   ]
     .filter(Boolean)
@@ -256,6 +262,14 @@ export function CandidateCard({
                   </Text>
                 </View>
               ) : null}
+              {identityText ? (
+                // M13-A2: sem numberOfLines (quebra linha com fonte grande); sem foco próprio:
+                // o cartão é um nó acessível único e o texto a11y entra no summary
+                <View style={styles.metaRow} testID="card-food-identity">
+                  <Ionicons name="sparkles-outline" size={16} color={palette.tinta} />
+                  <Text style={[styles.meta, styles.identity]}>{identityText}</Text>
+                </View>
+              ) : null}
               {candidate.reasons.length > 0 ? (
                 <View style={styles.reasons}>
                   {candidate.reasons.slice(0, 2).map((r) => (
@@ -321,6 +335,7 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   meta: { ...type.smallStrong, color: palette.tinta, marginRight: spacing.sm },
   cuisines: { flexShrink: 1 },
+  identity: { flexShrink: 1 },
   reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2 },
   reasonChip: {
     flexDirection: 'row',

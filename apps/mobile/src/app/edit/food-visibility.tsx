@@ -3,7 +3,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Switch, Text, View } from 'react-native';
 import { loadFoodVisibility, saveFoodVisibility } from '@/lib/profile-food';
-import { FOOD_FIELD_INFO, toggleField } from '@/lib/profile-food-rules';
+import {
+  FOOD_FIELD_INFO,
+  FOOD_IDENTITY_VISIBILITY_NOTE,
+  toggleField,
+} from '@/lib/profile-food-rules';
 import { Body, ErrorText, Notice } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
 import { LoadError } from '@/ui/LoadError';
@@ -91,6 +95,11 @@ export default function EditFoodVisibilityScreen() {
             );
           })
         : null}
+      {form.ready ? (
+        <Text style={styles.hint} testID="food-identity-note">
+          {FOOD_IDENTITY_VISIBILITY_NOTE}
+        </Text>
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </EditScreen>
   );

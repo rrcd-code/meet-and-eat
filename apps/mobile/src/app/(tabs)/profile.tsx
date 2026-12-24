@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { foodIdentity, foodIdentityFieldStates, type ProfileFood } from '@meet-and-eat/shared';
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { Children, useCallback, useState, type ReactNode } from 'react';
+import { Children, useCallback, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { signOut } from '@/lib/auth';
+import { OWN_IDENTITY_TEXT, ownIdentityNotice, RETRY_LABEL } from '@/lib/food-identity-text';
 import { INTENT_LABEL, MAX_PHOTOS } from '@/lib/onboarding-rules';
 import { loadOwnSummary, previewCandidate, type OwnSummary } from '@/lib/profile';
 import {
@@ -17,6 +19,7 @@ import { Button, type IconName } from '@/ui/Button';
 import { usePhotoUrls } from '@/ui/CandidateCard';
 import { Card } from '@/ui/Card';
 import { ErrorText, ScrollScreen, Title } from '@/ui/components';
+import { FoodIdentitySection } from '@/ui/FoodIdentity';
 import { ProfileDetail } from '@/ui/ProfileDetail';
 import { SectionTitle } from '@/ui/SectionTitle';
 import { SkeletonGroup } from '@/ui/Skeleton';
@@ -69,6 +72,43 @@ function RowGroup({ children }: { children: ReactNode }) {
   );
 }
 
+/** Estado da identidade gastronômica do perfil próprio (M13 §3.7.1). */
+export type OwnIdentityState =
+  { status: 'loading' } | { status: 'ready'; food: ProfileFood | null } | { status: 'error' };
+
+/**
+ * M13 §3.7.1: rótulo público do dono, sempre de `get_profile_card(self).food` (nunca dos
+ * gostos privados do dono). Carregando = área vazia, sem aviso; falha = só E-falha; pronto = célula da
+ * tabela de 12 estados (rótulo + "Por que este rótulo?" e/ou aviso).
+ */
+function OwnFoodIdentity({ state, onRetry }: { state: OwnIdentityState; onRetry: () => void }) {
+  if (state.status === 'loading') return null;
+  if (state.status === 'error') {
+    return (
+      <View style={styles.ownIdentity} testID="own-identity-error">
+        <ErrorText>{OWN_IDENTITY_TEXT['E-falha']}</ErrorText>
+        <Button title={RETRY_LABEL} variant="secondary" icon="refresh" onPress={onRetry} />
+      </View>
+    );
+  }
+  const result = foodIdentity(state.food);
+  const notice = ownIdentityNotice(result !== null, foodIdentityFieldStates(state.food));
+  return (
+    <View style={styles.ownIdentity}>
+      <FoodIdentitySection result={result} who="self" />
+      {notice.length > 0 ? (
+        <View style={styles.notice} testID="own-identity-notice">
+          {notice.map((id) => (
+            <Text key={id} style={styles.noticeText}>
+              {OWN_IDENTITY_TEXT[id]}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Perfil próprio (UX-3): cabeçalho, pré-visualização e atalhos de edição. */
 export default function ProfileScreen() {
   const [summary, setSummary] = useState<OwnSummary | null>(null);
@@ -77,7 +117,23 @@ export default function ProfileScreen() {
   const [extras, setExtras] = useState<MyProfileExtras | null>(null);
   const [card, setCard] = useState<PublicCard | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [identity, setIdentity] = useState<OwnIdentityState>({ status: 'loading' });
+  const identityReq = useRef(0);
   const urls = usePhotoUrls(summary?.photoPaths.slice(0, 1) ?? []);
+
+  /**
+   * M13 §3.7.1: recarga mantém o estado anterior na tela até a resposta (sem piscar); a resposta
+   * ou a falha o substitui. Só a chamada mais recente vale.
+   */
+  const loadIdentity = useCallback(async (profileId: string) => {
+    const req = ++identityReq.current;
+    try {
+      const card = await loadProfileCard(profileId);
+      if (req === identityReq.current) setIdentity({ status: 'ready', food: card.food ?? null });
+    } catch {
+      if (req === identityReq.current) setIdentity({ status: 'error' });
+    }
+  }, []);
 
   // recarrega ao voltar de uma tela de edição
   useFocusEffect(
@@ -85,7 +141,11 @@ export default function ProfileScreen() {
       let active = true;
       setError(null);
       loadOwnSummary()
-        .then((s) => active && setSummary(s))
+        .then((s) => {
+          if (!active) return;
+          setSummary(s);
+          void loadIdentity(s.profileId);
+        })
         .catch(() => active && setError('Não foi possível carregar seu perfil.'));
       loadMyExtras()
         .then((e) => active && setExtras(e))
@@ -93,7 +153,7 @@ export default function ProfileScreen() {
       return () => {
         active = false;
       };
-    }, []),
+    }, [loadIdentity]),
   );
 
   /** "Ver como os outros me veem": o card público do servidor, igual ao que os outros recebem. */
@@ -129,6 +189,7 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" style={styles.name}>
             {summary.age !== null ? `${name}, ${summary.age}` : name}
           </Text>
+          <OwnFoodIdentity state={identity} onRetry={() => void loadIdentity(summary.profileId)} />
           <Button
             title="Ver como os outros me veem"
             variant="secondary"
@@ -240,6 +301,9 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   identity: { alignItems: 'center', gap: spacing.sm },
   name: { ...type.nomePerfil, color: colors.text, textAlign: 'center' },
+  ownIdentity: { alignSelf: 'stretch', gap: spacing.sm },
+  notice: { gap: spacing.xs, paddingHorizontal: spacing.xs },
+  noticeText: { ...type.body, color: colors.text },
   group: { padding: 0, gap: 0, overflow: 'hidden' },
   row: { paddingHorizontal: spacing.md, paddingVertical: spacing.smd },
   rowPressed: { backgroundColor: colors.surface2 },
