@@ -317,5 +317,5 @@ Respostas do dono por perguntas de múltipla escolha (AskUserQuestion), texto li
 | -- | ------ | ------- |
 | D37-01 | CONFIRMADO (dono, 2026-12-24) | Formato — "Sim, \"Paladar …\" (Recomendado)": `Paladar <arquétipo>[ nordestino][ · tendência <x>]`, neutro de gênero (OQ-06). Os textos das listas fechadas continuam PROPOSTA. |
 | D37-02 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-01 — "Não, nunca (Recomendado)": favoritos fora do cálculo do rótulo, antes e depois do match (coerente com D-26/D-33). |
-| D37-03 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-02 — "Segue cozinhas/estilo (Recomendado)": sem chave própria em `visible_fields`, sem migração; o rótulo é calculado só do bloco `food` visível. |
+| D37-03 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-02 — "Segue cozinhas/estilo (Recomendado)": sem interruptor próprio; o rótulo é calculado só do bloco `food` visível. *Consequência técnica (Arquiteto, PR #62; não é fala do dono):* sem chave nova em `visible_fields` e sem migração. |
 | D37-04 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-03 — "Não por enquanto (Recomendado)": `price_range` fora do rótulo no M13. |

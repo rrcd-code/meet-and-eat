@@ -2,7 +2,7 @@
 
 Data: 2026-12-24. Autor: PO (agente). Origem: pedido do dono **D-35** ("continuar o desenvolvimento para preencher as lacunas vistas"); a lacuna é o pilar 1 do Product Brief ("Identidade gastronômica"), que hoje existe só como listas de cozinhas e estilos, sem uma leitura curta de quem a pessoa é à mesa.
 
-**Estado do documento:** formato e OQ-M13-01..03 **CONFIRMADOS pelo dono em 2026-12-24 (D-37)**; textos das listas fechadas continuam PROPOSTA; o marco M13 (implementação) segue **PENDENTE DE APROVAÇÃO**. Nada implementado. Só docs, sem custo, sem serviço externo, sem migração (D37-03).
+**Estado do documento:** formato e OQ-M13-01..03 **CONFIRMADOS pelo dono em 2026-12-24 (D-37)**; textos das listas fechadas continuam PROPOSTA; o marco M13 (implementação) segue **PENDENTE DE APROVAÇÃO**. Nada implementado. Só docs, sem custo, sem serviço externo. Sem migração: consequência técnica da D37-03, validada pelo Arquiteto (não é fala do dono).
 
 Rótulos usados: **CONFIRMADO** (dito pelo dono ou já no código da `main` 95e3d79), **PROPOSTA** (desenho do PO, revisável), **HIPÓTESE** (suposição a validar no beta), **PENDENTE DE APROVAÇÃO** (precisa do dono), **OPEN QUESTION** (decisão do dono; as do M13 foram respondidas, §9).
 
@@ -15,7 +15,7 @@ Rótulos usados: **CONFIRMADO** (dito pelo dono ou já no código da `main` 95e3
 | Pitch v3.0 (D-04) | Referência vigente | **Não lido.** Está fora do repositório (PRODUCT-SOURCE-REGISTER) e o agente não tem acesso aos arquivos do Projeto nesta sessão. Nada deste documento cita o pitch além do resumo do Brief. |
 | Formato "Explorador Nordestino · tendência japonesa" | Exemplo do pedido do orquestrador | Substituído pelo formato "Paladar …" (§3.1), CONFIRMADO na D-37. |
 | Catálogos e limites (`20261211010000_onboarding.sql`) | Entradas das regras | CONFIRMADO no código |
-| Bloco `food` (`20261223040000_m11c1_profile_food.sql`, M11-C3) | Fonte visível ao visualizador | CONFIRMADO no código |
+| Bloco `food`: `private.profile_food_block`, definição vigente em `20261223050000_m11c3_reasons_visibility.sql` (filtro `active`, ordem `k.position`); criado em `20261223040000_m11c1_profile_food.sql` | Fonte visível ao visualizador | CONFIRMADO no código |
 | D-26/D-28/D-29/D-30/D-33 | Visibilidade | CONFIRMADO |
 | D-37 (dono, 2026-12-24) | Formato "Paladar …", favoritos e preço fora, visibilidade pelas fontes | CONFIRMADO |
 
@@ -46,15 +46,17 @@ Calculado **só** a partir do bloco `food` que o visualizador recebe para aquele
 
 - `C` = chaves de `food.cuisines` (vazio se o campo não veio, ou seja, se `cuisines` não está em `visible_fields`).
 - `S` = chaves de `food.outing_styles` (vazio se não veio).
-- `b` = número de itens em `C`.
+- `S_k` = `S` ∩ {os 7 estilos da versão 1 das regras: `jantar_romantico`, `boteco`, `brunch`, `almoco`, `cafe`, `happy_hour`, `experiencia_gastronomica`}. Só `S_k` entra nas condições de A2–A5 e na linha "sem rótulo" (GK62-1).
+- `b` = número de itens em `C` (inclui cozinhas desconhecidas, A-3).
 - Flags `common` são **ignoradas**: o rótulo é o mesmo para qualquer visualizador.
 
 **Normalização da entrada (PROPOSTA, Arquiteto A-3):**
 
-- Assinatura: `foodIdentity(food: Pick<ProfileFood, 'cuisines' | 'outing_styles'>)`. O tipo impede passar preço, horários, favoritos, gênero ou intenção (M13-04/08/10).
+- Assinatura: `foodIdentity(food: Pick<ProfileFood, 'cuisines' | 'outing_styles'> | null | undefined)`. O tipo impede passar preço, horários, favoritos, gênero ou intenção (M13-04/08/10). `foodIdentity(null)` e `foodIdentity(undefined)` devolvem `null` (`Candidate.food` pode ser `null`, `previewCandidate`).
 - Chave ausente, `null` e `[]` valem o mesmo: conjunto vazio. `[]` acontece quando o campo está visível mas todos os itens foram desativados no catálogo.
 - Duplicatas são toleradas e contadas uma vez (`C` e `S` são conjuntos).
-- Chave desconhecida é tolerada: conta para `b` e não entra em família nenhuma (M13-12). Em `S`, estilo desconhecido não muda A2–A5 (só as chaves listadas nas condições contam).
+- Chave desconhecida é tolerada. Cozinha desconhecida conta para `b` e não entra em família nenhuma (M13-12). Estilo desconhecido fica fora de `S_k`: não conta para nada.
+- **Totalidade (GK62-1):** para qualquer entrada, a função devolve um resultado definido (um arquétipo ou `null`).
 
 Não entram: favoritos (CONFIRMADO, D-33 e D37-02), faixa de preço (CONFIRMADO, D37-04), restrições alimentares (`dietary_private`, sensível, OQ-06b), gênero, "quero conhecer", intenção, agenda, bio, respostas, localização.
 
@@ -65,15 +67,17 @@ Avaliar em ordem; vale a primeira linha verdadeira.
 | # | Condição | Texto |
 | - | -------- | ----- |
 | A1 | `b ≥ 7` | Paladar explorador |
-| A2 | `S` contém `boteco` ou `happy_hour`, e não contém `jantar_romantico` nem `experiencia_gastronomica` | Paladar boêmio |
-| A3 | `S` contém `experiencia_gastronomica` | Paladar apreciador |
-| A4 | `S` contém `jantar_romantico` | Paladar romântico |
-| A5 | `S` não vazio e `S` ⊆ {`brunch`, `cafe`, `almoco`} | Paladar diurno |
+| A2 | `S_k` contém `boteco` ou `happy_hour`, e não contém `jantar_romantico` nem `experiencia_gastronomica` | Paladar boêmio |
+| A3 | `S_k` contém `experiencia_gastronomica` | Paladar apreciador |
+| A4 | `S_k` contém `jantar_romantico` | Paladar romântico |
+| A5 | `S_k` não vazio e `S_k` ⊆ {`brunch`, `cafe`, `almoco`} | Paladar diurno |
 | A6 | `C` não vazio e `b ≤ 4` | Paladar certeiro |
 | A7 | `C` não vazio (`b` = 5 ou 6) | Paladar versátil |
-| — | `C` e `S` vazios | **sem rótulo** (nada é exibido, nem texto de lugar) |
+| — | `C` vazio e `S_k` vazio | **sem rótulo** (`null`; nada é exibido, nem texto de lugar) |
 
-Com `S` visível, A2–A5 cobrem todas as combinações dos 7 estilos do catálogo atual; A6/A7 só valem quando os estilos estão ocultos.
+Com `S_k` não vazio, A2–A5 cobrem todas as combinações dos 7 estilos; A6/A7 valem quando `S_k` é vazio (estilos ocultos ou só estilos desconhecidos).
+
+**Estilo desconhecido com `C` vazio → sem rótulo (PROPOSTA, GK62-1).** Motivo: um estilo que não está na versão das regras não tem texto aprovado; escolher um arquétipo para ele seria inventar uma caracterização que ninguém revisou. Quando o estilo novo for mapeado (PR com versão + 1), o rótulo passa a existir. Alternativa recusada: cair num arquétipo genérico (ex.: "Paladar versátil"), que diria algo sobre a pessoa sem base nas regras.
 
 ### 3.4 Sufixo regional (PROPOSTA)
 
@@ -86,18 +90,23 @@ Sobre `C' = C \ {nordestina}`:
 1. Contar quantas chaves de `C'` caem em cada família da tabela.
 2. Vence a família com mais chaves; empate → a de menor número de ordem.
 3. Se a família vencedora tem **2 ou mais** chaves em `C'`, usar o texto da família; se tem **1**, usar o texto da chave.
-4. `C'` vazio (só possível com `C` oculto) → sem tendência.
-5. Chave de catálogo sem família (cozinha nova cadastrada pelo admin) conta para `b`, mas não para a tendência.
+4. `C'` vazio → sem tendência.
+5. **Família vencedora com 0 chaves** (todas as cozinhas de `C'` são desconhecidas, sem família) → sem tendência (GK62-1).
+6. Chave de catálogo sem família (cozinha nova cadastrada pelo admin) conta para `b`, mas não para a tendência.
 
-| Ordem | Família | Chaves | Texto da família (≥ 2) | Texto da chave (1) |
-| ----- | ------- | ------ | ---------------------- | ------------------ |
-| 1 | Asiática | `japonesa`, `chinesa` | asiática | japonesa · chinesa |
-| 2 | Latina | `mexicana`, `peruana` | latina | mexicana · peruana |
-| 3 | Mediterrânea | `italiana`, `pizza`, `portuguesa`, `arabe` | mediterrânea | italiana · de pizzaria · portuguesa · árabe |
-| 4 | Mar | `frutos_do_mar` | — | do mar |
-| 5 | Verde | `vegetariana`, `vegana` | verde | vegetariana · vegana |
-| 6 | Brasa e petisco | `churrasco`, `hamburguer`, `petiscos` | de brasa e petisco | de churrascaria · de hamburgueria · de petisco |
-| 7 | Doce | `cafe_doces` | — | doce |
+| Ordem | Família (`FamilyKey`) | Chaves (`CuisineKey`) | Texto da família (≥ 2) | Texto da chave (1), na ordem das chaves |
+| ----- | --------------------- | --------------------- | ---------------------- | --------------------------------------- |
+| 1 | Asiática (`asiatica`) | `japonesa`, `chinesa` | asiática | japonesa / chinesa |
+| 2 | Latina (`latina`) | `mexicana`, `peruana` | latina | mexicana / peruana |
+| 3 | Mediterrânea (`mediterranea`) | `italiana`, `pizza`, `portuguesa`, `arabe` | mediterrânea | italiana / de pizzaria / portuguesa / árabe |
+| 4 | Mar (`mar`) | `frutos_do_mar` | do mar (*) | do mar |
+| 5 | Verde (`verde`) | `vegetariana`, `vegana` | verde | vegetariana / vegana |
+| 6 | Brasa e petisco (`brasa_petisco`) | `churrasco`, `hamburguer`, `petiscos` | de brasa e petisco | de churrascaria / de hamburgueria / de petisco |
+| 7 | Doce (`doce`) | `cafe_doces` | doce (*) | doce |
+
+(*) Famílias de uma chave só nunca chegam a 2 na versão 1; o texto de família existe para o `Record<FamilyKey, string>` ser exaustivo e é igual ao da chave.
+
+`CuisineKey` (PROPOSTA, GK62-8) = união fechada das 15 chaves acima. `nordestina` não é `CuisineKey`: ela só gera o sufixo (§3.4). Hoje o código só tem `FoodCatalogItem.key: string`; o tipo é novo no shared.
 
 - A ordem das famílias é um desempate fixo e arbitrário (**HIPÓTESE**: empates com todas as famílias em 1 serão comuns, e o rótulo vai puxar para "asiática"/"latina"; avaliar no beta).
 - `arabe` em "Mediterrânea" é simplificação (**PROPOSTA**, revisável).
@@ -113,6 +122,10 @@ Sobre `C' = C \ {nordestina}`:
 | (oculto) | experiencia_gastronomica | Paladar apreciador |
 | italiana, pizza, mexicana | (oculto) | Paladar certeiro · tendência mediterrânea |
 | (oculto) | (oculto) | sem rótulo |
+| (oculto) | estilo_novo | sem rótulo (`S_k` vazio, GK62-1) |
+| (oculto) | brunch, estilo_novo | Paladar diurno (`S_k` = {brunch}) |
+| nordestina, cozinha_nova_1, cozinha_nova_2 | (oculto) | Paladar certeiro nordestino (família vencedora com 0 → sem tendência) |
+| cozinha_nova_1, cozinha_nova_2, japonesa | estilo_novo | Paladar certeiro · tendência japonesa (`b` = 3, `S_k` vazio) |
 
 Na linha 3, Asiática (2) empata com Mediterrânea (2) e Brasa e petisco (2); vence a de menor ordem.
 
@@ -120,7 +133,7 @@ Na linha 3, Asiática (2) empata com Mediterrânea (2) e Brasa e petisco (2); ve
 
 Só nestas quatro telas, que já recebem o bloco `food`:
 
-1. Cartão do Descobrir (`CandidateCard`, `get_discovery_feed`): uma linha abaixo da linha de cozinhas (M11C2-01).
+1. Cartão do Descobrir (`CandidateCard`, `get_discovery_feed`): uma linha abaixo da linha de cozinhas (M11C2-01). O cartão é **um nó acessível único** (`accessibilityLabel={summary}`); o rótulo entra no `summary` logo depois da linha de cozinhas (`cuisineLine.a11y`) e antes dos motivos, como "identidade gastronômica: Paladar boêmio nordestino, tendência japonesa". O `Text` visual não recebe foco próprio. **Sem** "Por que este rótulo?" no cartão.
 2. Perfil aberto do Descobrir (`ProfileDetail` a partir da linha do feed): no início do bloco food, antes das cozinhas.
 3. Pré-visualização do próprio perfil ("Ver como os outros me veem", `get_profile_card(self)`): igual ao que os outros veem.
 4. Perfil próprio (`(tabs)/profile.tsx`): ver §3.7.1.
@@ -130,23 +143,64 @@ Não aparece em Matches, na tela do match nem no chat (hoje nenhuma delas exibe 
 #### 3.7.1 Perfil próprio (PROPOSTA, Arquiteto A-2, opção (a))
 
 - **Rótulo público do dono:** sempre `foodIdentity(get_profile_card(self).food)`, idêntico ao da pré-visualização e ao que os outros veem. O perfil próprio carrega o card ao ganhar foco (uma chamada a mais).
-- **Com cozinhas e estilo ocultos** (o card vem sem os dois campos): **só texto, sem rótulo**: "Só você vê isto. Sua identidade gastronômica aparece quando cozinhas ou estilo estão ligados em O que aparece no perfil." Nenhum rótulo é calculado a partir dos dados privados.
-- **Com um dos dois oculto:** mostra o rótulo público com a frase "É assim que os outros veem. Ligue cozinhas e estilo para um rótulo completo."
+- **Rótulo público nulo** (condição única do aviso, GK62-9): **só texto, sem rótulo**, nenhum cálculo a partir dos dados privados. Dois textos (lista fechada, PROPOSTA):
+  - card sem `cuisines` e sem `outing_styles` (os dois ocultos): "Sua identidade gastronômica não aparece para ninguém agora. Ela aparece quando suas cozinhas ou seu estilo de saída estão visíveis em Perfil > O que aparece no perfil."
+  - algum dos dois veio, mas o rótulo é nulo (lista `[]` porque os itens saíram do catálogo, ou só estilos desconhecidos): "Sua identidade gastronômica não aparece agora porque as opções que você escolheu saíram da lista. Escolha de novo suas cozinhas e seu estilo de saída."
+- **Com rótulo e um dos dois campos ausente do card:** mostra o rótulo público com a frase "É assim que os outros veem. Deixe cozinhas e estilo visíveis para um rótulo completo."
+- **Falha ao carregar `get_profile_card(self)`** (GK62-9): sem rótulo e sem plano B privado. Mostra só "Não deu para carregar sua identidade gastronômica." e o botão "Tentar de novo". Nenhum dado de `food_profiles` é usado.
 - **Alternativa recusada (b):** calcular um rótulo privado a partir de `food_profiles` cruzado com o catálogo ativo (`loadCatalog`, `active = true`). Recusada porque cria uma segunda fonte de dados, pode divergir do rótulo público (item desativado, ordem de versões) e mostraria ao dono um rótulo que ninguém vê, o que confunde sobre o que é público.
 
-### 3.8 Explicação (PROPOSTA)
+### 3.8 Explicação — lista fechada versionada (PROPOSTA, GK62-2/GK62-3)
 
-"Por que este rótulo?" abre um texto montado pelas mesmas regras, a partir do mesmo bloco `food` do rótulo, citando só itens visíveis. Ex. (perfil próprio): "Paladar boêmio: você mostra boteco descontraído. Nordestino: você mostra comida nordestina. Tendência japonesa: entre as outras cozinhas, japonesa veio primeiro no desempate." Para quem vê outra pessoa: "Calculado a partir das cozinhas e do estilo de saída que esta pessoa mostra no perfil."
+**Onde há o botão "Por que este rótulo?":** só no perfil aberto do Descobrir, na pré-visualização do próprio perfil e no perfil próprio. **Não** no cartão do Descobrir (nó acessível único, §3.7).
+
+**Como abre:** expande em linha, logo abaixo do botão (sem modal). O botão tem `accessibilityState.expanded`; o foco do TalkBack **fica no botão** ao abrir e ao fechar, e a explicação vem logo depois dele na ordem de leitura. Sem animação (M13-A5).
+
+**Montagem:** uma linha por parte presente no resultado, na ordem arquétipo → sufixo → tendência → fonte, a partir do mesmo bloco `food` do rótulo. `{quem}` é "você mostra" (perfil próprio e pré-visualização) ou "esta pessoa mostra" (perfil aberto de outra pessoa). Verbo único: **"mostra"** (nunca "curte" ou "é"), porque o texto descreve o que está visível no perfil, não a pessoa.
+
+| Chave | Modelo |
+| ----- | ------ |
+| A1 | Paladar explorador: {quem} 7 cozinhas ou mais. |
+| A2 | Paladar boêmio: {quem} boteco descontraído ou happy hour entre os estilos de saída. |
+| A3 | Paladar apreciador: {quem} experiência gastronômica entre os estilos de saída. |
+| A4 | Paladar romântico: {quem} jantar romântico entre os estilos de saída. |
+| A5 | Paladar diurno: {quem} só estilos de dia da lista: brunch, café ou almoço. |
+| A6 | Paladar certeiro: {quem} até 4 cozinhas. |
+| A7 | Paladar versátil: {quem} 5 ou 6 cozinhas. |
+| regional | Nordestino: {quem} a cozinha nordestina. |
+| tendência por família | Tendência {texto da família}: é o grupo com mais cozinhas na lista, sem contar a nordestina; em empate, vale uma ordem fixa. |
+| tendência por chave | Tendência {texto da chave}: nenhum grupo tem mais de uma cozinha na lista, sem contar a nordestina; vale uma ordem fixa. |
+| fonte `both` | Calculado a partir das cozinhas e do estilo de saída que {quem} no perfil. |
+| fonte `cuisines` | Calculado a partir das cozinhas que {quem} no perfil. |
+| fonte `styles` | Calculado a partir do estilo de saída que {quem} no perfil. |
+
+`basis` (fonte) = `both` se `C` e `S_k` não vazios; `cuisines` se só `C`; `styles` se só `S_k`. Isso corrige o texto anterior, que falava de cozinhas e estilo mesmo com um só visível.
+
+Exemplo (perfil próprio, §3.6 linha 1): "Paladar boêmio: você mostra boteco descontraído ou happy hour entre os estilos de saída. Nordestino: você mostra a cozinha nordestina. Tendência japonesa: nenhum grupo tem mais de uma cozinha na lista, sem contar a nordestina; vale uma ordem fixa. Calculado a partir das cozinhas e do estilo de saída que você mostra no perfil."
+
+Estes modelos fazem parte da versão das regras (§3.9.1) e ficam PENDENTES DE APROVAÇÃO do dono junto com as listas.
 
 ### 3.9 Implementação (PROPOSTA — validada pelo Arquiteto no PR #62, com A-1..A-4)
 
-Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regional, tendency } | null`), usada pelo app. Sem migração: a entrada é o bloco `food` que já chega pela API (`private.profile_food_block`, única fonte, usada por `get_discovery_feed`, `get_profile_card` e `report_user`). Zero diff em `supabase/`.
+Função pura em `packages/shared`, usada pelo app:
+
+```ts
+foodIdentity(food: Pick<ProfileFood, 'cuisines' | 'outing_styles'> | null | undefined): {
+  version: typeof FOOD_IDENTITY_RULES_VERSION; // 1
+  archetype: ArchetypeKey;                      // 'A1'..'A7'
+  regional: boolean;                            // sufixo nordestino
+  tendency: { kind: 'family'; key: FamilyKey } | { kind: 'cuisine'; key: CuisineKey } | null;
+  basis: 'both' | 'cuisines' | 'styles';
+} | null
+```
+
+ Sem migração: a entrada é o bloco `food` que já chega pela API (`private.profile_food_block`, única fonte, usada por `get_discovery_feed`, `get_profile_card` e `report_user`). Zero diff em `supabase/`.
 
 #### 3.9.1 Versionamento das listas fechadas (PROPOSTA, Arquiteto A-4)
 
 - Em `packages/shared`: `FOOD_IDENTITY_RULES_VERSION = 1` e as tabelas de arquétipos (`A1`..`A7`) e famílias (`asiatica`, `latina`, `mediterranea`, `mar`, `verde`, `brasa_petisco`, `doce`) declaradas `as const`, com chaves estáveis. A função devolve **só chaves**, nunca texto.
-- No app (mobile): textos num `Record<ArchetypeKey | FamilyKey | CuisineKey, string>` completo; o `tsc` falha se faltar algum texto.
-- Qualquer mudança de regra, família, ordem de desempate ou texto exige PR com `FOOD_IDENTITY_RULES_VERSION` + 1, este documento atualizado e o snapshot dos testes atualizado.
+- No app (mobile): textos em `Record`s exaustivos — rótulo (`Record<ArchetypeKey, string>`, `Record<FamilyKey, string>`, `Record<CuisineKey, string>`, sufixo) e explicação (`Record<ArchetypeKey, string>`, regional, tendência por família/chave, `Record<Basis, string>`, `{quem}` próprio/outro) e os textos do perfil próprio (§3.7.1); o `tsc` falha se faltar algum texto.
+- Qualquer mudança de regra, família, ordem de desempate, lista de estilos de `S_k`, texto do rótulo ou modelo da explicação exige PR com `FOOD_IDENTITY_RULES_VERSION` + 1, este documento atualizado e o snapshot dos testes atualizado.
 - Cozinha nova cadastrada pelo admin funciona sem PR (cai sem família, M13-12); colocá-la numa família exige PR com versão + 1.
 - **HIPÓTESE:** durante o beta, dois APKs com versões diferentes das regras podem mostrar rótulos diferentes para o mesmo perfil. Aceitável no teste fechado. Como o rótulo não é gravado (P-6), recalcular a partir da cópia de uma denúncia usa a versão atual, não a que a pessoa viu; isso deve ser dito ao moderador (nota no painel de moderação, fora do M13).
 
@@ -156,7 +210,7 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 | -- | -------- | ------ |
 | M13-01 | Para cada linha da tabela §3.6, a função devolve exatamente o rótulo indicado. | PROPOSTA |
 | M13-02 | O rótulo é determinístico: mesma entrada → mesmo rótulo, em qualquer aparelho e ordem de chaves de entrada (teste com entrada embaralhada). | PROPOSTA |
-| M13-03 | Todo texto exibido pertence às listas fechadas de §3.3–3.5; teste falha se aparecer outro texto. Sem texto livre, sem IA, sem chamada de rede. | PROPOSTA |
+| M13-03 | Todo texto exibido (rótulo, explicação e avisos do perfil próprio) pertence às listas fechadas de §3.3–3.5, §3.7.1 e §3.8; teste falha se aparecer outro texto. Sem texto livre, sem IA, sem chamada de rede. A função é total: para qualquer entrada devolve um resultado definido ou `null`. | PROPOSTA |
 | M13-04 | Nenhum texto do rótulo flexiona por gênero; teste confere que a função não recebe gênero nem "quero conhecer". | PROPOSTA |
 | M13-05 | Com `cuisines` fora de `visible_fields`, o rótulo não tem sufixo nordestino nem tendência, e o arquétipo sai só de `S` (A2–A5). | PROPOSTA |
 | M13-06 | Com `outing_styles` fora de `visible_fields`, o arquétipo sai só de `C` (A1, A6, A7). | PROPOSTA |
@@ -167,31 +221,40 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 | M13-11 | O rótulo usa só dados presentes no bloco `food` entregue ao mesmo visualizador; revisão do Gatekeeper confirma que nenhuma nova coluna ou RPC expõe dado. | PROPOSTA |
 | M13-12 | Item de catálogo desativado não conta (já sai do bloco, M11C3-01); cozinha sem família conta para `b` e não para a tendência. | PROPOSTA |
 | M13-13 | Depois de editar cozinhas, estilos ou "O que aparece no perfil", o rótulo muda na próxima carga do perfil, do card e do feed (paridade com US-10). | PROPOSTA |
-| M13-14 | O perfil próprio mostra o rótulo público e "Por que este rótulo?" com os itens que o geraram; com tudo oculto, só o aviso em texto "Só você vê isto…" (§3.7.1). | PROPOSTA |
+| M13-14 | O perfil próprio mostra o rótulo público e "Por que este rótulo?" com a explicação dos modelos da §3.8; com rótulo público nulo, só um dos dois avisos em texto da §3.7.1. | PROPOSTA |
 | M13-15 | O rótulo não aparece em Matches, na tela do match, no chat, no painel do restaurante, em push, na tela bloqueada nem em e-mail. | PROPOSTA |
 | M13-16 | O rótulo não muda score, motivos, selo nem ordem do Descobrir: zero diff em `supabase/` e pgTAP 18/19 inalterados (critério do Gatekeeper). | PROPOSTA |
 | M13-17 | Ausente, `null` e `[]` em `cuisines`/`outing_styles` dão o mesmo resultado; duplicatas e chaves desconhecidas são toleradas (§3.2, A-3). | PROPOSTA |
 | M13-18 | `FOOD_IDENTITY_RULES_VERSION = 1` exportado do shared; a função devolve só chaves; o mapa de textos do app é exaustivo e o `tsc` falha se faltar texto (§3.9.1). | PROPOSTA |
-| M13-19 | Perfil próprio: rótulo vindo de `get_profile_card(self)`; com cozinhas e estilo ocultos, só o texto "Só você vê isto…", sem rótulo; nenhum cálculo a partir de `food_profiles` (§3.7.1). | PROPOSTA |
+| M13-19 | Perfil próprio: rótulo vindo de `get_profile_card(self)`; com rótulo público nulo, só texto, sem rótulo; com falha da chamada, só "Não deu para carregar…" e "Tentar de novo"; nenhum cálculo a partir de `food_profiles` (§3.7.1). | PROPOSTA |
+| M13-20 | O aviso do cadastro (`SIGNUP_VISIBILITY_NOTICE`) e os textos de "Mostrar no perfil" de cozinhas e estilo dizem que esses campos também formam a identidade gastronômica, com os textos da §5.1. | PROPOSTA — **PENDENTE DE APROVAÇÃO do dono** (texto) |
+| M13-21 | Estilo desconhecido fica fora de `S_k`; com `C` vazio e `S_k` vazio o resultado é `null`; família vencedora com 0 chaves → sem tendência (§3.3, §3.5, GK62-1). | PROPOSTA |
+| M13-22 | "Por que este rótulo?" existe só no perfil aberto, na pré-visualização e no perfil próprio; abre em linha, com `expanded`, e o foco fica no botão ao abrir e ao fechar; a fonte usa o modelo de `basis` (§3.8). | PROPOSTA |
 
 ### 4.1 Testes esperados (PROPOSTA, pedidos pelo Arquiteto)
 
 **shared (vitest):**
-- as 7 linhas da §3.6 (M13-01);
+- as 11 linhas da §3.6 (M13-01);
 - enumeração dos 128 subconjuntos de estilos com `C` vazio, `C` de 3 e `C` de 7 itens: a função é total e todo resultado pertence às listas fechadas (M13-03);
 - entrada embaralhada e com duplicatas dá o mesmo resultado (M13-02);
 - inverter as flags `common` não muda nada (M13-09);
 - ausente, `null` e `[]` equivalentes (M13-17);
 - chave desconhecida conta para `b` e fica sem tendência (M13-12);
+- `C` vazio com `S` = {estilo_novo} → `null`; `S` = {brunch, estilo_novo} → A5; `C` só com `nordestina` + cozinhas sem família → sem tendência; as 4 linhas novas da §3.6 (M13-21);
+- `foodIdentity(null)` e `foodIdentity(undefined)` → `null`;
+- `basis` correto nos três casos e modelo da fonte correspondente (M13-22);
 - os empates da §3.5;
 - `b` nas fronteiras 4/5 e 6/7;
 - com e sem `nordestina`, e o caso `C'` vazio.
 
 **mobile (jest):**
 - `CandidateCard` e `ProfileDetail` (feed e pré-visualização) com rótulo, sem rótulo e sem nenhum texto de lugar (M13-07);
-- `accessibilityLabel` com vírgula no lugar do "·" (M13-A1);
+- `CandidateCard`: o `summary` do nó único contém "identidade gastronômica: …" depois da linha de cozinhas e antes dos motivos; o cartão não tem botão "Por que este rótulo?" (M13-A1, M13-22);
+- `ProfileDetail`: `accessibilityLabel` do rótulo com vírgula no lugar do "·" (M13-A1); botão com `expanded` e foco que fica no botão (M13-22);
+- explicação: "esta pessoa mostra" para outra pessoa e "você mostra" no próprio; nenhum "curte" (M13-03);
+- aviso do cadastro e dicas de "Mostrar no perfil" com os textos da §5.1 (M13-20);
 - sem `numberOfLines` no rótulo (M13-A2);
-- perfil próprio conforme §3.7.1 (M13-19);
+- perfil próprio conforme §3.7.1: os dois avisos de rótulo nulo, rótulo parcial e falha da chamada sem leitura de `food_profiles` (M13-19);
 - Matches, tela do match e chat não renderizam o rótulo (M13-15);
 - mock do feed com dois visualizadores (flags `common` diferentes) dá o mesmo texto (M13-09).
 
@@ -203,19 +266,29 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 - **P-2 (CONFIRMADO, D-26/D-33):** favoritos só aparecem como interseção depois do match, e nada derivado deles chega ao Descobrir. Por isso o rótulo **não usa favoritos** (CONFIRMADO, D37-02). Usar os favoritos no card revelaria, antes do match, algo sobre a lista que a D-33 fechou.
 - **P-3 (PROPOSTA):** como o cálculo usa só o que quem vê já recebe, o rótulo não cria dado novo nem nova superfície de sondagem. O risco já registrado do score (M11C3-02, OQ-M11-15) não aumenta, porque o rótulo não depende de quem vê.
 - **P-4 (CONFIRMADO, OQ-06/OQ-06b):** gênero e restrições nunca entram; textos neutros.
-- **P-5 (PROPOSTA):** "vegetariana"/"vegana" no rótulo vêm do gosto culinário visível, nunca de `dietary_private`. Explicação ao autor deixa isso claro ("você curte comida vegana").
+- **P-5 (PROPOSTA):** "vegetariana"/"vegana" no rótulo vêm do gosto culinário visível, nunca de `dietary_private`. A explicação usa só "mostra" (§3.8): "Tendência vegana" descreve a cozinha visível no perfil, não uma restrição.
 - **P-6 (PROPOSTA):** sem gravação do rótulo no banco, sem evento de analytics, sem cópia na denúncia (a denúncia já copia o bloco `food`, do qual o rótulo pode ser recalculado).
 - **P-7 (HIPÓTESE):** um rótulo é uma caracterização; algumas pessoas podem não querer ser "resumidas" mesmo com as cozinhas visíveis. Decisão do dono (D37-03): sem interruptor próprio; quem não quer o rótulo oculta cozinhas e estilo.
+### 5.1 Aviso do cadastro e "Mostrar no perfil" (PROPOSTA, PENDENTE DE APROVAÇÃO do dono — GK62-4, M13-20)
+
+Pela D-28, contas novas começam com cozinhas e estilo visíveis, com aviso. Com o M13 esses campos passam a formar também um rótulo público, sem interruptor próprio (D37-03); o aviso precisa dizer isso. Os textos atuais são do agente (M11-C2), não do dono; a mudança abaixo não altera a regra da D-28, só o texto.
+
+- `SIGNUP_VISIBILITY_NOTICE` (proposto): "Suas cozinhas e seu estilo de saída aparecem no seu perfil e formam sua identidade gastronômica, um rótulo como "Paladar boêmio" que aparece no seu perfil e no Descobrir. Para quem vê, também aparecem os horários que vocês dois têm livres e, só depois do match, os restaurantes favoritos em comum. A faixa de preço fica oculta. Você pode ocultar cada item quando quiser em Perfil > O que aparece no perfil."
+- Dica de "Cozinhas favoritas" (proposta): "A lista que você escolheu. As que vocês têm em comum aparecem destacadas. Também forma sua identidade gastronômica."
+- Dica de "Estilo de saída" (proposta): "Como você gosta de sair, com os estilos em comum destacados. Também forma sua identidade gastronômica."
+- Nota no fim da tela "O que aparece no perfil" (proposta): "Sua identidade gastronômica (por exemplo, "Paladar boêmio") é calculada só com as cozinhas e o estilo de saída que estiverem visíveis aqui. Com os dois ocultos, ela não aparece."
+- `SIGNUP_HIDDEN_NOTICE` (contas sem linha de visibilidade): sem mudança; já diz que os gostos não aparecem, o que inclui o rótulo.
+
 - Política de privacidade (`docs/M6/loja-e-juridico/POLITICA-DE-PRIVACIDADE.md`): acrescentar uma frase na linha "Gostos no perfil" quando o marco for aprovado (PROPOSTA, sem nova lacuna jurídica: não há dado novo).
 
 ## 6. Acessibilidade (PROPOSTA)
 
 | ID | Critério |
 | -- | -------- |
-| M13-A1 | TalkBack lê "Identidade gastronômica: Paladar boêmio nordestino, tendência japonesa" — o "·" não é lido; vírgula no lugar. |
+| M13-A1 | O "·" não é lido; vírgula no lugar. No perfil aberto e na pré-visualização, o rótulo é um elemento próprio lido como "Identidade gastronômica: Paladar boêmio nordestino, tendência japonesa". No cartão do Descobrir (nó único), o mesmo texto entra no `summary` depois da linha de cozinhas e antes dos motivos (§3.7). |
 | M13-A2 | Com fonte do sistema em 200 %, o rótulo quebra linha e não é cortado nem truncado com reticências no card nem no perfil. |
 | M13-A3 | Contraste do texto ≥ 4,5:1 nos temas Noite e Dia com os tokens de `docs/BRAND/tokens.json`; a informação não depende de cor nem de ícone. |
-| M13-A4 | "Por que este rótulo?" é um botão com área de toque ≥ 48 dp, papel `button` e rótulo acessível próprio. |
+| M13-A4 | "Por que este rótulo?" (só perfil aberto, pré-visualização e perfil próprio) é um botão com área de toque ≥ 48 dp, papel `button`, `accessibilityState.expanded` e rótulo acessível próprio; abre em linha e o foco fica no botão (§3.8). |
 | M13-A5 | Sem animação no rótulo; nada muda com "Remover animações". |
 | M13-A6 | Corpo ≥ 14 (metadado, D35-02) no card e ≥ 16 no perfil. |
 
@@ -235,7 +308,7 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 - Favoritos e faixa de preço como entrada (CONFIRMADO, D37-02/D37-04); restrições, intenção, agenda e gênero como entrada (PROPOSTA).
 - Mudança no score, nos motivos, no selo ou na ordem do Descobrir; filtro ou busca por rótulo.
 - Selos, níveis, conquistas, compartilhamento externo (imagem/story).
-- Evento novo de analytics, gravação do rótulo no banco, migração (sem migração confirmado pela D37-03).
+- Evento novo de analytics, gravação do rótulo no banco, migração (sem migração é consequência técnica da D37-03, validada pelo Arquiteto).
 - Painel web (restaurante e admin), push, iOS, outros idiomas, histórico de rótulos.
 - Atualização do pitch (outro item da D-35).
 
@@ -247,7 +320,7 @@ Perguntas de múltipla escolha; respostas literais.
 | -- | -------- | ---------------- | ------ |
 | Formato | O rótulo usa o formato "Paladar boêmio nordestino · tendência japonesa"? | "Sim, \"Paladar …\" (Recomendado)" | §3.1 CONFIRMADO (D37-01) |
 | ~~OQ-M13-01~~ | Os restaurantes favoritos entram no cálculo do rótulo? | "Não, nunca (Recomendado)" | Favoritos fora, antes e depois do match (D37-02) |
-| ~~OQ-M13-02~~ | Botão "Mostrar no perfil" próprio ou seguir cozinhas e estilo? | "Segue cozinhas/estilo (Recomendado)" | Sem interruptor nem migração (D37-03) |
+| ~~OQ-M13-02~~ | Botão "Mostrar no perfil" próprio ou seguir cozinhas e estilo? | "Segue cozinhas/estilo (Recomendado)" | Sem interruptor próprio (D37-03); sem migração como consequência técnica (Arquiteto) |
 | ~~OQ-M13-03~~ | A faixa de preço entra quando está visível? | "Não por enquanto (Recomendado)" | Preço fora no M13 (D37-04) |
 
 ### OPEN QUESTION para depois do M13 (não precisa de resposta agora)
@@ -257,4 +330,4 @@ Perguntas de múltipla escolha; respostas literais.
 - B: uma linha no cabeçalho do chat.
 - C: não mostrar fora do Descobrir.
 
-Continuam **PENDENTES DE APROVAÇÃO** do dono: o marco M13 (implementação) e os textos das listas fechadas (§3.3–3.5), que seguem PROPOSTA.
+Continuam **PENDENTES DE APROVAÇÃO** do dono: o marco M13 (implementação), os textos das listas fechadas (§3.3–3.5), os avisos do perfil próprio (§3.7.1), os modelos da explicação (§3.8) e os textos do cadastro e de "Mostrar no perfil" (§5.1), que seguem PROPOSTA.
