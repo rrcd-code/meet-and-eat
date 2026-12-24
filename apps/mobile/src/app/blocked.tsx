@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { blockedText } from '@/lib/account-route';
 import { signOut } from '@/lib/auth';
 import { deleteAccount } from '@/lib/chat';
 import { useSession } from '@/providers/session';
@@ -9,18 +10,7 @@ export default function BlockedScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const status = account?.status;
-  const text =
-    status === 'underage'
-      ? { title: 'Conta não disponível', body: 'O Meet & Eat é exclusivo para maiores de 18 anos.' }
-      : status === 'deleted'
-        ? {
-            title: 'Exclusão em andamento',
-            body: 'Seus dados já foram removidos do app. Toque em "Concluir exclusão" para apagar também o seu login.',
-          }
-        : {
-            title: 'Conta suspensa',
-            body: 'Sua conta está suspensa enquanto analisamos uma denúncia. Fale com o suporte para saber mais.',
-          };
+  const text = blockedText(status);
 
   function finishDeletion() {
     setBusy(true);
