@@ -308,3 +308,24 @@ Pedido do dono CONFIRMADO (texto na DECISIONS-M0 D-35); a marca em si é PROPOST
 | ID | Status | Decisão |
 | -- | ------ | ------- |
 | D-36 | CONFIRMADO | (CONFIRMADO pelo dono, 23/12/2026 22:18): manter por enquanto o símbolo atual (dois círculos) no app, na marca e no pitch. A escolha de um logo novo fica adiada; a opção mais próxima até agora é a boca em M em degradê (canvas 'Opções de logo'). A troca deve ser feita só pelo SVG do símbolo + scripts/brand-assets.mjs. Atualiza a D35-07 (novo símbolo adiado). |
+
+## D-37 — Identidade gastronômica gerada (dono, 2026-12-24) — M13
+
+Respostas do dono por perguntas de múltipla escolha (AskUserQuestion), texto literal entre aspas. Requisitos em `docs/PRODUCT/M13-IDENTIDADE.md` (PR #62). Nada implementado.
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D37-01 | CONFIRMADO (dono, 2026-12-24) | Formato — "Sim, \"Paladar …\" (Recomendado)": `Paladar <arquétipo>[ nordestino][ · tendência <x>]`, neutro de gênero (OQ-06). Os textos das listas fechadas continuam PROPOSTA. |
+| D37-02 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-01 — "Não, nunca (Recomendado)": favoritos fora do cálculo do rótulo, antes e depois do match (coerente com D-26/D-33). |
+| D37-03 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-02 — "Segue cozinhas/estilo (Recomendado)": sem interruptor próprio; o rótulo é calculado só do bloco `food` visível. *Consequência técnica (Arquiteto, PR #62; não é fala do dono):* sem chave nova em `visible_fields` e sem migração. |
+| D37-04 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-03 — "Não por enquanto (Recomendado)": `price_range` fora do rótulo no M13. |
+
+## D-38 — Textos da identidade gastronômica e aviso do cadastro (dono, 2026-12-24) — M13
+
+Respostas do dono por perguntas de múltipla escolha (AskUserQuestion), texto literal entre aspas. Requisitos em `docs/PRODUCT/M13-IDENTIDADE.md` (PR #62). Nada implementado.
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D38-01 | CONFIRMADO (dono, 2026-12-24) | Textos dos rótulos — "Aprovar como estão (Recomendado)": arquétipos (explorador, boêmio, apreciador, romântico, diurno, certeiro, versátil), sufixo "nordestino" e tendências (famílias e chaves) da §3.3–3.5. Modelos da explicação (§3.8) e avisos do perfil próprio (§3.7.1) não foram mostrados: continuam PROPOSTA. |
+| D38-02 | CONFIRMADO (dono, 2026-12-24) | Aviso do cadastro — "Aprovar (Recomendado)": novo texto do `SIGNUP_VISIBILITY_NOTICE` (§5.1, M13-20). Dicas de "Cozinhas" e "Estilo" e a nota da tela "O que aparece no perfil" não foram mostradas: continuam PROPOSTA. |
+| D38-03 | CONFIRMADO (dono, 2026-12-24) | Estilo desconhecido sem cozinha — "Sim, fica sem rótulo (Recomendado)": com `C` vazio e só estilos fora das regras (`S_k` vazio), o resultado é `null` até o texto do estilo ser aprovado (origem GK62-1; M13-21). |

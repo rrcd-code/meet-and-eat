@@ -74,13 +74,13 @@ O painel mostra só o que o US-23 permite: primeiro nome de quem propôs, númer
 
 ### Administração (Marco 5)
 
-**Entrar como admin local.** O `supabase/seed.sql` cria, **só no banco local**, o admin fictício `admin@exemplo.test` (domínio de exemplo; sem senha). Com `pnpm db:start` (ou `pnpm db:reset`) e o painel rodando (`pnpm --filter @meet-and-eat/web dev`), abra http://localhost:5173, informe `admin@exemplo.test` e use o código de 6 dígitos do Mailpit (http://127.0.0.1:54324). Se o banco local foi criado antes deste seed, rode no SQL Editor do Studio local (idempotente; só cria se não existir):
+**Entrar como admin local.** O `supabase/seed.sql` cria, **só no banco local**, o admin fictício `admin@exemplo.test` (domínio de exemplo; sem senha). Com `pnpm db:start` (ou `pnpm db:reset`) e o painel rodando (`pnpm --filter @meet-and-eat/web dev`), abra http://localhost:5173, informe `admin@exemplo.test` e use o código de 6 dígitos do Mailpit (http://127.0.0.1:54324). Se o banco local foi criado antes deste seed, rode no SQL Editor do Studio local (idempotente; só cria se não existir; a busca é pelo `id` fixo, então num banco antigo com `admin@exemplo.com` no mesmo id o snippet só promove essa conta — para trocar o e-mail, rode `pnpm db:reset`):
 
 ```sql
 do $$
 declare v_id uuid := '0a000000-0000-4000-8000-000000000001';
 begin
-  if not exists (select 1 from auth.users where email = 'admin@exemplo.test') then
+  if not exists (select 1 from auth.users where id = v_id) then
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
       confirmation_token, recovery_token, email_change_token_new, email_change)
@@ -91,7 +91,7 @@ begin
       jsonb_build_object('sub', v_id, 'email', 'admin@exemplo.test', 'email_verified', true), 'email', now(), now(), now());
   end if;
   update public.profiles set platform_role = 'admin', status = 'active', display_name = 'Admin Exemplo'
-    where id = (select id from auth.users where email = 'admin@exemplo.test');
+    where id = v_id;
 end $$;
 ```
 
