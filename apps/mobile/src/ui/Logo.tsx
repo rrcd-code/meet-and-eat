@@ -29,11 +29,20 @@ export const LogoMark = BrandSymbol;
  * Palavra "Meet & Eat." em display 800 com o ponto em `brasa` — a mesma do Pitch v3.
  * `size` é a altura da linha; `showSymbol` põe o símbolo à esquerda.
  */
-export function Logo({ size = 40, showSymbol = false }: { size?: number; showSymbol?: boolean }) {
+export function Logo({
+  size = 40,
+  showSymbol = false,
+  accessibilityRole = 'image',
+}: {
+  size?: number;
+  showSymbol?: boolean;
+  /** `header` quando a palavra-marca é o título da tela (login). Um foco só, nome "Meet & Eat". */
+  accessibilityRole?: 'image' | 'header';
+}) {
   return (
     <View
       accessible
-      accessibilityRole="image"
+      accessibilityRole={accessibilityRole}
       accessibilityLabel="Meet & Eat"
       style={styles.row}
       testID="logo"

@@ -28,13 +28,9 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <View
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel="Meet & Eat"
-        style={styles.brand}
-      >
-        <Logo size={44} showSymbol />
+      {/* QA60-3: a palavra-marca é o cabeçalho (um foco, "Meet & Eat"); o slogan é lido em seguida */}
+      <View style={styles.brand}>
+        <Logo size={44} showSymbol accessibilityRole="header" />
         <Text style={styles.tagline}>Conectando pessoas pelo que elas amam comer.</Text>
       </View>
       <Body>Entre com seu e-mail. Vamos enviar um código de 6 dígitos.</Body>

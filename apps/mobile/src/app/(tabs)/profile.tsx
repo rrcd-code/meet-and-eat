@@ -209,6 +209,12 @@ export default function ProfileScreen() {
           subtitle="Autorizações, bloqueios e exclusão da conta"
           href="/privacy"
         />
+        <EditRow
+          icon="document-text-outline"
+          title="Licenças"
+          subtitle="Fontes e outros componentes de terceiros"
+          href="/licenses"
+        />
       </RowGroup>
       <Button
         title="Sair"

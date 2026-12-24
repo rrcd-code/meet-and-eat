@@ -43,6 +43,10 @@ O ponto de **Meet & Eat.** vem do pitch: é o "ponto de encontro". Ele é sempre
 
 Arquivos em **Logos**. A palavra "Meet & Eat." em `display` 800 com o ponto em `brasa`; o símbolo pode ficar à esquerda ou sozinho (ícone do app, avatar de perfil oficial). Respiro: metade da altura do símbolo. Não distorcer, não recolorir fora da paleta, não pôr sobre fotos sem uma película `carvao`.
 
+**Fonte única:** só `meet-and-eat-simbolo.svg` é desenhado à mão. O ícone do app (degradê + símbolo), o símbolo para fundo claro e todos os PNGs do app saem dele por `node scripts/brand-assets.mjs` (veja `docs/DEVELOPMENT.md`).
+
+**Licenças das fontes:** Bricolage Grotesque (Copyright 2022 The Bricolage Grotesque Project Authors) e Plus Jakarta Sans (Copyright 2020 The Plus Jakarta Sans Project Authors), SIL OFL 1.1. Texto em `apps/mobile/assets/fonts/OFL.txt` e `THIRD-PARTY-NOTICES.md`; o app mostra em Perfil → Licenças.
+
 ## Como usar no app (React Native) e no painel
 
 - Tokens viram constantes de tema (`apps/mobile` e `apps/web`): nomes iguais aos daqui.

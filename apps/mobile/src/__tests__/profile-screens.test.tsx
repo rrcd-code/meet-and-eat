@@ -201,6 +201,13 @@ describe('Perfil próprio (UX-3)', () => {
     expect(await screen.findByText('Não foi possível carregar seu perfil.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Privacidade e dados/ })).toBeTruthy();
   });
+
+  it('QA60-2: "Licenças" abre a tela com as licenças de terceiros', async () => {
+    pr.loadOwnSummary.mockRejectedValue(new Error('rede'));
+    await render(<ProfileScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Licenças/ }));
+    expect(mockPush).toHaveBeenCalledWith('/licenses');
+  });
 });
 
 describe('Privacidade e dados (UX-3)', () => {

@@ -73,4 +73,12 @@ describe.each(Object.entries(themes))('Pares da marca — tema %s', (_id, t: Bra
   ])('%s ≥ 4,5:1', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(TEXT_AA);
   });
+
+  it.each([
+    ['contorno/carvao', t.contorno, t.carvao],
+    ['contorno/superficie', t.contorno, t.superficie],
+    ['contorno/superficie-2', t.contorno, t.superficie2],
+  ])('%s ≥ 3:1 (elemento não textual)', (_n, fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
 });

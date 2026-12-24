@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react-native';
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
+import { execFileSync } from 'child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { Avatar } from '@/ui/Avatar';
 import { BRAND_SYMBOL_ASPECT, BRAND_SYMBOL_XML } from '@/ui/brand-symbol.generated';
@@ -26,6 +28,7 @@ import {
 
 // M12-A (D-35, marca PROPOSTA): tokens aplicados, palavra-marca, ilustrações e substituto da foto.
 const REPO = resolve(__dirname, '../../../../..');
+const SCRIPT = resolve(REPO, 'scripts/brand-assets.mjs');
 const tokens = JSON.parse(readFileSync(resolve(REPO, 'docs/BRAND/tokens.json'), 'utf8')) as {
   color: { tokens: { name: string; value: { dark: string; light: string } }[] };
   type: {
@@ -128,6 +131,56 @@ describe('Marca no app', () => {
     expect(BRAND_SYMBOL_ASPECT).toBe(1.5);
     await render(<Logo showSymbol />);
     expect(screen.getByTestId('brand-symbol', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  // QA60-1: todo ativo da marca sai do SVG do símbolo — trocar o símbolo troca tudo
+  it('ícones, splash, favicon e variantes estão em dia com o SVG do símbolo (--check)', () => {
+    expect(() =>
+      execFileSync(process.execPath, [SCRIPT, '--check'], { cwd: REPO, stdio: 'pipe' }),
+    ).not.toThrow();
+  }, 60000);
+
+  it('com outro símbolo, todo ativo derivado muda (nenhum é desenhado à parte)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'simbolo-'));
+    try {
+      const original = readFileSync(resolve(REPO, 'docs/BRAND/meet-and-eat-simbolo.svg'), 'utf8');
+      const alt = join(dir, 'alt.svg');
+      writeFileSync(alt, original.replace(/#F26B4B/gi, '#00FF00').replace(/#F6EFE6/gi, '#0000FF'));
+      const out = join(dir, 'out');
+      execFileSync(process.execPath, [SCRIPT, '--symbol', alt, '--out', out], {
+        cwd: REPO,
+        stdio: 'pipe',
+      });
+      const derived = [
+        'apps/mobile/assets/icon.png',
+        'apps/mobile/assets/favicon.png',
+        'apps/mobile/assets/android-icon-foreground.png',
+        'apps/mobile/assets/splash-icon.png',
+        'apps/mobile/src/ui/brand-symbol.generated.ts',
+        'docs/BRAND/meet-and-eat-icone-app.svg',
+        'docs/BRAND/meet-and-eat-simbolo-claro.svg',
+      ];
+      for (const rel of derived) {
+        const same = readFileSync(join(out, rel)).equals(readFileSync(resolve(REPO, rel)));
+        expect([rel, same]).toEqual([rel, false]);
+      }
+      // o monocromático só tem forma (tudo branco): muda quando a forma muda, não com a cor
+      expect(existsSync(join(out, 'apps/mobile/assets/android-icon-monochrome.png'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60000);
+
+  it('os outros SVGs de docs/BRAND são gerados (só o símbolo é desenhado à mão)', () => {
+    const svgs = readdirSync(resolve(REPO, 'docs/BRAND')).filter(
+      (f) => f.endsWith('.svg') && f !== 'meet-and-eat-simbolo.svg',
+    );
+    expect(svgs.length).toBeGreaterThan(0);
+    for (const f of svgs) {
+      expect(readFileSync(resolve(REPO, 'docs/BRAND', f), 'utf8')).toMatch(
+        /^<!-- GERADO por scripts\/brand-assets\.mjs/,
+      );
+    }
   });
 
   it('o símbolo é decorativo (o nome acessível fica na palavra-marca)', async () => {

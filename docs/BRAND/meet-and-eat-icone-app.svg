@@ -1,7 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Ícone do app Meet &amp; Eat">
-  <rect width="512" height="512" rx="112" fill="#0E0C0B"/>
-  <defs><clipPath id="a"><circle cx="206" cy="256" r="118"/></clipPath></defs>
-  <circle cx="206" cy="256" r="118" fill="none" stroke="#F6EFE6" stroke-width="26"/>
-  <circle cx="306" cy="256" r="118" fill="none" stroke="#F6EFE6" stroke-width="26"/>
-  <circle cx="306" cy="256" r="118" fill="#F26B4B" clip-path="url(#a)"/>
-</svg>
+<!-- GERADO por scripts/brand-assets.mjs a partir de docs/BRAND/meet-and-eat-simbolo.svg. Não edite à mão. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241E1B"/><stop offset="1" stop-color="#0E0C0B"/></linearGradient></defs><rect width="512" height="512" fill="url(#fundo)"/><g transform="translate(97.28 150.187) scale(2.64533)"><defs><clipPath id="simbolo-a"><circle cx="42" cy="40" r="32"/></clipPath></defs>
+  <circle cx="42" cy="40" r="32" fill="none" stroke="#F6EFE6" stroke-width="7"/>
+  <circle cx="78" cy="40" r="32" fill="none" stroke="#F6EFE6" stroke-width="7"/>
+  <circle cx="78" cy="40" r="32" fill="#F26B4B" clip-path="url(#simbolo-a)"/></g></svg>

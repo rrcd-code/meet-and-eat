@@ -1,7 +1,7 @@
 /**
  * Tokens do design system do Meet & Eat — marca "Meet & Eat." (M12-A, D-35, PROPOSTA).
- * Fonte de verdade: docs/BRAND/tokens.json (o teste `brand-tokens.test.ts` garante que os valores
- * abaixo são os mesmos de lá). Nomes iguais aos da marca, em camelCase: `superficie-2` → `superficie2`.
+ * Fonte de verdade: docs/BRAND/tokens.json (o teste `src/__tests__/ui/brand.test.tsx` garante que
+ * os valores abaixo são os mesmos de lá). Nomes iguais aos da marca, em camelCase: `superficie-2` → `superficie2`.
  *
  * O app abre no tema **Noite** (escuro, padrão). O tema **Dia** fica exportado para o painel web,
  * documentos e loja; o app ainda não troca de tema em tempo de execução.
@@ -19,6 +19,8 @@ export interface BrandColors {
   superficie2: string;
   /** Divisórias e bordas finas (nunca a única pista de estado). */
   linha: string;
+  /** Contorno de controles (campos, chips): ≥3:1 sobre carvao, superficie e superficie-2. */
+  contorno: string;
   /** Texto principal e o símbolo. */
   tinta: string;
   /** Texto secundário (legendas, metadados). */
@@ -43,6 +45,7 @@ export const themes: { noite: BrandColors; dia: BrandColors } = {
     superficie: '#1A1614',
     superficie2: '#241E1B',
     linha: '#3A312C',
+    contorno: '#8A7D73',
     tinta: '#F6EFE6',
     tintaSuave: '#B8ADA3',
     brasa: '#F26B4B',
@@ -57,6 +60,7 @@ export const themes: { noite: BrandColors; dia: BrandColors } = {
     superficie: '#F4ECE1',
     superficie2: '#EADFD1',
     linha: '#D6C8B8',
+    contorno: '#857467',
     tinta: '#1E1714',
     tintaSuave: '#6B5E55',
     brasa: '#C4472A',
@@ -126,7 +130,7 @@ export const colors = {
   errorSoft: mix(palette.erro, palette.superficie, 0.16),
   border: palette.linha,
   /** Contorno de controles (campos, chips): ≥3:1 contra `carvao`, `superficie` e `superficie-2`. */
-  controlBorder: '#8A7D73',
+  controlBorder: palette.contorno,
   skeleton: palette.superficie2,
   /** Película sobre foto e fundo de folhas modais. */
   overlay: withAlpha(palette.carvao, 0.72),

@@ -128,34 +128,36 @@ join (values
 -- Perfis de demonstração do app (M12-A, D-35) — SÓ para o ambiente local; pessoas 100% fictícias.
 -- Nomes, bios e respostas inventados; sem fotos: o app mostra o prato ilustrado da marca (gerado, não fotográfico).
 -- Nunca use foto de pessoa real. Login como em docs/DEVELOPMENT.md (código de 6 dígitos no Mailpit; sem senha).
+-- E-mails no domínio reservado .test (RFC 6761). Este bloco aprova as bios direto (sem fila de moderação):
+-- NUNCA rode este seed fora do banco local.
 -- ---------------------------------------------------------------------------------------------------------------
 create temp table demo_people (
   id uuid, email text, nome text, nascimento date, genero public.gender, busca public.gender[], bairro text,
   lat numeric, lng numeric, bio text, cozinhas text[], estilos text[], preco smallint, intencao text, profissao text
 );
 insert into demo_people values
-  ('de000000-0000-4000-8000-000000000001', 'demo.marina@exemplo.com', 'Marina', '1997-03-14', 'mulher', '{homem}',
+  ('de000000-0000-4000-8000-000000000001', 'demo.marina@exemplo.test', 'Marina', '1997-03-14', 'mulher', '{homem}',
    'Graças', -8.05, -34.90,
    'Arquiteta, viciada em feira de domingo e em descobrir o melhor caldinho de cada bairro.',
    '{nordestina,frutos_do_mar,japonesa,cafe_doces}', '{boteco,brunch}', 2, 'namoro_serio', 'Arquiteta'),
-  ('de000000-0000-4000-8000-000000000002', 'demo.rafael@exemplo.com', 'Rafael', '1994-08-02', 'homem', '{mulher}',
+  ('de000000-0000-4000-8000-000000000002', 'demo.rafael@exemplo.test', 'Rafael', '1994-08-02', 'homem', '{mulher}',
    'Boa Viagem', -8.12, -34.90,
    'Cozinho moqueca para os amigos todo mês. Procuro alguém para dividir a mesa e a conta da sobremesa.',
    '{frutos_do_mar,nordestina,italiana,petiscos}', '{jantar_romantico,boteco}', 3, 'namoro_serio', 'Engenheiro civil'),
-  ('de000000-0000-4000-8000-000000000003', 'demo.julia@exemplo.com', 'Júlia', '1999-11-21', 'mulher', '{homem,mulher}',
+  ('de000000-0000-4000-8000-000000000003', 'demo.julia@exemplo.test', 'Júlia', '1999-11-21', 'mulher', '{homem,mulher}',
    'Espinheiro', -8.04, -34.89,
    'Professora de música. Sou do time do café coado e do bolo de rolo na padaria da esquina.',
    '{cafe_doces,vegetariana,arabe,japonesa}', '{cafe,brunch}', 1, 'ainda_descobrindo', 'Professora'),
-  ('de000000-0000-4000-8000-000000000004', 'demo.thiago@exemplo.com', 'Thiago', '1996-05-09', 'homem', '{mulher}',
+  ('de000000-0000-4000-8000-000000000004', 'demo.thiago@exemplo.test', 'Thiago', '1996-05-09', 'homem', '{mulher}',
    'Recife Antigo', -8.06, -34.87,
    'Designer e ciclista. Meu programa favorito é happy hour no Recife Antigo depois do pôr do sol.',
    '{petiscos,hamburguer,japonesa,mexicana}', '{happy_hour,boteco}', 2, 'casual', 'Designer'),
-  ('de000000-0000-4000-8000-000000000005', 'demo.bianca@exemplo.com', 'Bianca', '1993-01-27', 'mulher', '{homem}',
+  ('de000000-0000-4000-8000-000000000005', 'demo.bianca@exemplo.test', 'Bianca', '1993-01-27', 'mulher', '{homem}',
    'Casa Forte', -8.03, -34.92,
    'Nutricionista que não dispensa uma tapioca de queijo coalho. Gosto de restaurante pequeno e conversa longa.',
    '{nordestina,vegetariana,portuguesa,peruana}', '{jantar_romantico,experiencia_gastronomica}', 3, 'namoro_serio',
    'Nutricionista'),
-  ('de000000-0000-4000-8000-000000000006', 'demo.caio@exemplo.com', 'Caio', '1998-07-30', 'homem', '{homem}',
+  ('de000000-0000-4000-8000-000000000006', 'demo.caio@exemplo.test', 'Caio', '1998-07-30', 'homem', '{homem}',
    'Madalena', -8.06, -34.91,
    'Jornalista, curioso por comida de rua. Topo atravessar a cidade por um acarajé bem feito.',
    '{nordestina,chinesa,petiscos,vegana}', '{almoco,boteco}', 1, 'ainda_descobrindo', 'Jornalista');

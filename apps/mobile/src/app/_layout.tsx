@@ -68,6 +68,7 @@ function RootNavigator() {
         <Stack.Screen name="surprise/accept" />
         <Stack.Screen name="report" options={{ presentation: 'modal' }} />
         <Stack.Screen name="privacy" />
+        <Stack.Screen name="licenses" />
         <Stack.Screen name="edit/photos" />
         <Stack.Screen name="edit/about" />
         <Stack.Screen name="edit/food" />
