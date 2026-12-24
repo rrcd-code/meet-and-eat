@@ -1,0 +1,80 @@
+-- Verificações depois de aplicar o M13-C1 sobre pre_m13c1_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+begin;
+do $$
+declare
+  n int;
+  u text;
+begin
+  -- dados preservados pela migração
+  if (select count(*) from public.reservation_requests where id::text like '9d300000%' and status = 'confirmed') <> 2
+     or (select count(*) from public.date_proposals where id::text like '9d500000%' and status = 'pending') <> 2
+     or (select count(*) from public.consents where profile_id::text like '9d000000%' and revoked_at is null) <> 8
+     or (select count(*) from public.dietary_private where profile_id::text like '9d000000%') <> 2 then
+    raise exception 'upgrade M13-C1: dados alterados pela migração';
+  end if;
+
+  foreach u in array array['9d000000-0000-4000-8000-000000000001', '9d000000-0000-4000-8000-000000000002'] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    -- RPCs recusam
+    begin
+      perform public.cancel_reservation(('9d300000-0000-4000-8000-00000000000' || right(u, 1))::uuid);
+      raise exception 'upgrade M13-C1: cancel_reservation aceitou conta bloqueada';
+    exception when sqlstate 'P0001' then
+      if sqlerrm <> 'reservation_unavailable' then raise; end if;
+    end;
+    begin
+      perform public.get_like_quota();
+      raise exception 'upgrade M13-C1: get_like_quota aceitou conta bloqueada';
+    exception when insufficient_privilege then null;
+    end;
+    -- QA67-1/QA67-2: não encerra o match nem lê os matches
+    begin
+      perform public.unmatch(('9d400000-0000-4000-8000-00000000000' || right(u, 1))::uuid);
+      raise exception 'upgrade M13-C1: unmatch aceitou conta bloqueada';
+    exception when insufficient_privilege then null;
+    end;
+    if (select count(*) from public.get_my_matches()) <> 0 then
+      raise exception 'upgrade M13-C1: get_my_matches devolveu dados para conta bloqueada';
+    end if;
+    -- política de restrições: não apaga direto
+    delete from public.dietary_private where profile_id = u::uuid;
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'upgrade M13-C1: dietary_delete_own apagou de conta bloqueada'; end if;
+    -- revogação: termos/privacidade não; gênero/restrições sim
+    update public.consents set revoked_at = now() where profile_id = u::uuid and type in ('termos', 'privacidade');
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'upgrade M13-C1: conta bloqueada revogou termos/privacidade'; end if;
+    update public.consents set revoked_at = now()
+      where profile_id = u::uuid and type in ('genero_preferencia', 'restricoes_alimentares');
+    get diagnostics n = row_count;
+    if n <> 2 then raise exception 'upgrade M13-C1: conta bloqueada não revogou gênero/restrições (%)', n; end if;
+    execute 'reset role';
+  end loop;
+
+  if (select count(*) from public.dietary_private where profile_id::text like '9d000000%') <> 0
+     or (select count(*) from public.profile_private where profile_id::text like '9d000000%' and gender is not null) <> 0 then
+    raise exception 'upgrade M13-C1: revogar não apagou gênero/restrições';
+  end if;
+
+  -- admin cancela e retira (dados de antes da migração)
+  perform set_config('request.jwt.claims', '{"sub":"9d000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  perform public.admin_cancel_reservation('9d300000-0000-4000-8000-000000000001', 'upgrade');
+  perform public.admin_cancel_reservation('9d300000-0000-4000-8000-000000000002', 'upgrade');
+  perform public.admin_withdraw_date_proposal('9d500000-0000-4000-8000-000000000001', 'upgrade');
+  perform public.admin_withdraw_date_proposal('9d500000-0000-4000-8000-000000000002', 'upgrade');
+  if (public.admin_export_user_data('9d000000-0000-4000-8000-000000000002', 'upgrade') -> 'conta' ->> 'status') <> 'banned' then
+    raise exception 'upgrade M13-C1: export da banida';
+  end if;
+  execute 'reset role';
+  if (select count(*) from public.reservation_requests where id::text like '9d300000%' and status = 'cancelled') <> 2
+     or (select count(*) from public.date_proposals where id::text like '9d500000%' and status = 'cancelled') <> 2
+     or (select count(*) from public.audit_log where actor_id = '9d000000-0000-4000-8000-000000000009'
+         and action in ('reservation_cancelled_by_admin', 'date_proposal_withdrawn_by_admin', 'user_data_exported')) <> 5 then
+    raise exception 'upgrade M13-C1: ferramentas do admin';
+  end if;
+end;
+$$;
+rollback;
