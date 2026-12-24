@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
@@ -13,8 +12,8 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance,
 } from 'react-native';
-import { initials } from './Avatar';
-import { colors, fonts, radii, spacing } from './theme';
+import { PlatePlaceholder } from './Illustrations';
+import { colors, radii, spacing } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 export interface CarouselPhoto {
@@ -88,7 +87,7 @@ export function PhotoCarousel({
         accessibilityRole="image"
         accessibilityLabel={`${name ?? 'Pessoa sem nome'}, sem fotos`}
       >
-        <Text style={styles.initials}>{initials(name)}</Text>
+        <PlatePlaceholder name={name} />
       </View>
     );
   }
@@ -122,7 +121,7 @@ export function PhotoCarousel({
                   accessibilityIgnoresInvertColors
                 />
               ) : (
-                <Text style={styles.initials}>{initials(name)}</Text>
+                <PlatePlaceholder name={name} testID={`plate-placeholder-${i + 1}`} />
               )}
             </View>
             {renderOverlay ? <View style={styles.overlay}>{renderOverlay(i)}</View> : null}
@@ -161,11 +160,10 @@ const styles = StyleSheet.create({
     aspectRatio: 4 / 5,
     borderRadius: radii.xl,
     overflow: 'hidden',
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initials: { fontFamily: fonts.display, fontSize: 96, lineHeight: 108, color: colors.brand },
   overlay: { position: 'absolute', right: spacing.sm, bottom: spacing.sm },
   dots: {
     flexDirection: 'row',

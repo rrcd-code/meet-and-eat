@@ -116,6 +116,8 @@ describe('Matches (UX-4)', () => {
     await render(<MatchesScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Ir para Descobrir' }));
     expect(router.navigate).toHaveBeenCalledWith('/');
+    // M12-A: ilustração de pratos da marca (decorativa), não um ícone solto
+    expect(screen.getByTestId('plate-scene-matches', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('falha ao carregar matches: erro e "Tentar novamente"', async () => {

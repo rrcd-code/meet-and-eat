@@ -17,7 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { haptic } from './haptics';
-import { colors, fonts, palette, radii } from './theme';
+import { colors, fonts, palette, radii, withAlpha } from './theme';
 
 export type SwipeDirection = 'like' | 'pass';
 
@@ -180,7 +180,7 @@ const SwipeCard = forwardRef<SwipeDeckHandle, SwipeCardProps>(function SwipeCard
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
         >
-          <Text style={[styles.stampText, { color: palette.basil }]}>QUERO</Text>
+          <Text style={[styles.stampText, { color: palette.mare }]}>QUERO</Text>
         </Animated.View>
         <Animated.View
           pointerEvents="none"
@@ -188,7 +188,7 @@ const SwipeCard = forwardRef<SwipeDeckHandle, SwipeCardProps>(function SwipeCard
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
         >
-          <Text style={[styles.stampText, { color: palette.charcoal }]}>AGORA NÃO</Text>
+          <Text style={[styles.stampText, { color: palette.tinta }]}>AGORA NÃO</Text>
         </Animated.View>
       </Animated.View>
     </GestureDetector>
@@ -206,9 +206,9 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderWidth: 4,
     borderRadius: radii.md,
-    backgroundColor: 'rgba(255,248,240,0.9)',
+    backgroundColor: withAlpha(palette.carvao, 0.88),
   },
-  stampLike: { left: 24, borderColor: palette.basil, transform: [{ rotate: '-14deg' }] },
+  stampLike: { left: 24, borderColor: palette.mare, transform: [{ rotate: '-14deg' }] },
   stampPass: { right: 24, borderColor: colors.muted, transform: [{ rotate: '14deg' }] },
   stampText: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, letterSpacing: 1 },
 });

@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Avatar } from './Avatar';
-import { colors, palette, shadows } from './theme';
+import { colors, palette } from './theme';
 
 const CONFETTI = ['🍣', '🥘', '🍕', '🌮', '🍰', '🦐', '🍝', '🥗', '🍢', '🍋', '🧆', '🍔'];
 
@@ -109,8 +109,8 @@ export function MatchCelebration({
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
         >
-          <Ionicons name="heart" size={22} color={palette.white} />
-          <Ionicons name="restaurant" size={14} color={palette.white} />
+          <Ionicons name="heart" size={22} color={palette.sobreBrasa} />
+          <Ionicons name="restaurant" size={14} color={palette.sobreBrasa} />
         </Animated.View>
       </View>
     </View>
@@ -125,9 +125,8 @@ const styles = StyleSheet.create({
   photo: {
     borderRadius: 999,
     borderWidth: 5,
-    borderColor: palette.white,
-    backgroundColor: palette.white,
-    ...shadows.raised,
+    borderColor: palette.carvao,
+    backgroundColor: palette.carvao,
   },
   right: { marginLeft: -36 },
   seal: {
@@ -141,6 +140,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.primary,
     borderWidth: 3,
-    borderColor: palette.white,
+    borderColor: palette.carvao,
   },
 });

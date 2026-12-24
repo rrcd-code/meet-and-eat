@@ -16,7 +16,7 @@ import {
 } from '@/lib/surprise-rules';
 import { Button } from './Button';
 import { ErrorText } from './Toast';
-import { colors, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 
 interface InviteeProps {
   view: InviteeView;
@@ -210,7 +210,13 @@ export function CreatorSurpriseView({
         </>
       ) : null}
       {row.can_edit && onEdit ? (
-        <Button title="Ajustar a surpresa" disabled={busy} onPress={onEdit} />
+        <Button
+          title="Ajustar a surpresa"
+          // um só botão brasa por tela (docs/BRAND): com "Planejar outra ideia", este é secundário
+          variant={again && onPlanAgain ? 'secondary' : 'primary'}
+          disabled={busy}
+          onPress={onEdit}
+        />
       ) : null}
       {row.can_cancel && onCancel ? (
         <Button
@@ -242,7 +248,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     gap: spacing.sm,
-    ...shadows.card,
   },
   title: { ...type.subheading, color: colors.text },
   status: { ...type.bodyStrong, color: colors.primary },

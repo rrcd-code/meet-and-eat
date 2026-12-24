@@ -55,7 +55,7 @@ import { RestaurantCard } from '@/ui/RestaurantCard';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { StatusTimeline } from '@/ui/StatusTimeline';
 import { SurpriseEntry } from '@/ui/SurpriseEntry';
-import { colors, radii, shadows, spacing, type } from '@/ui/theme';
+import { colors, radii, spacing, type } from '@/ui/theme';
 
 export default function PlanScreen() {
   const { matchId, name, other } = useLocalSearchParams<{
@@ -503,7 +503,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     gap: spacing.sm,
-    ...shadows.card,
   },
   status: { ...type.bodyStrong, color: colors.primary },
   name: { ...type.subheading, color: colors.text },

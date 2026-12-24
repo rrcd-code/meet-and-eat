@@ -365,6 +365,7 @@ export default function DiscoverScreen() {
         ) : filterOn ? (
           <EmptyState
             icon="funnel-outline"
+            illustration="descobrir"
             title="Amplie seus filtros"
             text="Ninguém por perto com as intenções que você escolheu agora. Inclua outras opções ou desligue o filtro."
             action={{ label: 'Ajustar filtro', onPress: () => setFilterOpen(true) }}
@@ -372,6 +373,7 @@ export default function DiscoverScreen() {
         ) : (
           <EmptyState
             icon="restaurant-outline"
+            illustration="descobrir"
             title="Ninguém por perto agora"
             text="Você já viu todo mundo compatível na sua região. Amplie o raio ou volte mais tarde: gente nova chega toda semana."
             action={{ label: 'Atualizar', onPress: refresh }}

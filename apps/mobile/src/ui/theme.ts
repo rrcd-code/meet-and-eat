@@ -1,123 +1,224 @@
 /**
- * Tokens do design system do Meet & Eat (Marco UX, D-17).
- * Fonte de verdade: docs/DESIGN/DESIGN-SYSTEM.md — qualquer valor novo entra lá primeiro.
+ * Tokens do design system do Meet & Eat — marca "Meet & Eat." (M12-A, D-35, PROPOSTA).
+ * Fonte de verdade: docs/BRAND/tokens.json (o teste `brand-tokens.test.ts` garante que os valores
+ * abaixo são os mesmos de lá). Nomes iguais aos da marca, em camelCase: `superficie-2` → `superficie2`.
  *
- * Contraste (WCAG 2.1) verificado em docs/DESIGN/DESIGN-SYSTEM.md §2.
- * Regra de uso: `tomato` (#E4572E) é cor de MARCA para formas, ícones e ilustração (≥3:1, não-texto);
- * texto e botões com texto branco usam `primary` (#B93A16, 5,71:1 com branco).
+ * O app abre no tema **Noite** (escuro, padrão). O tema **Dia** fica exportado para o painel web,
+ * documentos e loja; o app ainda não troca de tema em tempo de execução.
+ *
+ * Contraste (WCAG 2.1): todo par texto/fundo usado no app é verificado em `ui/contrast.test.ts`.
  */
-import { Platform, type TextStyle, type ViewStyle } from 'react-native';
+import type { TextStyle, ViewStyle } from 'react-native';
 
-export const palette = {
-  /** Tomate maduro — marca (logo, ícones grandes, ilustrações). Não usar para texto pequeno. */
-  tomato: '#E4572E',
-  /** Tomate assado — ação primária e texto de destaque (AA com branco e com o fundo). */
-  tomatoDeep: '#B93A16',
-  /** Tomate claro — fundo de chip selecionado / realce suave. */
-  tomatoSoft: '#FDE7DD',
-  /** Manjericão — sucesso, compatibilidade, confirmação. */
-  basil: '#2E6B45',
-  basilDeep: '#1F5134',
-  basilSoft: '#E3F1E7',
-  /** Maracujá — acento pontual (selo, estrela, novidade). Só com texto carvão por cima. */
-  passionfruit: '#F2B134',
-  /** Farinha — fundo do app. */
-  flour: '#FFF8F0',
-  white: '#FFFFFF',
-  /** Carvão — texto principal. */
-  charcoal: '#2A1E1A',
-  /** Canela — texto secundário. */
-  cinnamon: '#6E5A50',
-  /** Linha de borda e divisores (decorativo, não carrega informação sozinho). */
-  crust: '#EADBD0',
-  /** Contorno de controles (campos, chips): ≥3:1 contra fundo e superfície (WCAG 1.4.11). */
-  clay: '#957B6E',
-  /** Fundo de esqueleto de carregamento. */
-  dough: '#F3E6DB',
-  error: '#B3261E',
-  errorSoft: '#FCE8E6',
-} as const;
+export interface BrandColors {
+  /** Fundo da tela ("carvão da brasa" no escuro; papel de cardápio no claro). */
+  carvao: string;
+  /** Cartões, folhas e blocos do perfil sobre `carvao`. */
+  superficie: string;
+  /** Campos, chips neutros e blocos aninhados dentro de `superficie`. */
+  superficie2: string;
+  /** Divisórias e bordas finas (nunca a única pista de estado). */
+  linha: string;
+  /** Texto principal e o símbolo. */
+  tinta: string;
+  /** Texto secundário (legendas, metadados). */
+  tintaSuave: string;
+  /** Cor da marca: ação principal, o ponto do "Meet & Eat.", o que é "em comum". */
+  brasa: string;
+  /** Links e textos curtos em brasa sobre `superficie`. */
+  brasaTexto: string;
+  /** Acento quente: surpresa, destaques, selos. Nunca para erro. */
+  dende: string;
+  /** Acento frio: compatibilidade, confirmações. */
+  mare: string;
+  /** Somente erro e ação destrutiva, sempre com ícone e texto. */
+  erro: string;
+  /** Texto e ícones sobre fundo `brasa`. */
+  sobreBrasa: string;
+}
+
+export const themes: { noite: BrandColors; dia: BrandColors } = {
+  noite: {
+    carvao: '#0E0C0B',
+    superficie: '#1A1614',
+    superficie2: '#241E1B',
+    linha: '#3A312C',
+    tinta: '#F6EFE6',
+    tintaSuave: '#B8ADA3',
+    brasa: '#F26B4B',
+    brasaTexto: '#F58A6F',
+    dende: '#F5A524',
+    mare: '#3CC2B3',
+    erro: '#FF7A7A',
+    sobreBrasa: '#0E0C0B',
+  },
+  dia: {
+    carvao: '#FBF6EF',
+    superficie: '#F4ECE1',
+    superficie2: '#EADFD1',
+    linha: '#D6C8B8',
+    tinta: '#1E1714',
+    tintaSuave: '#6B5E55',
+    brasa: '#C4472A',
+    brasaTexto: '#B23F24',
+    dende: '#8A5700',
+    mare: '#1B766E',
+    erro: '#B42318',
+    sobreBrasa: '#FFFFFF',
+  },
+};
+
+/** Paleta do tema ativo (Noite). */
+export const palette = themes.noite;
+
+/** Mistura `fg` sobre `bg` com opacidade `alpha` e devolve a cor sólida (#RRGGBB). */
+export function mix(fg: string, bg: string, alpha: number): string {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return (
+    '#' +
+    [1, 3, 5]
+      .map((i) =>
+        Math.round(ch(fg, i) * alpha + ch(bg, i) * (1 - alpha))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+      .toUpperCase()
+  );
+}
+
+/** `#RRGGBB` + opacidade → `rgba(...)` (películas sobre foto). */
+export function withAlpha(hex: string, alpha: number): string {
+  const ch = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `rgba(${ch(1)}, ${ch(3)}, ${ch(5)}, ${alpha})`;
+}
 
 /**
- * Cores semânticas. As chaves antigas (primary, primaryText, background, surface, text, muted,
- * error, border) continuam existindo para não quebrar telas que ainda não migraram.
+ * Cores semânticas usadas pelas telas. As chaves são as do design system anterior (D-17), agora
+ * apontando para os tokens da marca, para que nenhuma tela precise saber o hexadecimal.
  */
 export const colors = {
-  primary: palette.tomatoDeep,
-  primaryText: palette.white,
-  primarySoft: palette.tomatoSoft,
-  brand: palette.tomato,
-  accent: palette.passionfruit,
-  success: palette.basil,
-  successText: palette.white,
-  successSoft: palette.basilSoft,
-  background: palette.flour,
-  surface: palette.white,
-  text: palette.charcoal,
-  muted: palette.cinnamon,
-  error: palette.error,
-  errorSoft: palette.errorSoft,
-  border: palette.crust,
-  controlBorder: palette.clay,
-  skeleton: palette.dough,
-  overlay: 'rgba(42, 30, 26, 0.55)',
+  /** Ação principal (fundo do botão primário) e destaque em brasa. */
+  primary: palette.brasa,
+  /** Texto/ícone sobre `primary`. */
+  primaryText: palette.sobreBrasa,
+  /** Fundo de chip selecionado: brasa a 18% sobre `superficie`. */
+  primarySoft: mix(palette.brasa, palette.superficie, 0.18),
+  /** Links e textos curtos em brasa. */
+  link: palette.brasaTexto,
+  brand: palette.brasa,
+  /** Acento dendê; texto por cima sempre `accentText`. */
+  accent: palette.dende,
+  accentText: palette.carvao,
+  /** Maré: compatibilidade e confirmação. */
+  success: palette.mare,
+  successText: palette.carvao,
+  /** Fundo do selo de afinidade: maré a 20% sobre `superficie`. */
+  successSoft: mix(palette.mare, palette.superficie, 0.2),
+  background: palette.carvao,
+  surface: palette.superficie,
+  /** Blocos aninhados dentro de um cartão. */
+  surface2: palette.superficie2,
+  text: palette.tinta,
+  /** Texto secundário — `tinta-suave` (≥7:1 no tema Noite). */
+  muted: palette.tintaSuave,
+  error: palette.erro,
+  errorSoft: mix(palette.erro, palette.superficie, 0.16),
+  border: palette.linha,
+  /** Contorno de controles (campos, chips): ≥3:1 contra `carvao`, `superficie` e `superficie-2`. */
+  controlBorder: '#8A7D73',
+  skeleton: palette.superficie2,
+  /** Película sobre foto e fundo de folhas modais. */
+  overlay: withAlpha(palette.carvao, 0.72),
 } as const;
 
-/** Escala de 4 em 4 (com 8 como passo principal). */
-export const spacing = { xxs: 2, xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
+/** Espaçamentos da marca (grade de 4px): `espaco-1` … `espaco-8`. */
+export const espaco = { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24, 8: 32 } as const;
 
-/** Raios por hierarquia: quanto maior o objeto, maior o raio. */
-export const radii = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 } as const;
+/**
+ * Escala legada usada pelas telas, sobre os tokens da marca
+ * (xs=espaco-1, sm=espaco-2, md=espaco-4, lg=espaco-6, xl=espaco-8).
+ */
+export const spacing = {
+  xxs: 2,
+  xs: espaco[1],
+  sm: espaco[2],
+  smd: espaco[3],
+  md: espaco[4],
+  lg: espaco[6],
+  xl: espaco[8],
+  xxl: 48,
+} as const;
+
+/** Raios da marca. */
+export const raio = { chip: 999, campo: 12, cartao: 20, foto: 28 } as const;
+
+/** Raios legados (md=raio-campo, lg=raio-cartao, xl=raio-foto, pill=raio-chip). */
+export const radii = {
+  sm: 8,
+  md: raio.campo,
+  lg: raio.cartao,
+  xl: raio.foto,
+  pill: raio.chip,
+} as const;
 
 /** Alvo mínimo de toque (Android: 48dp). */
 export const touch = { min: 48, iconCircle: 56, iconCircleLg: 64 } as const;
 
+/** Famílias carregadas em `app/_layout.tsx` (Bricolage Grotesque + Plus Jakarta Sans, OFL). */
 export const fonts = {
   display: 'BricolageGrotesque_800ExtraBold',
   displayBold: 'BricolageGrotesque_700Bold',
-  regular: 'Figtree_400Regular',
-  medium: 'Figtree_500Medium',
-  semibold: 'Figtree_600SemiBold',
-  bold: 'Figtree_700Bold',
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
 } as const;
 
 /**
- * Escala tipográfica (sp). Display em Bricolage Grotesque; texto em Figtree.
+ * Estilos tipográficos da marca (docs/BRAND/tokens.json → type.groups).
  * Com fontes customizadas no Android, o peso vem da família — não use `fontWeight` junto.
  */
+export const marcaType = {
+  marca: { fontFamily: fonts.display, fontSize: 40, lineHeight: 40, letterSpacing: -0.8 },
+  tituloTela: { fontFamily: fonts.displayBold, fontSize: 28, lineHeight: 32, letterSpacing: -0.3 },
+  nomePerfil: { fontFamily: fonts.displayBold, fontSize: 26, lineHeight: 30, letterSpacing: -0.2 },
+  tituloBloco: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 22 },
+  corpo: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
+  corpoForte: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 24 },
+  legenda: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
+  selo: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 16 },
+} satisfies Record<string, TextStyle>;
+
+/**
+ * Escala usada pelas telas (nomes legados sobre os estilos da marca).
+ * Corpo nunca abaixo de 16; legendas e metadados em 14.
+ */
 export const type = {
-  display: { fontFamily: fonts.display, fontSize: 34, lineHeight: 40, letterSpacing: -0.5 },
-  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.3 },
+  ...marcaType,
+  display: { ...marcaType.nomePerfil, fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
+  title: marcaType.tituloTela,
   heading: { fontFamily: fonts.displayBold, fontSize: 22, lineHeight: 28 },
-  subheading: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24 },
-  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
-  bodyStrong: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 24 },
+  subheading: marcaType.tituloBloco,
+  body: marcaType.corpo,
+  bodyStrong: marcaType.corpoForte,
   label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
   small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   smallStrong: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
-  caption: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
+  caption: marcaType.legenda,
   button: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 20 },
 } satisfies Record<string, TextStyle>;
 
-function shadow(elevation: number, opacity: number, radius: number, y: number): ViewStyle {
-  return Platform.select<ViewStyle>({
-    android: { elevation },
-    default: {
-      shadowColor: palette.charcoal,
-      shadowOpacity: opacity,
-      shadowRadius: radius,
-      shadowOffset: { width: 0, height: y },
-    },
-  });
-}
-
-/** Elevação: 3 níveis apenas (cartão, flutuante, modal). Sombra tingida de carvão, nunca cinza puro. */
-export const shadows = {
-  none: {} as ViewStyle,
-  card: shadow(2, 0.08, 8, 2),
-  raised: shadow(6, 0.12, 16, 6),
-  modal: shadow(12, 0.18, 24, 12),
-} as const;
+/**
+ * Sem sombras na marca: a profundidade vem da troca carvao → superficie → superficie-2.
+ * As chaves ficam (vazias) para as telas que ainda espalham `...shadows.card`.
+ */
+export const shadows: Record<'none' | 'card' | 'raised' | 'modal', ViewStyle> = {
+  none: {},
+  card: {},
+  raised: {},
+  modal: {},
+};
 
 /** Durações de animação (ms). Com "reduzir movimento" ativo, use `motion.reduced`. */
 export const motion = { fast: 120, base: 200, slow: 320, reduced: 0 } as const;

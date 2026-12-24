@@ -2,7 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { sendLoginCode } from '@/lib/auth';
 import { isValidEmail, normalizeEmail } from '@/lib/validation';
-import { Body, ErrorText, Field, PrimaryButton, Screen, Title } from '@/ui/components';
+import { StyleSheet, Text, View } from 'react-native';
+import { Body, ErrorText, Field, PrimaryButton, Screen } from '@/ui/components';
+import { Logo } from '@/ui/Logo';
+import { colors, spacing, type } from '@/ui/theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -25,7 +28,15 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <Title>Meet & Eat</Title>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel="Meet & Eat"
+        style={styles.brand}
+      >
+        <Logo size={44} showSymbol />
+        <Text style={styles.tagline}>Conectando pessoas pelo que elas amam comer.</Text>
+      </View>
       <Body>Entre com seu e-mail. Vamos enviar um código de 6 dígitos.</Body>
       <Field
         label="E-mail"
@@ -46,3 +57,8 @@ export default function LoginScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  brand: { gap: spacing.smd, paddingTop: spacing.xl, paddingBottom: spacing.md },
+  tagline: { ...type.tituloBloco, color: colors.muted },
+});

@@ -5,8 +5,8 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
   style={
     {
       "alignSelf": "stretch",
-      "backgroundColor": "#FFFFFF",
-      "borderColor": "#FDE7DD",
+      "backgroundColor": "#1A1614",
+      "borderColor": "#41251E",
       "borderRadius": 20,
       "borderWidth": 1.5,
       "gap": 8,
@@ -33,7 +33,7 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
       style={
         [
           {
-            "color": "#B93A16",
+            "color": "#F26B4B",
             "fontSize": 18,
           },
           undefined,
@@ -52,9 +52,9 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
       accessibilityRole="header"
       style={
         {
-          "color": "#B93A16",
+          "color": "#F26B4B",
           "flex": 1,
-          "fontFamily": "Figtree_600SemiBold",
+          "fontFamily": "PlusJakartaSans_600SemiBold",
           "fontSize": 14,
           "lineHeight": 20,
         }
@@ -66,10 +66,10 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
   <Text
     style={
       {
-        "color": "#6E5A50",
-        "fontFamily": "Figtree_500Medium",
-        "fontSize": 13,
-        "lineHeight": 18,
+        "color": "#B8ADA3",
+        "fontFamily": "PlusJakartaSans_500Medium",
+        "fontSize": 14,
+        "lineHeight": 20,
       }
     }
   >
@@ -78,10 +78,10 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
   <Text
     style={
       {
-        "color": "#2A1E1A",
-        "fontFamily": "Figtree_700Bold",
-        "fontSize": 18,
-        "lineHeight": 24,
+        "color": "#F6EFE6",
+        "fontFamily": "PlusJakartaSans_700Bold",
+        "fontSize": 17,
+        "lineHeight": 22,
       }
     }
   >
@@ -93,7 +93,7 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
     style={
       {
         "alignItems": "center",
-        "backgroundColor": "#F3E6DB",
+        "backgroundColor": "#241E1B",
         "borderRadius": 12,
         "flexDirection": "row",
         "gap": 4,
@@ -109,7 +109,7 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
       style={
         [
           {
-            "color": "#2A1E1A",
+            "color": "#F6EFE6",
             "fontSize": 16,
           },
           undefined,
@@ -127,9 +127,9 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
     <Text
       style={
         {
-          "color": "#2A1E1A",
+          "color": "#F6EFE6",
           "flex": 1,
-          "fontFamily": "Figtree_400Regular",
+          "fontFamily": "PlusJakartaSans_400Regular",
           "fontSize": 14,
           "lineHeight": 20,
         }
@@ -144,7 +144,7 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
     style={
       [
         {
-          "backgroundColor": "#FFF8F0",
+          "backgroundColor": "#0E0C0B",
           "borderRadius": 12,
           "flexBasis": 140,
           "flexGrow": 1,
@@ -158,8 +158,8 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
     <Text
       style={
         {
-          "color": "#2A1E1A",
-          "fontFamily": "Figtree_600SemiBold",
+          "color": "#F6EFE6",
+          "fontFamily": "PlusJakartaSans_600SemiBold",
           "fontSize": 14,
           "lineHeight": 20,
         }
@@ -170,8 +170,8 @@ exports[`Espera idêntica: não respondeu × em revisão × oculta (GK #41 P2) q
     <Text
       style={
         {
-          "color": "#2A1E1A",
-          "fontFamily": "Figtree_400Regular",
+          "color": "#F6EFE6",
+          "fontFamily": "PlusJakartaSans_400Regular",
           "fontSize": 16,
           "lineHeight": 24,
         }

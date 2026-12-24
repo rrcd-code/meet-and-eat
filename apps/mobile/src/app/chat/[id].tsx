@@ -68,7 +68,8 @@ import { GameCard } from '@/ui/GameCard';
 import { GameQuestionPicker } from '@/ui/GameQuestionPicker';
 import { LikeCommentContext, type LikeCommentItem } from '@/ui/LikeCommentContext';
 import { Sheet } from '@/ui/Sheet';
-import { colors, radii, shadows, spacing, touch, type } from '@/ui/theme';
+import { BrandLoading, PlateScene } from '@/ui/Illustrations';
+import { colors, radii, spacing, touch, type } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
 export default function ChatScreen() {
@@ -491,13 +492,7 @@ export default function ChatScreen() {
           ListEmptyComponent={
             loaded ? (
               <View style={styles.empty}>
-                <Ionicons
-                  name="restaurant-outline"
-                  size={40}
-                  color={colors.brand}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                />
+                <PlateScene variant="conversa" />
                 <Text style={styles.emptyTitle}>Vocês deram match!</Text>
                 <Text style={styles.emptyText}>
                   Comece pelo que vocês têm em comum. Toque em uma sugestão para usar no campo de
@@ -505,11 +500,9 @@ export default function ChatScreen() {
                 </Text>
               </View>
             ) : error ? undefined : (
-              <ActivityIndicator
-                color={colors.primary}
-                accessibilityLabel="Carregando conversa"
-                style={styles.loading}
-              />
+              <View style={styles.loading}>
+                <BrandLoading label="Carregando conversa" caption="Buscando a conversa…" />
+              </View>
             )
           }
           renderItem={({ item }) => {
@@ -619,6 +612,7 @@ export default function ChatScreen() {
             multiline
             placeholder="Escreva uma mensagem"
             placeholderTextColor={colors.muted}
+            keyboardAppearance="dark"
             style={styles.input}
           />
           <Pressable
@@ -728,7 +722,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
   },
   mine: { backgroundColor: colors.primary },
-  theirs: { backgroundColor: colors.surface, ...shadows.card },
+  theirs: { backgroundColor: colors.surface },
   tailMine: { borderBottomRightRadius: radii.sm - 4 },
   tailTheirs: { borderBottomLeftRadius: radii.sm - 4 },
   mineText: { ...type.body, color: colors.primaryText },

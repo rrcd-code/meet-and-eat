@@ -12,11 +12,11 @@ jest.mock('@expo-google-fonts/bricolage-grotesque', () => ({
   BricolageGrotesque_700Bold: 1,
   BricolageGrotesque_800ExtraBold: 2,
 }));
-jest.mock('@expo-google-fonts/figtree', () => ({
-  Figtree_400Regular: 3,
-  Figtree_500Medium: 4,
-  Figtree_600SemiBold: 5,
-  Figtree_700Bold: 6,
+jest.mock('@expo-google-fonts/plus-jakarta-sans', () => ({
+  PlusJakartaSans_400Regular: 3,
+  PlusJakartaSans_500Medium: 4,
+  PlusJakartaSans_600SemiBold: 5,
+  PlusJakartaSans_700Bold: 6,
 }));
 // sessão ainda carregando: o layout mostra a tela de espera (marca + "Carregando")
 jest.mock('@/providers/session', () => ({

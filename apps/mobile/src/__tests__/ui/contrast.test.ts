@@ -1,4 +1,4 @@
-import { colors, palette } from '@/ui/theme';
+import { colors, mix, themes, type BrandColors } from '@/ui/theme';
 
 /** Luminância relativa e razão de contraste (WCAG 2.1). */
 function luminance(hex: string): number {
@@ -17,42 +17,60 @@ function ratio(a: string, b: string): number {
 const TEXT_AA = 4.5;
 const NON_TEXT = 3;
 
-describe('Contraste da paleta (docs/DESIGN/DESIGN-SYSTEM.md §2)', () => {
+describe('Contraste dos pares usados no app — tema Noite (M12-A, D-35)', () => {
   it.each([
     ['texto principal no fundo', colors.text, colors.background],
     ['texto principal no cartão', colors.text, colors.surface],
-    ['texto secundário no fundo', colors.muted, colors.background],
-    ['texto secundário no cartão', colors.muted, colors.surface],
-    ['rótulo do botão primário', colors.primaryText, colors.primary],
-    ['link/botão secundário no fundo', colors.primary, colors.background],
-    ['chip selecionado', colors.primary, colors.primarySoft],
-    ['número do selo de score', colors.successText, colors.success],
-    ['título "Por que combinam"', colors.success, colors.successSoft],
-    ['texto sobre maracujá', colors.text, colors.accent],
+    ['texto principal em bloco aninhado', colors.text, colors.surface2],
+    ['texto secundário (tinta-suave) no fundo', colors.muted, colors.background],
+    ['texto secundário (tinta-suave) no cartão', colors.muted, colors.surface],
+    ['texto secundário em bloco aninhado / esqueleto', colors.muted, colors.surface2],
+    ['rótulo do botão primário (sobre-brasa em brasa)', colors.primaryText, colors.primary],
+    ['botão secundário/ghost em brasa no fundo', colors.primary, colors.background],
+    ['brasa como texto no cartão', colors.primary, colors.surface],
+    ['link (brasa-texto) no cartão', colors.link, colors.surface],
+    ['chip selecionado (brasa sobre brasa 18%)', colors.primary, colors.primarySoft],
+    ['chip "em comum" (tinta sobre brasa 18%)', colors.text, colors.primarySoft],
+    ['selo de afinidade (maré sobre maré 20%)', colors.success, colors.successSoft],
+    ['texto sobre maré', colors.successText, colors.success],
+    ['maré no cartão ("Por que combinam", motivo)', colors.success, colors.surface],
+    ['texto sobre dendê', colors.accentText, colors.accent],
     ['erro em linha', colors.error, colors.errorSoft],
+    ['erro no cartão (passo que não aconteceu)', colors.error, colors.surface],
     ['toast de erro', colors.surface, colors.error],
-    ['UX-4: separador de dia do chat', colors.muted, colors.skeleton],
-    ['UX-4: bolha minha', colors.primaryText, colors.primary],
-    ['UX-4: motivo no cartão de restaurante', colors.success, colors.surface],
-    ['UX-4: passo que não aconteceu (linha do tempo)', colors.error, colors.surface],
+    ['toast informativo', colors.surface, colors.text],
+    ['bolha minha no chat', colors.primaryText, colors.primary],
+    // pior caso da película sobre foto: carvão a 72% sobre uma foto branca
+    ['texto sobre a película da foto', colors.text, mix('#0E0C0B', '#FFFFFF', 0.72)],
   ])('%s atinge AA (≥4,5:1)', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(TEXT_AA);
   });
 
   it.each([
-    ['gomo concluído da barra de progresso', colors.primary, colors.border],
-    ['marca/ícones no fundo', colors.brand, colors.background],
     ['contorno de campo/chip no fundo', colors.controlBorder, colors.background],
-    ['contorno de campo/chip na superfície', colors.controlBorder, colors.surface],
-    ['contorno de campo em foco na superfície', colors.primary, colors.surface],
-    ['UX-4: ícone de passo concluído', colors.success, colors.surface],
-    ['UX-4: ícone de passo pendente (contorno)', colors.controlBorder, colors.surface],
-    ['UX-4: ícone da capa sobre o círculo branco', colors.brand, colors.surface],
+    ['contorno de campo/chip no cartão', colors.controlBorder, colors.surface],
+    ['contorno de campo/chip em bloco aninhado', colors.controlBorder, colors.surface2],
+    ['borda brasa do chip "em comum" no cartão', colors.brand, colors.surface],
+    ['marca/ícones em brasa no fundo', colors.brand, colors.background],
+    ['ícone de passo concluído (maré)', colors.success, colors.surface],
   ])('%s atinge 3:1 (elemento não textual)', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(NON_TEXT);
   });
+});
 
-  it('tomate de marca NÃO serve para texto branco (por isso o primário é o tomate assado)', () => {
-    expect(ratio(palette.white, palette.tomato)).toBeLessThan(TEXT_AA);
+describe.each(Object.entries(themes))('Pares da marca — tema %s', (_id, t: BrandColors) => {
+  it.each([
+    ['tinta/carvao', t.tinta, t.carvao],
+    ['tinta/superficie', t.tinta, t.superficie],
+    ['tinta/superficie-2', t.tinta, t.superficie2],
+    ['tinta-suave/carvao', t.tintaSuave, t.carvao],
+    ['tinta-suave/superficie', t.tintaSuave, t.superficie],
+    ['sobre-brasa/brasa', t.sobreBrasa, t.brasa],
+    ['brasa-texto/superficie', t.brasaTexto, t.superficie],
+    ['mare/superficie', t.mare, t.superficie],
+    ['dende/superficie', t.dende, t.superficie],
+    ['erro/superficie', t.erro, t.superficie],
+  ])('%s ≥ 4,5:1', (_n, fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(TEXT_AA);
   });
 });

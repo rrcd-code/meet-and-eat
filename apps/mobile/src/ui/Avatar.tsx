@@ -1,5 +1,8 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, palette } from './theme';
+import { Image, StyleSheet, View } from 'react-native';
+import { PlatePlaceholder } from './Illustrations';
+import { colors } from './theme';
+
+export { initials } from './initials';
 
 export interface AvatarProps {
   /** Nome exibido; usado para as iniciais e para o nome acessível. */
@@ -10,19 +13,9 @@ export interface AvatarProps {
   ring?: boolean;
 }
 
-const BACKGROUNDS = [palette.tomatoSoft, palette.basilSoft, '#FCEFD2'];
-
-export function initials(name: string | null): string {
-  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return (first + last).toUpperCase();
-}
-
+/** Foto redonda da pessoa; sem foto, o prato ilustrado da marca com as iniciais (M12-A). */
 export function Avatar({ name, uri, size = 56, ring }: AvatarProps) {
   const label = `Foto de ${name ?? 'pessoa sem nome'}`;
-  const bg = BACKGROUNDS[(name?.length ?? 0) % BACKGROUNDS.length];
   return (
     <View
       accessible
@@ -30,22 +23,26 @@ export function Avatar({ name, uri, size = 56, ring }: AvatarProps) {
       accessibilityLabel={label}
       style={[
         styles.base,
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: bg },
+        { width: size, height: size, borderRadius: size / 2 },
         ring && styles.ring,
       ]}
     >
       {uri ? (
         <Image source={{ uri }} style={styles.image} accessibilityIgnoresInvertColors />
       ) : (
-        <Text style={[styles.initials, { fontSize: size * 0.38 }]}>{initials(name)}</Text>
+        <PlatePlaceholder name={name} size={size} />
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  base: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  base: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: colors.surface2,
+  },
   ring: { borderWidth: 3, borderColor: colors.brand },
   image: { width: '100%', height: '100%' },
-  initials: { fontFamily: fonts.displayBold, color: colors.text },
 });

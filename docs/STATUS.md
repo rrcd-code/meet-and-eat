@@ -15,6 +15,7 @@
 | M8 Cardápio e surpresa | Aprovado (D-19, D-20). Requisitos D-18 (PR #30). Mergeado: M8-A papéis e cardápio (PRs #31 banco, #32 painel), cardápio no app (#33), surpresa (#34 banco, #35 app, #36 painel), D-20 (#37 banco, #39 telas). **Gate aberto** — checklist no navegador real e no aparelho com TalkBack |
 | M9 Perfis e quebra-gelo | Aprovado (D-22). Requisitos D-21 (PR #38). Mergeado: M9-A1 (#40), M9-A2 jogo (#41), M9-D painel de moderação (#42), M9-B app perfil/curtidas (#43), correção de upgrade (#44), M9-E jogo no chat, comentário e filtro (#45). **M9-C áudio ADIADO (D-23).** **Gate aberto** — checklist Android + TalkBack (PRs #43, #45) |
 | M10 Preparação para publicação | **D-24 (2026-12-23): preparar sem gastar.** PR `docs/m10-preparar-publicacao`: política, termos, segurança dos dados, classificação e ficha atualizadas para M8/M9; checklist jurídico L-01..L-39 e I-01..I-19; `docs/M6/PRONTO-PARA-PUBLICAR.md`; P3 dos PRs #25–#45 no backlog. Aguarda QA/Gatekeeper. Nada criado, pago ou publicado |
+| M12 Marca | **D-35 (2026-12-23):** marca PROPOSTA em `docs/BRAND/`. PR M12-A `feat/m12-marca-no-app`: tokens da marca no app (escuro), fontes, palavra-marca, ícone/splash gerados do SVG, ilustrações de prato nos vazios, foto ilustrada, seed com perfis fictícios. Aguarda QA/Gatekeeper; novo símbolo a escolher (D35-07) |
 | M11 Push, perfil completo, aparelho, publicação paga | **Plano PENDENTE DE APROVAÇÃO** (D-25; escolhas da D-26 registradas): `docs/PRODUCT/M11-PLANO.md` (branch `docs/m11-plano`, só docs). Nada implementado, criado ou pago |
 
 ## Decisões confirmadas
@@ -37,6 +38,7 @@
 - D-26 (dono, 2026-12-23): push com dev build em conta Expo gratuita; todos os eventos avisam por padrão; tela bloqueada só "Novidade no Meet & Eat"; faixa de preço desligada até a pessoa ligar; contas antigas com campos novos ocultos; favoritos em comum só após o match. Abertas: OQ-M11-01, OQ-M11-05 (OQ-M11-10 respondida na D-28)
 - D-27 (dono, 2026-12-23 11:25): jogo de perguntas dentro da conversa (pedido CONFIRMADO; desenho PROPOSTA em `M11-PLANO.md` §8: botão no campo, card na linha do tempo, resposta e revelação no card, tela separada sai)
 - D-28 (dono, 2026-12-23): contas novas com cozinhas e estilos visíveis e aviso no cadastro (OQ-M11-10); card do jogo revelado fica onde começou (OQ-M11-11)
+- D-35 (dono, 2026-12-23 21:38): pedido de marca + pitch + preencher lacunas CONFIRMADO; marca PROPOSTA; símbolo de dois círculos recusado (novo a escolher)
 - D-29 (dono, 2026-12-23): contas novas também com agenda em comum e favoritos em comum visíveis (favoritos só após o match), mesmo aviso (OQ-M11-12)
 - D-30 (dono, 2026-12-23): "Mostrar no perfil" desligado também esconde os motivos do score que saem do campo (OQ-M11-13); servidor, M11-C3
 - ~~D-31~~ substituída pela D-33 (premissa errada: o motivo permitia descobrir os favoritos por sondagem, GK56-1)

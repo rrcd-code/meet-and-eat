@@ -43,7 +43,8 @@ export default function TabsLayout() {
             minHeight: 64,
             paddingTop: 6,
           },
-          tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 12 },
+          tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 13 },
+          sceneStyle: { backgroundColor: colors.background },
         }}
       >
         <Tabs.Screen

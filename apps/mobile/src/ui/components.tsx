@@ -188,6 +188,7 @@ export function Field({ label, onFocus, onBlur, ...props }: TextInputProps & { l
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
+        keyboardAppearance="dark"
         style={[styles.input, focused && styles.inputFocused]}
         onFocus={(e) => {
           setFocused(true);

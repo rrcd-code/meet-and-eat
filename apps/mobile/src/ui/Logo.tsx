@@ -1,55 +1,60 @@
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
-import { colors, fonts, palette } from './theme';
+import { SvgXml } from 'react-native-svg';
+import { BRAND_SYMBOL_ASPECT, BRAND_SYMBOL_XML } from './brand-symbol.generated';
+import { colors, fonts } from './theme';
 
 /**
- * Marca original do Meet & Eat: um coração cujo topo se abre em três dentes de garfo.
- * Desenhado do zero para o projeto (D-17) — não deriva de marca de terceiros.
+ * Símbolo da marca — ÚNICO ponto do app que desenha o símbolo (M12-A, D-35).
+ * O desenho vem de docs/BRAND/meet-and-eat-simbolo.svg via `scripts/brand-assets.mjs`
+ * (que também gera ícone, adaptive icon e splash). Para trocar o símbolo: substitua o SVG
+ * e rode o script; nada aqui muda. `size` é a altura; a largura segue a proporção do SVG.
  */
-export function LogoMark({ size = 40 }: { size?: number }) {
+export function BrandSymbol({ size = 40 }: { size?: number }) {
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
+    <View
+      testID="brand-symbol"
       accessibilityElementsHidden
-      importantForAccessibility="no"
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size * BRAND_SYMBOL_ASPECT, height: size }}
     >
-      <Rect x="0" y="0" width="48" height="48" rx="14" fill={palette.tomato} />
-      {/* coração */}
-      <Path
-        d="M24 39 C 13 31, 8 25.5, 8 19.5 C 8 15, 11.5 12, 15.5 12 C 19 12, 22 14, 24 17.5 C 26 14, 29 12, 32.5 12 C 36.5 12, 40 15, 40 19.5 C 40 25.5, 35 31, 24 39 Z"
-        fill={palette.flour}
-      />
-      {/* dentes do garfo recortados no coração */}
-      <Rect x="19" y="10" width="2.6" height="11" rx="1.3" fill={palette.tomato} />
-      <Rect x="22.7" y="10" width="2.6" height="12" rx="1.3" fill={palette.tomato} />
-      <Rect x="26.4" y="10" width="2.6" height="11" rx="1.3" fill={palette.tomato} />
-    </Svg>
+      <SvgXml xml={BRAND_SYMBOL_XML} width="100%" height="100%" />
+    </View>
   );
 }
 
-export function Logo({
-  size = 40,
-  showWordmark = true,
-}: {
-  size?: number;
-  showWordmark?: boolean;
-}) {
+/** @deprecated nome antigo (coração-garfo, D-17); use `BrandSymbol`. */
+export const LogoMark = BrandSymbol;
+
+/**
+ * Palavra "Meet & Eat." em display 800 com o ponto em `brasa` — a mesma do Pitch v3.
+ * `size` é a altura da linha; `showSymbol` põe o símbolo à esquerda.
+ */
+export function Logo({ size = 40, showSymbol = false }: { size?: number; showSymbol?: boolean }) {
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel="Meet & Eat" style={styles.row}>
-      <LogoMark size={size} />
-      {showWordmark ? (
-        <Text style={[styles.word, { fontSize: size * 0.7, lineHeight: size * 0.85 }]}>
-          Meet <Text style={styles.amp}>&</Text> Eat
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel="Meet & Eat"
+      style={styles.row}
+      testID="logo"
+    >
+      {showSymbol ? <BrandSymbol size={size * 0.8} /> : null}
+      <Text
+        testID="wordmark"
+        allowFontScaling={false}
+        style={[styles.word, { fontSize: size * 0.8, lineHeight: size }]}
+      >
+        Meet & Eat
+        <Text testID="wordmark-dot" style={styles.dot}>
+          .
         </Text>
-      ) : null}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  word: { fontFamily: fonts.display, color: colors.text, letterSpacing: -0.5 },
-  amp: { color: colors.brand },
+  word: { fontFamily: fonts.display, color: colors.text, letterSpacing: -0.6 },
+  dot: { color: colors.brand },
 });

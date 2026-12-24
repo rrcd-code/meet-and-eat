@@ -164,7 +164,7 @@ O painel do restaurante ganhou a seção **Surpresas** (badge com o número de s
 
 Denúncias com contexto **Surpresa** (aba Denúncias) têm "Ver cópia da surpresa" (leitura auditada) e "Moderar a surpresa atual".
 
-**Receita local (dados fictícios).** O seed não cria usuários do app. Crie duas contas fictícias pelo app no emulador (ex.: `ana.teste@exemplo.com`, `bruno.teste@exemplo.com`) ou no Studio (Authentication → Add user) e rode no SQL Editor do Studio:
+**Receita local (dados fictícios).** O seed só cria os perfis de demonstração do M12-A (abaixo). Crie duas contas fictícias pelo app no emulador (ex.: `ana.teste@exemplo.com`, `bruno.teste@exemplo.com`) ou no Studio (Authentication → Add user) e rode no SQL Editor do Studio:
 
 ```sql
 -- 1) perfis ativos + match + reserva confirmada no "Cozinha Exemplo Mar" daqui a 2 dias (tudo fictício)
@@ -228,6 +228,29 @@ update public.profiles set bio = 'Bio fictícia para moderação ' || now()::tex
 5. Auditoria: `select action, entity, entity_id from public.audit_log where action in ('review_queue_viewed', 'profile_content_viewed', 'content_hidden', 'content_unhidden', 'review_cleared') order by created_at desc;`.
 
 **Testes.** `pnpm --filter @meet-and-eat/web test` (`ModerationTab.test.tsx`, `moderation-view.test.ts`, `ReportsTab.test.tsx`, `AdminPanel.test.tsx`); o banco já tem pgTAP das RPCs (M9-A1/M9-A2).
+
+## Perfis de demonstração e marca (M12-A)
+
+O `supabase/seed.sql` cria, **só no banco local**, seis pessoas fictícias já com onboarding completo — `demo.marina@exemplo.com`, `demo.rafael@exemplo.com`, `demo.julia@exemplo.com`, `demo.thiago@exemplo.com`, `demo.bianca@exemplo.com` e `demo.caio@exemplo.com` (domínio de exemplo, sem senha; entre pelo app com o código de 6 dígitos do Mailpit, http://127.0.0.1:54324). Elas têm nome, idade, bairro, descrição, cozinhas, estilo de saída, agenda, profissão e duas respostas; **não têm foto** — o app mostra o prato ilustrado da marca. Nunca use foto de pessoa real em dados de teste ou demonstração.
+
+Contas que você criou à mão no emulador (ex.: nome "H", descrição "perfil de teste") continuam com o que foi digitado. Para deixá-las apresentáveis sem mudar o e-mail de login, rode no SQL Editor do Studio local (troque o e-mail; dados fictícios):
+
+```sql
+update public.profiles
+  set display_name = 'Helena', bio = 'Fã de tapioca na praia e de jantar sem pressa. Topo descobrir um restaurante novo por semana.'
+  where id = (select id from auth.users where email = 'ana.teste@exemplo.com');
+update public.profiles set bio_hidden_at = null
+  where id = (select id from auth.users where email = 'ana.teste@exemplo.com');
+```
+
+**Marca no app.** Cores, tipos, espaços e raios vêm de `docs/BRAND/tokens.json` (espelhados em `apps/mobile/src/ui/theme.ts`; o teste `brand.test.tsx` falha se divergirem). Ícone, adaptive icon, splash, favicon e o símbolo usado no app saem de um SVG:
+
+```bash
+node scripts/brand-assets.mjs                      # usa docs/BRAND/meet-and-eat-icone-app.svg e meet-and-eat-simbolo.svg
+node scripts/brand-assets.mjs --symbol caminho/novo-simbolo.svg --icon caminho/novo-icone.svg
+```
+
+Saídas: `apps/mobile/assets/{icon,android-icon-foreground,android-icon-background,android-icon-monochrome,splash-icon,favicon}.png` e `apps/mobile/src/ui/brand-symbol.generated.ts` (não editar à mão). Ícone e splash mudam só num novo build (dev build/EAS); no Expo Go aparecem os do Expo Go.
 
 ## Verificações (as mesmas do CI)
 

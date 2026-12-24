@@ -17,7 +17,7 @@ import {
 import { Button } from './Button';
 import { ErrorText } from './Toast';
 import { InviteeSurpriseView } from './SurpriseViews';
-import { colors, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 import { usePushOnce } from './usePushOnce';
 
 export interface SurpriseEntryProps {
@@ -222,7 +222,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     gap: spacing.sm,
-    ...shadows.card,
   },
   title: { ...type.subheading, color: colors.text },
   status: { ...type.bodyStrong, color: colors.primary },

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import type { LikedMe } from '@/lib/discovery';
-import { colors, palette, radii, spacing, type } from './theme';
+import { colors, palette, radii, spacing, type, withAlpha } from './theme';
 
 /** Frase sobre o que foi curtido (meu conteúdo). Sem rótulo, fica genérico; removido → aviso. */
 export function likedMeSummary(likedMe: LikedMe, name: string, targetLabel: string | null): string {
@@ -39,7 +39,7 @@ export function LikedMeBanner({
       accessibilityLabel={`${summary} e comentou: ${likedMe.comment}`}
     >
       <View style={styles.head}>
-        <Ionicons name="heart" size={16} color={onCard ? palette.white : colors.primary} />
+        <Ionicons name="heart" size={16} color={colors.primary} />
         <Text
           style={[styles.summary, onCard && styles.onCard]}
           numberOfLines={onCard ? 2 : undefined}
@@ -68,11 +68,11 @@ const styles = StyleSheet.create({
   },
   boxCard: {
     padding: spacing.sm + 4,
-    backgroundColor: 'rgba(185,58,22,0.94)',
-    borderColor: 'transparent',
+    backgroundColor: withAlpha(palette.carvao, 0.9),
+    borderColor: colors.primary,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   summary: { ...type.smallStrong, color: colors.primary, flexShrink: 1 },
   comment: { ...type.body, color: colors.text },
-  onCard: { color: palette.white },
+  onCard: { color: palette.tinta },
 });

@@ -26,7 +26,7 @@ import { PhotoCarousel } from './PhotoCarousel';
 import { Sheet } from './Sheet';
 import { distanceLabel, usePhotoUrls } from './CandidateCard';
 import { ScoreBadge } from './ScoreBadge';
-import { colors, palette, radii, shadows, spacing, type } from './theme';
+import { colors, radii, spacing, type } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 export interface ProfileDetailProps {
@@ -481,7 +481,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl * 2, gap: spacing.md },
+  // espaco-6 entre blocos do perfil (docs/BRAND)
+  scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl * 2, gap: spacing.lg },
   promptHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   promptAnswer: { ...type.heading, color: colors.text },
   counter: { ...type.caption, color: colors.muted, alignSelf: 'flex-end' },
@@ -493,15 +494,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  name: { ...type.title, color: colors.text, flexShrink: 1 },
+  name: { ...type.nomePerfil, color: colors.text, flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   why: {
     padding: spacing.md,
     gap: spacing.sm,
     borderRadius: radii.lg,
     backgroundColor: colors.successSoft,
+    borderWidth: 1,
+    borderColor: colors.success,
   },
-  whyTitle: { ...type.subheading, color: colors.success },
+  whyTitle: { ...type.tituloBloco, color: colors.success },
   whyRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
   whyText: { ...type.body, color: colors.text, flex: 1 },
   previewNote: {
@@ -514,13 +517,12 @@ const styles = StyleSheet.create({
   },
   block: {
     padding: spacing.md,
-    gap: spacing.sm,
+    gap: spacing.smd,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
-    ...shadows.card,
   },
   blockHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  blockTitle: { ...type.label, color: colors.muted, flex: 1 },
+  blockTitle: { ...type.tituloBloco, color: colors.text, flex: 1 },
   body: { ...type.body, color: colors.text },
   muted: { ...type.small, color: colors.muted },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -531,7 +533,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md - 4,
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,
-    backgroundColor: palette.flour,
+    backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.border,
   },

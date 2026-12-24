@@ -9,10 +9,12 @@ import { ScoreBadge } from '@/ui/ScoreBadge';
 import { SectionTitle } from '@/ui/SectionTitle';
 
 describe('Avatar', () => {
-  it('sem foto mostra iniciais e tem nome acessível', async () => {
+  it('sem foto mostra o prato ilustrado com iniciais e tem nome acessível', async () => {
     await render(<Avatar name="Ana Beatriz Lima" />);
     expect(screen.getByRole('image', { name: 'Foto de Ana Beatriz Lima' })).toBeTruthy();
-    expect(screen.getByText('AL')).toBeTruthy();
+    // as iniciais são decorativas: o nome acessível já diz de quem é a foto
+    expect(screen.getByText('AL', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('plate-placeholder', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('iniciais lidam com nome vazio ou nulo', () => {

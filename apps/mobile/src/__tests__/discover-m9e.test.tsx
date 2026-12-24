@@ -203,6 +203,10 @@ describe('GK45-1: feed esvazia com o perfil aberto', () => {
     await refocus(); // 1º foco (ignorado)
     await refocus(); // recarrega: feed vazio
     expect(await screen.findByText('Ninguém por perto agora')).toBeTruthy();
+    // M12-A: vazio do Descobrir com a cena de pratos da marca
+    expect(
+      screen.getByTestId('plate-scene-descobrir', { includeHiddenElements: true }),
+    ).toBeTruthy();
     // o perfil aberto continua visível e a ação vai para ele
     expect(screen.getByRole('button', { name: 'Fechar perfil' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Fechar perfil' }));
