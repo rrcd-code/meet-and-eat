@@ -1,0 +1,36 @@
+-- Dados pré-M11-B (100% sintéticos) para o teste de upgrade do M11-B: banco migrado até 20261223060000 (M11-P1).
+-- A tem match com B (bio aprovada), C (bio em análise) e D (bio oculta pelo admin). B tem aparelho e dois avisos
+-- em envio na mesma reivindicação; um pendente igual a um deles já está na fila (estado da corrida GK57-1).
+-- Rodado por supabase/tests/upgrade/m11b_upgrade.sh antes de aplicar o M11-B.
+\set ON_ERROR_STOP 1
+begin;
+insert into auth.users (id, email) values
+  ('9b000000-0000-4000-8000-00000000000a', 'm11bu-a@example.test'),
+  ('9b000000-0000-4000-8000-00000000000b', 'm11bu-b@example.test'),
+  ('9b000000-0000-4000-8000-00000000000c', 'm11bu-c@example.test'),
+  ('9b000000-0000-4000-8000-00000000000d', 'm11bu-d@example.test');
+update public.profiles set status = 'active', display_name = 'Pessoa U' where id::text like '9b000000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
+select id, '{japonesa}', '{boteco}', 2, 'namoro_serio' from public.profiles where id::text like '9b000000%';
+insert into public.matches (id, user_a, user_b, status) values
+  ('9b400000-0000-4000-8000-00000000000b', '9b000000-0000-4000-8000-00000000000a', '9b000000-0000-4000-8000-00000000000b', 'active'),
+  ('9b400000-0000-4000-8000-00000000000c', '9b000000-0000-4000-8000-00000000000a', '9b000000-0000-4000-8000-00000000000c', 'active'),
+  ('9b400000-0000-4000-8000-00000000000d', '9b000000-0000-4000-8000-00000000000a', '9b000000-0000-4000-8000-00000000000d', 'active');
+update public.profiles set bio = 'Bio sintética de upgrade' where id::text like '9b000000%' and id <> '9b000000-0000-4000-8000-00000000000a';
+update public.profiles set bio_hidden_at = null where id::text like '9b000000%';
+update public.profiles set bio_hidden_at = now()
+  where id in ('9b000000-0000-4000-8000-00000000000c', '9b000000-0000-4000-8000-00000000000d');
+insert into public.push_tokens (profile_id, token) values ('9b000000-0000-4000-8000-00000000000b', 'fcm-UPG:' || repeat('z', 40));
+insert into private.push_outbox (recipient, counterpart, match_id, category, event, coalesce_key, status, attempts,
+    claim_id, locked_until)
+values
+  ('9b000000-0000-4000-8000-00000000000b', '9b000000-0000-4000-8000-00000000000a', '9b400000-0000-4000-8000-00000000000b',
+   'match', 'match_new', 'match:9b400000-0000-4000-8000-00000000000b', 'sending', 1,
+   '9bf00000-0000-4000-8000-000000000001', now() + interval '1 hour'),
+  ('9b000000-0000-4000-8000-00000000000b', '9b000000-0000-4000-8000-00000000000a', '9b400000-0000-4000-8000-00000000000b',
+   'mensagem', 'message_new', 'mensagem:9b400000-0000-4000-8000-00000000000b', 'sending', 1,
+   '9bf00000-0000-4000-8000-000000000001', now() + interval '1 hour');
+insert into private.push_outbox (recipient, counterpart, match_id, category, event, coalesce_key)
+values ('9b000000-0000-4000-8000-00000000000b', '9b000000-0000-4000-8000-00000000000a', '9b400000-0000-4000-8000-00000000000b',
+  'mensagem', 'message_new', 'mensagem:9b400000-0000-4000-8000-00000000000b');
+commit;

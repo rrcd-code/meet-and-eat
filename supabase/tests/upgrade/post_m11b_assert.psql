@@ -1,0 +1,43 @@
+-- Verificações depois de aplicar o M11-B sobre pre_m11b_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+begin;
+do $$
+declare
+  v jsonb;
+  v_res jsonb;
+begin
+  -- dados preservados: bios e estado de moderação não mudam com a migração
+  if (select count(*) from public.profiles where id::text like '9b000000%' and bio = 'Bio sintética de upgrade') <> 3
+     or (select count(*) from public.profiles where id::text like '9b000000%' and bio_hidden_at is not null) <> 2
+     or (select count(*) from private.push_outbox where recipient = '9b000000-0000-4000-8000-00000000000b') <> 3 then
+    raise exception 'upgrade M11-B: dados alterados pela migração';
+  end if;
+
+  perform set_config('request.jwt.claims', '{"sub":"9b000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  if public.get_profile_card('9b000000-0000-4000-8000-00000000000b') ->> 'bio' is distinct from 'Bio sintética de upgrade' then
+    raise exception 'upgrade M11-B: bio aprovada não aparece no card';
+  end if;
+  if public.get_profile_card('9b000000-0000-4000-8000-00000000000c') -> 'bio' is distinct from 'null'::jsonb
+     or public.get_profile_card('9b000000-0000-4000-8000-00000000000d') -> 'bio' is distinct from 'null'::jsonb then
+    raise exception 'upgrade M11-B: bio em análise ou oculta vazou no card';
+  end if;
+  execute 'reset role';
+
+  -- GK57-1: o relato com um pendente igual na fila não aborta e não devolve o entregue
+  v_res := jsonb_build_array(
+    jsonb_build_object('ids', (select jsonb_agg(id) from private.push_outbox where coalesce_key like 'match:9b40%'), 'outcome', 'sent'),
+    jsonb_build_object('ids', (select jsonb_agg(id) from private.push_outbox where coalesce_key like 'mensagem:9b40%'
+                                 and status = 'sending'), 'outcome', 'retry'));
+  execute 'set local role service_role';
+  v := public.push_report('9bf00000-0000-4000-8000-000000000001', v_res);
+  execute 'reset role';
+  if v ->> 'sent' <> '1'
+     or (select string_agg(status || coalesce('/' || drop_reason, ''), ',' order by id) from private.push_outbox
+         where recipient = '9b000000-0000-4000-8000-00000000000b') <> 'sent,dropped/merged,pending' then
+    raise exception 'upgrade M11-B: relato do push com pendente igual não juntou (%)', v;
+  end if;
+  raise notice 'upgrade M11-B: ok';
+end;
+$$;
+rollback;

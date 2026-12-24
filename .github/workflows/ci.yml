@@ -73,3 +73,5 @@ jobs:
         run: bash supabase/tests/upgrade/m11_upgrade.sh
       - name: Upgrade com dados pré-M11-C3 (motivos respeitam a visibilidade, D-30)
         run: bash supabase/tests/upgrade/m11c3_upgrade.sh
+      - name: Upgrade com dados pré-M11-B (bio no card, D34-06; relato do push sem corrida, GK57-1)
+        run: bash supabase/tests/upgrade/m11b_upgrade.sh

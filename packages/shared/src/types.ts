@@ -82,3 +82,11 @@ export interface ProfileFood {
   common_slots?: Slot[];
   common_favorites?: CommonFavorite[];
 }
+
+/**
+ * "Sobre mim" no card do perfil (get_profile_card, D34-06/M11-B). `null` quando não há descrição **ou** quando ela
+ * está em análise/oculta pela moderação: o servidor não distingue os casos para quem vê. Ausente = servidor antigo.
+ */
+export interface ProfileCardBio {
+  bio?: string | null;
+}

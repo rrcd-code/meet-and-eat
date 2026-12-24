@@ -3,7 +3,7 @@
  * curtidas. Só RPCs do M9-A1 (security definer); nenhuma escrita direta em tabela.
  */
 import type { Intent } from './onboarding-rules';
-import type { ProfileFood } from '@meet-and-eat/shared';
+import type { ProfileCardBio, ProfileFood } from '@meet-and-eat/shared';
 import type { DetailField, LikeQuota, ProfileDetails } from './profile-extras-rules';
 import { supabase } from './supabase';
 
@@ -59,7 +59,7 @@ export interface PublicPhoto {
 }
 
 /** Card público de um perfil (get_profile_card): o que os outros recebem. */
-export interface PublicCard {
+export interface PublicCard extends ProfileCardBio {
   profile_id: string;
   display_name: string | null;
   intent: Intent | null;
@@ -153,6 +153,8 @@ export async function loadProfileCard(profileId: string): Promise<PublicCard> {
     photos: raw.photos ?? [],
     // servidor anterior ao M11-C1 não manda a chave: fica ausente (o app cai nos motivos)
     ...(raw.food && typeof raw.food === 'object' ? { food: raw.food } : {}),
+    // M11-B (D34-06): bio já moderada pelo servidor; null = sem descrição, em análise ou oculta (indistinguíveis)
+    ...('bio' in raw ? { bio: typeof raw.bio === 'string' ? raw.bio : null } : {}),
   };
 }
 

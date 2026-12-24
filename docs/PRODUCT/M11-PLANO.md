@@ -73,6 +73,7 @@ Só depois do "aprovado" do marco (OQ-M11-01 respondida na D-32; OQ-M11-02 na D-
    - No SQL Editor do projeto hospedado (o Vault guarda criptografado; nunca no Git): `select vault.create_secret('https://<ref-do-projeto>.supabase.co/functions/v1/push-dispatch', 'push_dispatch_url');` e `select vault.create_secret('<o mesmo texto>', 'push_dispatch_secret');`. Sem esses dois, o agendador não chama a função e a fila só espera (descartada após 24 h).
    - Publique a função: `supabase functions deploy push-dispatch` (o `config.jsonc` já desliga o `verify_jwt` dela; ela confere o segredo acima).
    - Para trocar a chave (rotação): gere uma nova chave no Firebase, rode o `secrets set` de novo e apague a antiga no console. Para desligar tudo: apague o segredo `push_dispatch_url` do Vault.
+   - **Atenção (GK57-3):** o cabeçalho `x-push-dispatch-secret` fica guardado na tabela `net.http_request_queue` (pg_net) até a chamada ser processada. Essa tabela não sai pela API, mas, se o banco (backup, dump ou acesso direto) for exposto, troque o `PUSH_DISPATCH_SECRET` nos secrets **e** no Vault (`vault.update_secret`).
 5. Crie a **conta Expo gratuita** (https://expo.dev/signup; D-26) e rode `eas login` + `eas init` no seu terminal. O id do projeto não é segredo, mas os tokens de acesso são.
 6. Confirme ao agente só "feito" e o nome do pacote. Nunca cole chave ou JSON no chat.
 
@@ -107,6 +108,7 @@ Firebase/FCM US$ 0. EAS no plano gratuito US$ 0 (ou build local). Push pela Expo
 - **US-80 Nunca avisar indevidamente.** Bloqueio, match desfeito, conta suspensa/banida/excluída ou categoria desligada → nenhuma linha na outbox (pgTAP). Token inválido → apagado. Exclusão da conta → tokens apagados.
 - **US-81 Sem excesso.** 10 mensagens em 1 min no mesmo match geram no máximo 1 aviso (teste da função com relógio simulado).
 - **US-82 Transparência.** A política, a segurança de dados (Google Play) e o checklist L-26 são atualizados no mesmo PR, citando o Google/Firebase como operador.
+- **Critério do M11-P2 (GK57-5):** o app chama `register_push_token` a cada abertura e a cada troca de token (mantém `last_seen_at`, base da janela de 1 h da troca de dono e da expiração de 60 dias) e `unregister_push_token` **antes** do `signOut`.
 
 ### 1.8 OPEN QUESTIONS do push
 
@@ -147,6 +149,7 @@ Restaurantes nunca recebem nenhum desses dados (US-23, US-60).
 - Visibilidade por campo em `profile_food_visibility.visible_fields` (lista do que aparece; sem linha = tudo oculto; M11C1-01), com as chaves `cuisines`, `outing_styles`, `price_range`, `common_slots` e `common_favorites` (M11C1-02). Só o "em comum" é calculado no servidor (interseção). O app nunca recebe a lista bruta do outro.
 - Favoritos em comum: só quando há match ativo, só restaurantes ativos, no máximo 3.
 - A pré-visualização do próprio perfil usa o mesmo card. Testes pgTAP: matriz quem vê × campo × visibilidade × bloqueio/amizade, e nenhuma agenda bruta ou favorito antes do match.
+- **M11-B (D34-06, PROPOSTA):** `get_profile_card` também devolve `bio` ("Sobre mim") com o filtro do Descobrir (`bio_hidden_at is null`); em análise ou oculta = `null`, igual a sem descrição. Bloqueio nos dois sentidos dá `profile_unavailable` mesmo com match ainda ativo (defesa em profundidade). A bio não entra em `profile_public_card` (o feed já tem a coluna `bio`).
 
 ### 2.4 Privacidade e LGPD (pontos de revisão)
 
