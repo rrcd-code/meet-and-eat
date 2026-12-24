@@ -567,7 +567,7 @@ grant execute on function public.admin_withdraw_date_proposal(uuid, text) to aut
 --     propostas e pedidos de reserva feitos por ela, surpresas que criou, a parte dela nas surpresas em que é
 --     convidada e as denúncias que ela fez;
 --   * não entra nenhum identificador, nome, foto ou texto de outra pessoa: nada de mensagens recebidas, respostas
---     do outro no jogo, id do outro no match, alvos de curtidas/passes/bloqueios (só contagens), quem a denunciou
+--     do outro no jogo, id do outro no match, como o match acabou (só ativo/encerrado, GK67-1), alvos de curtidas/passes/bloqueios (só contagens), quem a denunciou
 --     ou as denúncias contra ela (OPEN QUESTION), notas e ids de admin, motivo de recusa escrito pelo restaurante
 --     sobre surpresa, dados de surpresa que o convidado não pode ver (D-20) e tokens de aparelho (só a contagem).
 create function public.admin_export_user_data(p_user_id uuid, p_note text)
@@ -637,7 +637,9 @@ begin
     'comentarios_de_curtida', coalesce((select jsonb_agg(jsonb_build_object('comentario', lc.comment,
         'em', lc.created_at, 'oculto_pela_moderacao_em', lc.hidden_at) order by lc.created_at)
       from public.like_comments lc where lc.actor_id = v_p.id), '[]'::jsonb),
-    'matches', coalesce((select jsonb_agg(jsonb_build_object('match', m.id, 'status', m.status,
+    -- GK67-1: só ativo/encerrado; não distingue bloqueio de desfazer match nem quem encerrou
+    'matches', coalesce((select jsonb_agg(jsonb_build_object('match', m.id,
+        'status', case when m.status = 'active' then 'ativo' else 'encerrado' end,
         'criado_em', m.created_at, 'encerrado_em', m.ended_at) order by m.created_at)
       from public.matches m where v_p.id in (m.user_a, m.user_b)), '[]'::jsonb),
     'mensagens_enviadas', coalesce((select jsonb_agg(jsonb_build_object('match', x.match_id, 'texto', x.body,
@@ -689,9 +691,12 @@ grant execute on function public.admin_export_user_data(uuid, text) to authentic
 -- ---------------------------------------------------------------------------
 -- 6. QA do PR #67: o que ainda aceitava 'suspended' e 'banned' fora da lista do QA65-1
 -- ---------------------------------------------------------------------------
--- QA67-1 (P1): encerrar o match cancela reservas e convites (matches_cancel_plans_on_close); conta não ativa não
--- encerra. Bloquear (block_user) continua aceitando a suspensa (D39-02).
--- QA67-2 (P1): quem não está ativo não lê matches, card nem fotos de outra pessoa. report_user, block_user e
+-- QA67-1 (P1) e QA67-2 (P1) são PROPOSTA que decorre da D39-01 ("Bloquear tudo"), pelo critério do QA65-1; a
+-- pergunta da D39-01 não citou ações que afetam outras pessoas nem leituras de terceiros.
+-- QA67-1: encerrar o match cancela reservas e convites (matches_cancel_plans_on_close); conta não ativa não
+-- encerra pelo unmatch. Bloquear continua encerrando o match e cancelando os planos para a suspensa (block_user,
+-- D39-02); a interação D39-01 × D39-02 é OPEN QUESTION ao dono (OQ-M13C1-05), sem mudança de código.
+-- QA67-2: quem não está ativo não lê matches, card nem fotos de outra pessoa. report_user, block_user e
 -- report_surprise não dependem dessas leituras (usam visible_candidate, interactions e matches direto).
 -- QA67-3 (P2, PROPOSTA da D-39/D41-02): o próprio card (get_profile_card(self)) e as leituras diretas de tabela
 -- abaixo seguem can_edit_own (pending_onboarding/active): o onboarding continua lendo, a suspensa/banida pede a
@@ -817,25 +822,91 @@ $$;
 
 drop policy food_profiles_select_own on public.food_profiles;
 create policy food_profiles_select_own on public.food_profiles
-  for select to authenticated using ((select private.can_edit_own(profile_id)));
+  for select to authenticated
+  using (profile_id = (select auth.uid()) and (select private.can_edit_own((select auth.uid()))));
 
 drop policy profile_details_select_own on public.profile_details;
 create policy profile_details_select_own on public.profile_details
-  for select to authenticated using ((select private.can_edit_own(profile_id)));
+  for select to authenticated
+  using (profile_id = (select auth.uid()) and (select private.can_edit_own((select auth.uid()))));
 
 drop policy profile_prompt_answers_select_own on public.profile_prompt_answers;
 create policy profile_prompt_answers_select_own on public.profile_prompt_answers
-  for select to authenticated using ((select private.can_edit_own(profile_id)));
+  for select to authenticated
+  using (profile_id = (select auth.uid()) and (select private.can_edit_own((select auth.uid()))));
 
 drop policy discovery_filters_select_own on public.discovery_filters;
 create policy discovery_filters_select_own on public.discovery_filters
-  for select to authenticated using ((select private.can_edit_own(profile_id)));
+  for select to authenticated
+  using (profile_id = (select auth.uid()) and (select private.can_edit_own((select auth.uid()))));
 
 drop policy daily_like_counters_select_own on public.daily_like_counters;
 create policy daily_like_counters_select_own on public.daily_like_counters
-  for select to authenticated using ((select private.can_edit_own(profile_id)));
+  for select to authenticated
+  using (profile_id = (select auth.uid()) and (select private.can_edit_own((select auth.uid()))));
 
 -- interações: só as que a pessoa fez (não revela quem curtiu você) e só com a conta liberada
 drop policy interactions_select_own on public.interactions;
 create policy interactions_select_own on public.interactions
-  for select to authenticated using ((select private.can_edit_own(actor_id)));
+  for select to authenticated
+  using (actor_id = (select auth.uid()) and (select private.can_edit_own((select auth.uid()))));
+
+-- GK67-4 (QA67-5): set_birth_date só para pending_onboarding/active. Antes, a suspensa ou banida com data nula
+-- virava 'underage' (saía de banned, voltava a revogar termos/privacidade e escapava das RPCs de admin).
+create or replace function public.set_birth_date(p_birth_date date)
+returns public.profile_status
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_status public.profile_status;
+  v_existing date;
+  v_age int;
+  v_today date;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
+  select p.status, pp.birth_date into v_status, v_existing
+  from public.profiles p
+  join public.profile_private pp on pp.profile_id = p.id
+  where p.id = v_uid
+  for update of p, pp;
+
+  if not found then
+    raise exception 'profile not found' using errcode = 'P0002';
+  end if;
+  if v_status = 'underage' then
+    raise exception 'account blocked: underage' using errcode = '42501';
+  end if;
+  -- M13-C1 (GK67-4, QA67-5): lista positiva; a conta suspensa ou banida não informa a data nem vira 'underage'
+  if v_status::text not in ('pending_onboarding', 'active') then
+    raise exception 'profile not allowed' using errcode = '42501';
+  end if;
+  if v_existing is not null then
+    raise exception 'birth date already set' using errcode = '42501';
+  end if;
+  -- Data local do piloto (Recife), não UTC do servidor (G-05).
+  v_today := (now() at time zone 'America/Recife')::date;
+
+  if p_birth_date is null or p_birth_date > v_today or p_birth_date <= date '1900-01-01' then
+    raise exception 'invalid birth date' using errcode = '22023';
+  end if;
+
+  v_age := extract(year from age(v_today, p_birth_date))::int;
+
+  update public.profile_private set birth_date = p_birth_date where profile_id = v_uid;
+
+  if v_age < 18 then
+    update public.profiles set status = 'underage' where id = v_uid;
+    insert into public.audit_log (actor_id, action, entity, entity_id)
+      values (v_uid, 'underage_attempt', 'profiles', v_uid::text);
+    return 'underage';
+  end if;
+
+  return v_status;
+end;
+$$;

@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(52);
+select plan(59);
 
 create function pg_temp.login(p_uid text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
@@ -17,7 +17,7 @@ $$;
 -- uma; AD admin (21). Cada uma com perfil gastronômico, detalhes, prompt, filtro, contador e um passe.
 insert into auth.users (id, email)
 select ('d2300000-0000-4000-8000-0000000000' || n)::uuid, 'm13qa-' || n || '@example.test'
-from unnest(array['01', '02', '03', '04', '11', '12', '13', '21']) n;
+from unnest(array['01', '02', '03', '04', '11', '12', '13', '14', '21']) n;
 update public.profiles set status = 'active', display_name = 'Pessoa QA67', bio = 'BIO-DO-OUTRO'
   where id::text like 'd2300000%';
 update public.profiles set bio_hidden_at = null where id::text like 'd2300000%';
@@ -160,7 +160,17 @@ select throws_ok($$ select public.report_user('d2300000-0000-4000-8000-000000000
 select throws_ok($$ select public.block_user('d2300000-0000-4000-8000-000000000013') $$, '42501', 'profile not allowed',
   'banida: continua sem bloquear (D39-02)');
 
--- ---------------------------------------------------------------- QA67-4: export com a D-20 (d)
+-- ---------------------------------------------------------------- QA67-4 e GK67-1: export
+-- GK67-1: P2 (14) bloqueia S num segundo match; o export não pode revelar o bloqueio nem quem encerrou
+reset role;
+insert into public.matches (id, user_a, user_b) values
+  ('d2340000-0000-4000-8000-000000000004', 'd2300000-0000-4000-8000-000000000002', 'd2300000-0000-4000-8000-000000000014');
+insert into public.messages (match_id, sender_id, body) values
+  ('d2340000-0000-4000-8000-000000000004', 'd2300000-0000-4000-8000-000000000002', 'mensagem de S para P2');
+insert into public.blocks (blocker_id, blocked_id) values ('d2300000-0000-4000-8000-000000000014', 'd2300000-0000-4000-8000-000000000002');
+update public.matches set status = 'blocked', ended_at = now() where id = 'd2340000-0000-4000-8000-000000000004';
+update public.matches set status = 'unmatched', ended_at = now() where id = 'd2340000-0000-4000-8000-000000000002';
+set local role authenticated;
 select pg_temp.login('d2300000-0000-4000-8000-000000000021');
 insert into exp select 'S', public.admin_export_user_data('d2300000-0000-4000-8000-000000000002', 'pedido 67');
 reset role;
@@ -170,6 +180,28 @@ select is((select v -> 'surpresas_como_convidada' -> 0 ->> 'observacao' from exp
   'export: com o que ela informou');
 select ok((select v::text not like '%nao_oferecemos%' and v::text not like '%recusada%' from exp where k = 'S'),
   'export: sem sinal da recusa do restaurante');
+select ok((select v::text not like '%blocked%' and v::text not like '%unmatched%' from exp where k = 'S'),
+  'export: o match não revela bloqueio nem desfazer match (GK67-1)');
+select is((select string_agg(e ->> 'status', ',' order by e ->> 'status') from exp, jsonb_array_elements(v -> 'matches') e
+           where k = 'S'), 'encerrado,encerrado', 'export: matches encerrados aparecem só como "encerrado"');
+
+-- ---------------------------------------------------------------- GK67-4 (QA67-5): set_birth_date
+set local role authenticated;
+select pg_temp.login('d2300000-0000-4000-8000-000000000002');
+select throws_ok($$ select public.set_birth_date((current_date - interval '15 years')::date) $$, '42501', 'profile not allowed',
+  'suspensa: set_birth_date recusada');
+select pg_temp.login('d2300000-0000-4000-8000-000000000003');
+select throws_ok($$ select public.set_birth_date((current_date - interval '15 years')::date) $$, '42501', 'profile not allowed',
+  'banida: set_birth_date recusada');
+select pg_temp.login('d2300000-0000-4000-8000-000000000004');
+select is(public.set_birth_date('1995-05-01')::text, 'pending_onboarding', 'em onboarding: set_birth_date continua');
+reset role;
+select is((select string_agg(status::text, ',' order by id) from public.profiles where id in
+  ('d2300000-0000-4000-8000-000000000002', 'd2300000-0000-4000-8000-000000000003')), 'suspended,banned',
+  'suspensa e banida não viram underage');
+select is((select count(*)::int from public.profile_private where profile_id in
+  ('d2300000-0000-4000-8000-000000000002', 'd2300000-0000-4000-8000-000000000003') and birth_date is not null), 0,
+  'a data não é gravada para suspensa/banida');
 
 select * from finish();
 rollback;
