@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -125,20 +125,24 @@ beforeEach(() => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
 });
 
+/** Feed e cota carregados (D-34: sem contador, espera o cartão e os extras do servidor). */
+async function waitForLoaded() {
+  await screen.findByTestId('candidate-card');
+  await waitFor(() => expect(m.extras).toHaveBeenCalled());
+  await act(async () => {});
+}
+
 describe('Limite diário de curtidas (US-63)', () => {
-  it('mostra quantas restam (valor do servidor) e atualiza depois de curtir', async () => {
+  it('D-34: nenhum contador de curtidas na tela (métrica interna); curtir recarrega a cota', async () => {
     m.interact.mockResolvedValue(null);
     await renderScreen();
-    const counter = await screen.findByTestId('like-quota');
-    expect(counter).toHaveTextContent('18 curtidas hoje');
-    expect(counter.props.accessibilityLabel).toBe(
-      'Restam 18 de 25 curtidas hoje. Passar não tem limite.',
-    );
+    await waitForLoaded();
+    expect(screen.queryByTestId('like-quota')).toBeNull();
+    expect(screen.queryByText(/curtidas? hoje|\b18\b|\b25\b/)).toBeNull();
+    expect(screen.queryByLabelText(/curtidas? hoje|Restam/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
-    await waitFor(() =>
-      expect(screen.getByTestId('like-quota')).toHaveTextContent('17 curtidas hoje'),
-    );
-    expect(m.quota).toHaveBeenCalled();
+    await waitFor(() => expect(m.quota).toHaveBeenCalled());
+    expect(screen.queryByText(/curtidas? hoje|\b17\b/)).toBeNull();
   });
 
   it('esgotado: estado amigável, curtir desativado e passar segue ilimitado', async () => {
@@ -146,8 +150,10 @@ describe('Limite diário de curtidas (US-63)', () => {
     m.quota.mockResolvedValue(quota(0));
     m.interact.mockResolvedValue(null);
     await renderScreen();
-    expect(await screen.findByText('Você usou suas curtidas de hoje.')).toBeTruthy();
-    expect(screen.getByText('Elas voltam à meia-noite. Passar continua liberado.')).toBeTruthy();
+    expect(await screen.findByText('Você chegou ao limite de curtidas por hoje.')).toBeTruthy();
+    expect(screen.getByText('Volte amanhã. Passar continua liberado.')).toBeTruthy();
+    // D-34: a mensagem de limite não traz número nenhum
+    expect(screen.getByTestId('like-limit')).not.toHaveTextContent(/\d/);
     expect(screen.queryByTestId('like-quota')).toBeNull();
     const like = screen.getByRole('button', { name: 'Curtir' });
     expect(like.props.accessibilityState.disabled).toBe(true);
@@ -160,7 +166,7 @@ describe('Limite diário de curtidas (US-63)', () => {
     m.interact.mockRejectedValue(biz('daily_like_limit'));
     m.quota.mockResolvedValue(quota(0));
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
     expect(await screen.findByTestId('like-limit')).toBeTruthy();
     expect(screen.queryByText(/daily_like_limit/)).toBeNull();
@@ -174,7 +180,7 @@ describe('Erro neutro de elegibilidade', () => {
   it('"target not available" vira uma única mensagem pt-BR e o cartão sai', async () => {
     m.interact.mockRejectedValue({ message: 'target not available', code: '42501' });
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
     expect(await screen.findByText(UNAVAILABLE_MESSAGE)).toBeTruthy();
     expect(screen.queryByText(/target not available|amizade|raio/i)).toBeNull();
@@ -214,7 +220,7 @@ describe('Curtida com comentário recebida (US-65)', () => {
 describe('Curtir isto + comentário (US-64)', () => {
   async function openDetail() {
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByTestId('card-info'));
     return screen.findByRole('button', {
       name: 'Curtir a resposta: Um prato que eu cozinho bem de verdade:',
@@ -292,15 +298,12 @@ describe('Perfil detalhado: visibilidade (US-60, US-61)', () => {
     expect(screen.queryByText(/análise|oculto|modera/i)).toBeNull();
   });
 
-  it('ordem: foto 1 → resposta → foto 2 → intenção/campos', async () => {
+  it('D-34: fotos no carrossel → intenção/campos → resposta', async () => {
     await render(<ProfileDetail candidate={bia} onClose={jest.fn()} />);
     const order = screen
-      .getAllByLabelText(/^(Foto \d de Bia|Procura: casual)$/)
+      .getAllByLabelText(/^(Foto \d de 2|Procura: casual|Curtir a resposta.*)$/)
       .map((n) => n.props.accessibilityLabel as string);
-    expect(order).toEqual(['Foto 1 de Bia', 'Foto 2 de Bia', 'Procura: casual']);
-    // a resposta fica entre a foto 1 e a foto 2
-    const prompt = screen.getByTestId('public-prompt');
-    expect(prompt).toBeTruthy();
+    expect(order).toEqual(['Foto 1 de 2', 'Foto 2 de 2', 'Procura: casual']);
     expect(screen.getAllByTestId('public-prompt')).toHaveLength(1);
   });
 
@@ -338,6 +341,9 @@ describe('Perfil detalhado: visibilidade (US-60, US-61)', () => {
     expect(screen.getByRole('button', { name: 'Passar' }).props.accessibilityState.disabled).toBe(
       false,
     );
-    expect(screen.getByText(/Você usou suas curtidas de hoje/)).toBeTruthy();
+    expect(screen.getByTestId('detail-like-limit')).toHaveTextContent(
+      /Você chegou ao limite de curtidas por hoje\. Volte amanhã\. Passar continua liberado\./,
+    );
+    expect(screen.getByTestId('detail-like-limit')).not.toHaveTextContent(/\d/);
   });
 });

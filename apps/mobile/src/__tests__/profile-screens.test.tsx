@@ -62,10 +62,13 @@ jest.mock('@/lib/profile', () => ({
   loadActiveConsentRecords: jest.fn(),
   countBlocked: jest.fn(),
   saveAbout: jest.fn(),
+  loadMyBio: jest.fn(),
+  saveBio: jest.fn(),
 }));
 jest.mock('@/lib/profile-extras', () => ({
   loadMyExtras: jest.fn(),
   loadProfileCard: jest.fn(),
+  saveDetails: jest.fn(),
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth', () => ({ signOut: jest.fn().mockResolvedValue(undefined) }));
@@ -82,6 +85,22 @@ jest.mock('react-native-safe-area-context', () => {
 
 const ob = jest.mocked(onboarding);
 const pr = jest.mocked(profile);
+
+/** Extras vazios do servidor (tela única "Sobre você", D-34). */
+function emptyExtras() {
+  jest.mocked(loadMyExtras).mockResolvedValue({
+    intent: 'namoro_serio',
+    intent_confirm_needed: false,
+    details: {},
+    hidden_fields: [],
+    profession_hidden_by_moderation: false,
+    bio_hidden_by_moderation: false,
+    prompts: [],
+    intent_filter: [],
+    like_quota: { limit: 25, used: 0, remaining: 25, resets_at: '' },
+  });
+  pr.loadMyBio.mockResolvedValue('');
+}
 
 /** Confirma o botão destrutivo do próximo Alert. */
 function confirmNextAlert(label: string) {
@@ -141,6 +160,39 @@ describe('Perfil próprio (UX-3)', () => {
     expect(screen.queryByRole('button', { name: /Denunciar/ })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Fechar perfil' }));
     expect(screen.queryByText(/Assim as pessoas veem/)).toBeNull();
+  });
+
+  it('D-34: "Sobre você" e "Mais sobre você" viram um atalho só, para a tela única', async () => {
+    await render(<ProfileScreen />);
+    await screen.findByText('Pessoa Teste, 29');
+    expect(screen.queryByRole('button', { name: /^Mais sobre você/ })).toBeNull();
+    const rows = screen.getAllByRole('button', { name: /^Sobre você\./ });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.props.accessibilityLabel).toMatch(/descrição.*estilo de vida.*profissão/);
+    await fireEvent.press(rows[0]!);
+    expect(mockPush).toHaveBeenCalledWith('/edit/about');
+    expect(mockPush).not.toHaveBeenCalledWith('/edit/details');
+  });
+
+  it('D-34: bio em análise não aparece na pré-visualização ("Sobre mim" some)', async () => {
+    pr.loadOwnSummary.mockResolvedValue({
+      profileId: 'u-sintetico',
+      displayName: 'Pessoa Teste',
+      bio: 'Bio sintética em análise',
+      age: 29,
+      photoPaths: [],
+      radiusKm: 10,
+    });
+    emptyExtras();
+    const extras = await jest.mocked(loadMyExtras)();
+    jest.mocked(loadMyExtras).mockResolvedValue({ ...extras, bio_hidden_by_moderation: true });
+    await render(<ProfileScreen />);
+    await screen.findByText('Pessoa Teste, 29');
+    await waitFor(() => expect(loadMyExtras).toHaveBeenCalled());
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver como os outros me veem' }));
+    expect(await screen.findByText(/Assim as pessoas veem seu perfil/)).toBeTruthy();
+    expect(screen.queryByText('Bio sintética em análise')).toBeNull();
+    expect(screen.queryByText('Sobre mim')).toBeNull();
   });
 
   it('erro ao carregar vira mensagem, sem quebrar a tela', async () => {
@@ -323,6 +375,7 @@ describe('Edição: sobre você (gênero exige consentimento)', () => {
   beforeEach(() => {
     pr.saveAbout.mockResolvedValue();
     ob.grantConsents.mockResolvedValue();
+    emptyExtras();
   });
 
   it('consentimento revogado: salva só nome e bairro', async () => {
@@ -586,6 +639,7 @@ describe('QA #27 P3', () => {
     let release: () => void = () => undefined;
     ob.grantConsents.mockReturnValue(new Promise<void>((r) => (release = r)));
     pr.saveAbout.mockResolvedValue();
+    emptyExtras();
     await render(<EditAboutScreen />);
     await fireEvent.press(
       await screen.findByLabelText('Autorizo o uso do meu gênero e preferência'),

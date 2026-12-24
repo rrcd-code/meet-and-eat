@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +6,7 @@ import type { Candidate, LikeTarget, LikeTargetKind } from '@/lib/discovery';
 import { INTENT_LABEL } from '@/lib/onboarding-rules';
 import { deriveProfileBlocks, reasonIcon } from '@/lib/profile-blocks';
 import {
+  bioText,
   BUSY_MESSAGE,
   detailChips,
   detailIcon,
@@ -18,15 +18,15 @@ import {
   normalizeText,
   type ActOutcome,
 } from '@/lib/profile-extras-rules';
-import { initials } from './Avatar';
 import { Button, IconButton } from './Button';
 import { ErrorText, Field } from './components';
 import { foodBlocks } from './FoodProfileBlocks';
 import { LikedMeBanner } from './LikedMeBanner';
+import { PhotoCarousel } from './PhotoCarousel';
 import { Sheet } from './Sheet';
 import { distanceLabel, usePhotoUrls } from './CandidateCard';
 import { ScoreBadge } from './ScoreBadge';
-import { colors, fonts, palette, radii, shadows, spacing, type } from './theme';
+import { colors, palette, radii, shadows, spacing, type } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 export interface ProfileDetailProps {
@@ -117,50 +117,9 @@ function LikeThis({
   );
 }
 
-function Photo({
-  uri,
-  name,
-  n,
-  onLike,
-  likeDisabled,
-}: {
-  uri: string | null | undefined;
-  name: string | null;
-  n: number;
-  onLike?: () => void;
-  likeDisabled?: boolean;
-}) {
-  return (
-    <View style={styles.photoWrap}>
-      <View
-        style={styles.photo}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`Foto ${n} de ${name ?? 'pessoa sem nome'}`}
-      >
-        {uri ? (
-          <Image
-            source={{ uri }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <Text style={styles.photoInitials}>{initials(name)}</Text>
-        )}
-      </View>
-      {onLike ? (
-        <View style={styles.photoLike}>
-          <LikeThis label={`Curtir a foto ${n}`} onPress={onLike} disabled={likeDisabled} />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 /**
- * Perfil detalhado (UX-2, M9-B): foto 1, respostas intercaladas com as fotos, intenção e campos
- * visíveis, motivos do score e blocos "em comum". Mostra só o que o servidor entrega a quem vê
+ * Perfil detalhado (UX-2, M9-B, D-34): fotos em carrossel horizontal → nome e idade → "Intenção e
+ * estilo de vida" → "Sobre mim" (fixos nessa ordem) → por que combinam → bloco food → respostas. Mostra só o que o servidor entrega a quem vê
  * (campos ocultos e conteúdo em análise nem chegam). Restrições alimentares e gênero nunca
  * aparecem (OQ-06/06b). Cada foto e resposta tem "Curtir isto" com comentário opcional (US-64).
  */
@@ -238,46 +197,50 @@ export function ProfileDetail({
     }
   }
 
-  const photoNode = (i: number) => {
+  const photoLike = (i: number) => {
     const id = photoIds[i];
+    if (!canLikeTarget || !id) return null;
     return (
-      <Photo
-        key={`photo-${i}`}
-        n={i + 1}
-        uri={urls[i]}
-        name={candidate.display_name}
-        likeDisabled={likeDisabled}
-        onLike={
-          canLikeTarget && id
-            ? () => startLike({ kind: 'foto', ref: id, label: `a foto ${i + 1}` })
-            : undefined
-        }
+      <LikeThis
+        label={`Curtir a foto ${i + 1}`}
+        disabled={likeDisabled}
+        onPress={() => startLike({ kind: 'foto', ref: id, label: `a foto ${i + 1}` })}
       />
     );
   };
 
-  // US-61: foto 1 → respostas intercaladas com as fotos → intenção e campos → motivos → em comum
-  const sections: ReactNode[] = [];
-  if (preview) {
-    sections.push(
-      <View key="preview" style={styles.previewNote}>
-        <Ionicons name="eye-outline" size={18} color={colors.text} />
-        <Text style={styles.whyText}>
-          {`${previewText(!!candidate.food)}${previewHint ? ` ${previewHint}` : ''}`}
-        </Text>
-      </View>,
+  // D-34: fixos logo abaixo do nome e da idade, nesta ordem
+  const fixed: ReactNode[] = [];
+  if (intent || chips.length > 0) {
+    fixed.push(
+      <Block key="details" title="Intenção e estilo de vida" icon="person-outline">
+        <View style={styles.tags}>
+          {intent ? (
+            <Tag
+              label={`Procura: ${INTENT_LABEL[intent].toLowerCase()}`}
+              icon={INTENT_ICON[intent]}
+            />
+          ) : null}
+          {chips.map((c) => (
+            <Tag key={c.key} label={c.label} icon={detailIcon(c.key)} />
+          ))}
+        </View>
+      </Block>,
     );
   }
-  if (!preview && likesExhausted) {
-    sections.push(
-      <View key="limit" style={styles.previewNote} accessible>
-        <Ionicons name="time-outline" size={18} color={colors.text} />
-        <Text style={styles.whyText}>{`${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`}</Text>
+  // o servidor só entrega a bio liberada (feed: bio_hidden_at nulo); vazia = sem bloco
+  const bio = bioText(candidate.bio);
+  if (bio) {
+    fixed.push(
+      <View key="bio" testID="profile-bio">
+        <Block title="Sobre mim" icon="chatbubble-ellipses-outline">
+          <Text style={styles.body}>{bio}</Text>
+        </Block>
       </View>,
     );
   }
 
-  const content: ReactNode[] = [];
+  const content: ReactNode[] = [...fixed];
   if (candidate.liked_me && !preview) {
     content.push(
       <LikedMeBanner
@@ -288,11 +251,19 @@ export function ProfileDetail({
       />,
     );
   }
-  sections.forEach((s) => content.push(s));
-
-  let photo = 1;
-  prompts.forEach((p, i) => {
+  if (!preview && likesExhausted) {
     content.push(
+      <View key="limit" style={styles.previewNote} accessible testID="detail-like-limit">
+        <Ionicons name="time-outline" size={18} color={colors.text} />
+        <Text style={styles.whyText}>{`${LIMIT_REACHED_TITLE} ${LIMIT_REACHED_TEXT}`}</Text>
+      </View>,
+    );
+  }
+
+  const rest: ReactNode[] = [];
+  const promptNodes: ReactNode[] = [];
+  prompts.forEach((p) => {
+    promptNodes.push(
       <View key={`prompt-${p.id}`} style={styles.block} testID="public-prompt">
         <View style={styles.promptHead}>
           <Text style={styles.blockTitle}>{p.prompt}</Text>
@@ -310,37 +281,8 @@ export function ProfileDetail({
         <Text style={styles.promptAnswer}>{p.answer}</Text>
       </View>,
     );
-    if (i < prompts.length && photo < candidate.photo_paths.length) {
-      content.push(photoNode(photo));
-      photo += 1;
-    }
   });
 
-  const rest: ReactNode[] = [];
-  if (candidate.bio) {
-    rest.push(
-      <Block key="bio" title="Sobre" icon="chatbubble-ellipses-outline">
-        <Text style={styles.body}>{candidate.bio}</Text>
-      </Block>,
-    );
-  }
-  if (intent || chips.length > 0) {
-    rest.push(
-      <Block key="details" title="Intenção e estilo de vida" icon="person-outline">
-        <View style={styles.tags}>
-          {intent ? (
-            <Tag
-              label={`Procura: ${INTENT_LABEL[intent].toLowerCase()}`}
-              icon={INTENT_ICON[intent]}
-            />
-          ) : null}
-          {chips.map((c) => (
-            <Tag key={c.key} label={c.label} icon={detailIcon(c.key)} />
-          ))}
-        </View>
-      </Block>,
-    );
-  }
   if (candidate.reasons.length > 0) {
     rest.push(
       <View key="why" style={styles.why}>
@@ -407,15 +349,9 @@ export function ProfileDetail({
       );
   }
 
-  // fotos que sobraram: uma a cada dois blocos, depois o resto no fim
-  rest.forEach((s, i) => {
-    content.push(s);
-    if (i % 2 === 1 && photo < candidate.photo_paths.length) {
-      content.push(photoNode(photo));
-      photo += 1;
-    }
-  });
-  for (; photo < candidate.photo_paths.length; photo += 1) content.push(photoNode(photo));
+  // depois dos fixos: por que combinam → bloco food → respostas (as fotos ficam no carrossel)
+  rest.forEach((r) => content.push(r));
+  promptNodes.forEach((r) => content.push(r));
 
   const showActions = !preview && !!onPass && !!onLike;
 
@@ -438,7 +374,20 @@ export function ProfileDetail({
           )}
         </View>
         <ScrollView contentContainerStyle={styles.scroll}>
-          {photoNode(0)}
+          {preview ? (
+            <View style={styles.previewNote}>
+              <Ionicons name="eye-outline" size={18} color={colors.text} />
+              <Text style={styles.whyText}>
+                {`${previewText(!!candidate.food)}${previewHint ? ` ${previewHint}` : ''}`}
+              </Text>
+            </View>
+          ) : null}
+          <PhotoCarousel
+            photos={candidate.photo_paths.map((_, i) => ({ uri: urls[i] }))}
+            name={candidate.display_name}
+            renderOverlay={canLikeTarget ? photoLike : undefined}
+            horizontalInset={spacing.md}
+          />
           <View style={styles.identity}>
             <View style={styles.nameRow}>
               <Text accessibilityRole="header" style={styles.name}>
@@ -450,12 +399,6 @@ export function ProfileDetail({
               <View style={styles.meta}>
                 <Ionicons name="location-outline" size={16} color={colors.muted} />
                 <Text style={styles.muted}>{distance}</Text>
-              </View>
-            ) : null}
-            {intent ? (
-              <View style={styles.meta}>
-                <Ionicons name={INTENT_ICON[intent]} size={16} color={colors.muted} />
-                <Text style={styles.muted}>{INTENT_LABEL[intent]}</Text>
               </View>
             ) : null}
           </View>
@@ -539,21 +482,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl * 2, gap: spacing.md },
-  photoWrap: { position: 'relative' },
-  photoLike: { position: 'absolute', right: spacing.sm, bottom: spacing.sm },
   promptHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   promptAnswer: { ...type.heading, color: colors.text },
   counter: { ...type.caption, color: colors.muted, alignSelf: 'flex-end' },
   counterOver: { color: colors.error },
-  photo: {
-    aspectRatio: 4 / 5,
-    borderRadius: radii.xl,
-    overflow: 'hidden',
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoInitials: { fontFamily: fonts.display, fontSize: 96, lineHeight: 108, color: colors.brand },
   identity: { gap: spacing.xs, paddingHorizontal: spacing.xs },
   nameRow: {
     flexDirection: 'row',

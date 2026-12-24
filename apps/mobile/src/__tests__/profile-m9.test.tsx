@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import DetailsStep from '@/app/(onboarding)/details';
 import PromptsStep from '@/app/(onboarding)/prompts';
-import EditDetailsScreen from '@/app/edit/details';
+import EditAboutScreen from '@/app/edit/about';
+import * as onboarding from '@/lib/onboarding';
+import * as profile from '@/lib/profile';
 import * as extras from '@/lib/profile-extras';
 import type { MyProfileExtras, MyPromptAnswer } from '@/lib/profile-extras';
 import { IntentConfirm } from '@/ui/IntentConfirm';
@@ -28,6 +30,16 @@ jest.mock('@/lib/profile-extras', () => ({
   confirmIntent: jest.fn(),
   dismissIntentConfirm: jest.fn(),
 }));
+jest.mock('@/lib/profile', () => ({
+  loadMyBio: jest.fn(),
+  saveBio: jest.fn(),
+  saveAbout: jest.fn(),
+}));
+jest.mock('@/lib/onboarding', () => ({
+  loadSavedBasics: jest.fn(),
+  activeConsents: jest.fn(),
+  grantConsents: jest.fn(),
+}));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
@@ -35,6 +47,8 @@ jest.mock('react-native-safe-area-context', () => {
 });
 
 const ex = jest.mocked(extras);
+const pr = jest.mocked(profile);
+const ob = jest.mocked(onboarding);
 const biz = (message: string) => Object.assign(new Error(message), { code: 'P0001' });
 
 const catalog = [
@@ -71,6 +85,16 @@ beforeEach(() => {
   for (const fn of Object.values(ex)) if (jest.isMockFunction(fn)) fn.mockReset();
   ex.loadPromptCatalog.mockResolvedValue(catalog);
   ex.loadMyExtras.mockResolvedValue(base());
+  pr.loadMyBio.mockResolvedValue('');
+  pr.saveBio.mockResolvedValue();
+  pr.saveAbout.mockResolvedValue();
+  ob.loadSavedBasics.mockResolvedValue({
+    displayName: 'Pessoa Teste',
+    gender: 'mulher',
+    seeking: ['homem'],
+    neighborhood: '',
+  });
+  ob.activeConsents.mockResolvedValue(['genero_preferencia']);
 });
 
 describe('Passo de respostas do perfil (US-52)', () => {
@@ -230,7 +254,7 @@ describe('Mais sobre você (US-56..US-60)', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('edição: carrega o salvo, profissão em análise aparece só como "Em análise"', async () => {
+  it('edição (tela única "Sobre você", D-34): carrega o salvo, profissão em análise só como "Em análise"', async () => {
     ex.loadMyExtras.mockResolvedValue(
       base({
         details: { profession: 'Sommelier', education: 'superior' },
@@ -239,7 +263,7 @@ describe('Mais sobre você (US-56..US-60)', () => {
       }),
     );
     ex.saveDetails.mockResolvedValue();
-    await render(<EditDetailsScreen />);
+    await render(<EditAboutScreen />);
     expect((await screen.findByLabelText('Profissão')).props.value).toBe('Sommelier');
     expect(screen.getByLabelText(IN_REVIEW_TEXT)).toBeTruthy();
     expect(screen.getByLabelText('Mostrar escolaridade no perfil').props.value).toBe(false);

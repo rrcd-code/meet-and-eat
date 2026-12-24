@@ -168,6 +168,19 @@ Raspagem e enumeração de perfis: limite do feed (já existe) e card só para q
 - **US-86:** cada campo tem "Mostrar no perfil". Desligar → some no próximo carregamento do outro (pgTAP + Jest).
 - **US-87:** nenhum dado novo chega a restaurante ou operador (pgTAP com papel de operador).
 
+### 2.8 Ajustes do perfil pedidos pelo dono (D-34, PR M11-U1)
+
+**Pedido do dono (2026-12-23 20:37, CONFIRMADO; texto literal na DECISIONS-M0 D-34):** intenção e estilo de vida fixos abaixo do nome e da idade; descrição pessoal de até 500 caracteres logo depois; o número de curtidas do dia vira métrica interna, fora da tela; "Sobre você" e "Mais sobre você" juntos; fotos passando para o lado.
+
+Desenho (PROPOSTA, DECISION-LOG D34-01..06; só app, sem migração):
+
+- Perfil detalhado (Descobrir e pré-visualização): fotos em carrossel horizontal → nome e idade → **Intenção e estilo de vida** → **Sobre mim** (`bio`; vazia ou em análise não aparece) → por que combinam → bloco food → respostas.
+- Descrição: até 500 caracteres com contador, no passo opcional do cadastro e na tela "Sobre você". O servidor já normaliza, recusa contatos e manda para revisão.
+- Curtidas: nenhum contador. No limite aparece só "Você chegou ao limite de curtidas por hoje. Volte amanhã. Passar continua liberado." O limite de 25/dia segue no servidor.
+- Uma tela "Sobre você" (`/edit/about`) com todos os campos das duas. `/edit/details` redireciona para ela.
+- Carrossel: "Foto N de T", pontos como botões para o TalkBack, sem animação com "Remover animações". Entra na sessão de aparelho (T-22).
+- OPEN QUESTION D34-06: o card do match (`get_profile_card`) não traz a bio. Se o perfil completo for aberto depois do match, precisa de um PR de banco.
+
 ### 2.7 OPEN QUESTIONS do perfil
 
 - ~~OQ-M11-07~~ **Respondida (D-26):** mostrar, desligada até a pessoa ligar.
@@ -210,6 +223,7 @@ Preparação: Expo Go atualizado; TalkBack (Configurações → Acessibilidade);
 | T-19 | Jornada M3 completa: onboarding → descoberta → match → chat → exclusão | Gate M3 |
 | T-20 | (depois do M11-C2) TalkBack lê "em comum" nas cozinhas e estilos do perfil | US-83 |
 | T-21 | (depois do M11-J) Jogo na conversa: botão ao lado do campo, card na ordem, responder no card, revelação, TalkBack e fonte 200% | US-88..92 |
+| T-22 | (depois do M11-U1) Perfil: carrossel de fotos deslizando e pelos pontos com TalkBack, "Remover animações", ordem intenção → "Sobre mim", contador da descrição, nenhum número de curtidas | D-34 |
 
 Resultado: relatório `docs/REPORTS/M11-APARELHO.md` com PASS/FAIL por item. Cada FAIL vira um item no backlog com P0–P3. Isso fecha (ou não) os gates M2, M3, M7–M10 do app. Painel no navegador (M4, M5, M8) fica numa sessão à parte.
 
@@ -249,6 +263,7 @@ Complementa `docs/M6/PRONTO-PARA-PUBLICAR.md` (P-01..P-10) e `docs/M6/RUNBOOK-PU
 | M11-P1 | Banco + Edge Function `push-dispatch` (FCM simulado nos testes), pgTAP + testes Deno | D-26, D-32 | QA + Gatekeeper; nenhum segredo no diff |
 | M11-P2 | App: `expo-notifications`, opt-in, preferências, proteção no Expo Go, `app.config.ts` + política/segurança de dados (L-26) | P1, D-26, contas Firebase e Expo criadas pelo usuário | QA no dev build + TalkBack |
 | M11-R | Runbook da publicação paga (docs) | — | QA + Gatekeeper |
+| M11-U1 | Ajustes do perfil (D-34): ordem fixa, "Sobre mim", sem contador de curtidas, tela única "Sobre você", carrossel de fotos. Só app, sem migração | D-34 | QA + Gatekeeper; Jest; T-22 no aparelho |
 | M11-J | Jogo dentro da conversa (D-27, seção 8): só app; o `get_icebreaker_games` já devolve `created_at`/`revealed_at`. Sem migração (D-28: o card fica no lugar) | M11-0 aprovado | QA + Gatekeeper; Jest de linha do tempo e vazamento; T-21 no aparelho |
 
 **Trava de implantação (QA53-1):** a migração do M11-C1 (`20261223040000_m11c1_profile_food.sql`) **não pode ser aplicada em nenhum ambiente hospedado** (Supabase Cloud ou outro com contas reais) antes de o M11-C2 e o M11-C3 estarem prontos para sair junto, com o aviso do cadastro (D-28/D-29), o "Mostrar no perfil" no app e a política com a L-40. Sem isso, contas novas exporiam cozinhas, estilos e agenda em comum pela RPC sem aviso nem controle na tela. Sem o M11-C3 (D-30), os motivos do score revelariam cozinha, estilo, preço e horário mesmo com o campo oculto. C1, C2 e C3 sobem juntos (mesmo `supabase db push` e mesmo build) (GK55-2).
