@@ -155,13 +155,12 @@ Não aparece em Matches, na tela do match nem no chat (hoje nenhuma delas exibe 
 - **Rótulo público do dono:** sempre `foodIdentity(get_profile_card(self).food)`, o mesmo da pré-visualização e o que os outros veem quando a conta está ativa. O perfil próprio carrega o card ao ganhar foco (uma chamada a mais). Nunca há rótulo calculado a partir de `food_profiles` (dados privados).
 - **Estado de cada campo** (helper `foodIdentityFieldStates(food)` no shared, só usado no perfil próprio): `cuisines` ∈ {**oculto** = chave ausente no card; **vazio** = presente com `null` ou `[]` (os itens escolhidos saíram do catálogo ativo — a pessoa tinha ao menos 3 no cadastro); **ok** = ao menos uma cozinha}. `outing_styles` ∈ {**oculto**; **vazio**; **não mapeado** = só estilos fora de `S_k`; **ok** = `S_k` não vazio}. A função do rótulo continua tratando ausente = `null` = `[]` (M13-17); só este helper distingue, e só para o dono.
 
-**Textos (lista fechada, PROPOSTA, PENDENTE DE APROVAÇÃO do dono):**
+**Textos (lista fechada, PROPOSTA, PENDENTE DE APROVAÇÃO do dono).** O antigo H-inativo saiu (QA62-8): o estado que ele cobria não acontece no app.
 
 | ID | Texto |
 | -- | ----- |
 | H-parcial | É assim que os outros veem. |
 | H-nulo | Sua identidade gastronômica não aparece para ninguém agora. |
-| H-inativo | Seu perfil não aparece para outras pessoas agora. Quando aparecer, este é o rótulo que elas veem. |
 | F-c-oculto | Suas cozinhas estão ocultas em Perfil > O que aparece no perfil. |
 | F-c-vazio | As cozinhas que você escolheu saíram da lista do app. Escolha de novo para elas contarem. |
 | F-s-oculto | Seu estilo de saída está oculto em Perfil > O que aparece no perfil. |
@@ -169,16 +168,16 @@ Não aparece em Matches, na tela do match nem no chat (hoje nenhuma delas exibe 
 | F-s-nao-mapeado | Os estilos de saída que você escolheu ainda não fazem parte da identidade gastronômica. |
 | E-falha | Não deu para carregar sua identidade gastronômica. (+ botão "Tentar de novo") |
 
-**Tabela de estados (conta ativa).** O aviso = cabeçalho + frase de cada campo que não está ok, na ordem cozinhas → estilos.
+**Tabela de estados** (a conta é sempre ativa aqui, ver "Conta não ativa" abaixo). O aviso = cabeçalho + frase de cada campo que não está ok, na ordem cozinhas → estilos. **"Por que este rótulo?" aparece em toda célula com rótulo** (as 6 primeiras), inclusive as parciais; a explicação usa a fonte `cuisines` ou `styles` da §3.8 (QA62-10, M13-14). Nas 6 células com `null` não há botão.
 
 | `cuisines` | `outing_styles` | Resultado | O que aparece |
 | ---------- | --------------- | --------- | ------------- |
 | ok | ok | rótulo, `both` | rótulo + "Por que este rótulo?" (sem aviso) |
-| ok | oculto | rótulo, `cuisines` | rótulo + H-parcial + F-s-oculto |
-| ok | vazio | rótulo, `cuisines` | rótulo + H-parcial + F-s-vazio |
-| ok | não mapeado | rótulo, `cuisines` | rótulo + H-parcial + F-s-nao-mapeado |
-| oculto | ok | rótulo, `styles` | rótulo + H-parcial + F-c-oculto |
-| vazio | ok | rótulo, `styles` | rótulo + H-parcial + F-c-vazio |
+| ok | oculto | rótulo, `cuisines` | rótulo + "Por que este rótulo?" + H-parcial + F-s-oculto |
+| ok | vazio | rótulo, `cuisines` | rótulo + "Por que este rótulo?" + H-parcial + F-s-vazio |
+| ok | não mapeado | rótulo, `cuisines` | rótulo + "Por que este rótulo?" + H-parcial + F-s-nao-mapeado |
+| oculto | ok | rótulo, `styles` | rótulo + "Por que este rótulo?" + H-parcial + F-c-oculto |
+| vazio | ok | rótulo, `styles` | rótulo + "Por que este rótulo?" + H-parcial + F-c-vazio |
 | oculto | oculto | `null` | H-nulo + F-c-oculto + F-s-oculto |
 | oculto | vazio | `null` | H-nulo + F-c-oculto + F-s-vazio |
 | oculto | não mapeado | `null` | H-nulo + F-c-oculto + F-s-nao-mapeado |
@@ -191,9 +190,10 @@ Toda frase é verdadeira na célula em que aparece: "oculto" só quando a chave 
 **Outros estados (QA62-3):**
 
 - **Carregando** (primeira carga ao ganhar foco): a área da identidade fica vazia, sem texto e sem aviso, até a resposta chegar. Nenhum aviso de rótulo nulo antes da resposta (sem *flash*).
+- **Recarga em andamento depois de um sucesso** (QA62-9): **o rótulo, o botão e o aviso anteriores continuam visíveis** até a resposta chegar; então a tela passa ao novo estado da tabela (ou ao E-falha, se falhar). Motivo: esvaziar a área a cada volta de foco faria o conteúdo piscar e tiraria o TalkBack do lugar; o estado anterior fica na tela só durante a chamada, e a resposta (ou a falha) o substitui, então nenhum rótulo antigo permanece depois que se sabe o resultado. Sem texto novo de carregamento.
 - **Falha na primeira carga:** só E-falha. Sem rótulo, sem aviso, sem plano B privado.
-- **Falha num recarregamento depois de um sucesso:** **troca pelo E-falha** (não mantém o último rótulo). Motivo: as entradas mudam em outras telas (gostos, "O que aparece no perfil") que devolvem o foco para cá; manter o rótulo antigo com "É assim que os outros veem" poderia afirmar algo que já não é verdade. Alternativa recusada: manter o último rótulo com um aviso discreto, porque a frase de cabeçalho continuaria podendo ser falsa.
-- **Conta não ativa** (`suspended`/`banned`, que ainda abrem o app): `private.profile_food_block` só exige `status = 'active'` quando quem vê **não** é o dono (m11c3, linhas 162–166). Então **o dono vê o rótulo e os outros não veem nada** (o perfil nem aparece). Sem mudança no banco. O perfil próprio mostra o rótulo com **H-inativo** no lugar de H-parcial (as frases de campo continuam valendo); com rótulo nulo, H-nulo continua verdadeiro. O status vem do que o perfil próprio já lê da própria conta (**HIPÓTESE** a confirmar pelo dev; senão, leitura da própria linha de `profiles`, que a RLS já permite). A pré-visualização segue a mesma regra.
+- **Falha num recarregamento depois de um sucesso:** **troca pelo E-falha** (o rótulo anterior, mantido durante a chamada, sai). Motivo: as entradas mudam em outras telas (gostos, "O que aparece no perfil") que devolvem o foco para cá; manter o rótulo antigo com "É assim que os outros veem" poderia afirmar algo que já não é verdade. Alternativa recusada: manter o último rótulo com um aviso discreto, porque a frase de cabeçalho continuaria podendo ser falsa.
+- **Conta não ativa: estado inalcançável (QA62-8).** O perfil próprio e a pré-visualização ficam em `(tabs)`, que só abre com `status === 'active'` (guarda `Stack.Protected` em `apps/mobile/src/app/_layout.tsx`); `suspended`, `underage` e `deleted` vão para a tela `blocked`, e `pending_onboarding` para o cadastro. `banned` não existe no app (`ProfileStatus` em `apps/mobile/src/lib/auth.ts`). Por isso não há texto nem critério para este caso. O `private.profile_food_block` não confere o status quando quem vê é o próprio dono (m11c3, linhas 162–166), mas isso não chega à interface. **Dependência:** se a guarda de `_layout.tsx` mudar e `(tabs)` passar a abrir com outra situação, este estado precisa ser especificado de novo antes.
 - **Alternativa recusada (b):** calcular um rótulo privado a partir de `food_profiles` cruzado com o catálogo ativo (`loadCatalog`, `active = true`). Recusada porque cria uma segunda fonte de dados, pode divergir do rótulo público (item desativado, ordem de versões) e mostraria ao dono um rótulo que ninguém vê.
 
 ### 3.8 Explicação — lista fechada versionada (PROPOSTA, GK62-2/GK62-3)
@@ -271,12 +271,12 @@ foodIdentity(food: Pick<ProfileFood, 'cuisines' | 'outing_styles'> | null | unde
 | M13-11 | O rótulo usa só dados presentes no bloco `food` entregue ao mesmo visualizador; revisão do Gatekeeper confirma que nenhuma nova coluna ou RPC expõe dado. | PROPOSTA |
 | M13-12 | Item de catálogo desativado não conta (já sai do bloco, M11C3-01); cozinha sem família conta para `b` e não para a tendência. | PROPOSTA |
 | M13-13 | Depois de editar cozinhas, estilos ou "O que aparece no perfil", o rótulo muda na próxima carga do perfil, do card e do feed (paridade com US-10). | PROPOSTA |
-| M13-14 | O perfil próprio mostra o rótulo público e "Por que este rótulo?" com a explicação dos modelos da §3.8; sem rótulo, só os avisos em texto da tabela de estados da §3.7.1. | PROPOSTA |
+| M13-14 | O perfil próprio mostra o rótulo público e "Por que este rótulo?" (em toda célula com rótulo, inclusive as parciais) com a explicação dos modelos da §3.8; sem rótulo, só os avisos em texto da tabela de estados da §3.7.1. | PROPOSTA |
 | M13-15 | O rótulo não aparece em Matches, na tela do match, no chat, no painel do restaurante, em push, na tela bloqueada nem em e-mail. | PROPOSTA |
 | M13-16 | O rótulo não muda score, motivos, selo nem ordem do Descobrir: zero diff em `supabase/` e pgTAP 18/19 inalterados (critério do Gatekeeper). | PROPOSTA |
 | M13-17 | Ausente, `null` e `[]` em `cuisines`/`outing_styles` dão o mesmo resultado; duplicatas e chaves desconhecidas são toleradas (§3.2, A-3). | PROPOSTA |
 | M13-18 | `FOOD_IDENTITY_RULES_VERSION = 1` exportado do shared; a função devolve só chaves; o mapa de textos do app é exaustivo e o `tsc` falha se faltar texto (§3.9.1). | PROPOSTA |
-| M13-19 | Perfil próprio: rótulo vindo de `get_profile_card(self)`; as 12 células da tabela de estados da §3.7.1 mostram exatamente o indicado; carregando = vazio sem aviso; falha (primeira carga ou recarga) = só E-falha; conta não ativa = rótulo com H-inativo; nenhum cálculo a partir de `food_profiles`. | PROPOSTA |
+| M13-19 | Perfil próprio: rótulo vindo de `get_profile_card(self)`; as 12 células da tabela de estados da §3.7.1 mostram exatamente o indicado; carregando = vazio sem aviso; recarga em andamento mantém o estado anterior até a resposta; falha (primeira carga ou recarga) = só E-falha; botão "Por que este rótulo?" em toda célula com rótulo; nenhum cálculo a partir de `food_profiles`. | PROPOSTA |
 | M13-20 | O aviso do cadastro (`SIGNUP_VISIBILITY_NOTICE`) é igual, caractere por caractere, ao texto da §5.1; as dicas de "Mostrar no perfil" de cozinhas e estilo e a nota da tela usam os textos da §5.1. | Aviso do cadastro **CONFIRMADO (D38-02)**; dicas e nota PROPOSTA (não mostradas ao dono) |
 | M13-21 | Estilo desconhecido fica fora de `S_k`; com `C` vazio e `S_k` vazio o resultado é `null`; família vencedora com 0 chaves → sem tendência; comparação de chaves exata (§3.2, §3.3, §3.5). | Regra do estilo desconhecido **CONFIRMADA (D38-03)**; resto PROPOSTA |
 | M13-22 | "Por que este rótulo?" existe só no perfil aberto, na pré-visualização e no perfil próprio; abre em linha, com `expanded`, e o foco fica no botão ao abrir e ao fechar; a fonte usa o modelo de `basis` (§3.8). | PROPOSTA |
@@ -305,7 +305,7 @@ foodIdentity(food: Pick<ProfileFood, 'cuisines' | 'outing_styles'> | null | unde
 - `ProfileDetail`: `getByLabelText` exato com a string `a11y` (M13-A1);
 - explicação: "esta pessoa mostra" para outra pessoa e "você mostra" no próprio; nenhum "curte"; variantes com e sem empate (M13-03);
 - `SIGNUP_VISIBILITY_NOTICE` igual ao texto da §5.1 (M13-20);
-- perfil próprio: as 12 células da §3.7.1, carregando sem aviso, falha na primeira carga, falha na recarga depois de sucesso (troca pelo E-falha), conta não ativa com H-inativo, e nenhuma leitura de `food_profiles` (M13-19);
+- perfil próprio: as 12 células da §3.7.1, carregando sem aviso, falha na primeira carga, recarga em andamento depois de sucesso mantém rótulo, botão e aviso anteriores até a resposta, falha na recarga troca pelo E-falha, botão presente nas 6 células com rótulo e ausente nas 6 com `null`, e nenhuma leitura de `food_profiles` (M13-19);
 - Matches, tela do match e chat não renderizam o rótulo (M13-15);
 - mock do feed com dois visualizadores (flags `common` diferentes) dá o mesmo texto (M13-09);
 - indicadores de acessibilidade da §6 (coluna "jest").
