@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { FoodCatalogItem, ProfileFood } from '@meet-and-eat/shared';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';

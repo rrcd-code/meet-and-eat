@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 import { timelineStepLabel, type TimelineStep, type TimelineStatus } from '@/lib/plans-rules';
 import type { IconName } from './Button';

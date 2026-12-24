@@ -1,7 +1,7 @@
 // D20-03: prato opcional na surpresa de comida. Lista os itens do cardápio do restaurante da reserva pela mesma
 // RPC da tela de cardápio (`get_restaurant_menu`: só itens disponíveis e não ocultos) e agrupa como ela
 // (`groupMenu`). Escolha única, com "Sem prato" como primeira opção. O servidor confere de novo (`invalid_item`).
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { loadRestaurantMenu } from '@/lib/menu';
