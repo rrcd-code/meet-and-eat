@@ -44,8 +44,10 @@ export const FAMILY_TEXT: Record<FamilyKey, string> = {
 
 /**
  * §3.5, texto da chave (1 chave na família vencedora). CONFIRMADO por extensão na D38-01, com
- * ressalva (GK62-11): o dono viu exemplos ("japonesa", "italiana", "vegana", "de churrascaria",
- * "uma cozinha específica"), não a lista um a um; reconfirmar na demonstração no aparelho.
+ * ressalva (GK62-11, GK63-2, QA63-6); a lista é a mesma da D-38, da D38-01 e do M13 §3.5.
+ * Mostrados ao dono: "japonesa", "italiana", "do mar", "vegana", "de churrascaria" e "doce".
+ * Não mostrados: "chinesa", "mexicana", "peruana", "portuguesa", "árabe", "de pizzaria",
+ * "vegetariana", "de hamburgueria" e "de petisco"; reconfirmar na demonstração no aparelho.
  */
 export const CUISINE_TEXT: Record<CuisineKey, string> = {
   japonesa: 'japonesa',

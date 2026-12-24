@@ -107,11 +107,11 @@ Tudo é gratuito.
   ```
   Alternativa: `corepack enable` (vem com o Node 22) e o pnpm usa a versão fixada no `package.json`.
 - **Docker Desktop** precisa do backend **WSL 2** ativado (o instalador oferece). Abra o Docker Desktop antes do `pnpm db:start` e espere ele ficar "running".
-- **Fim de linha (LF).** O repositório usa LF (`.editorconfig`) e o `pnpm format:check` falha em arquivos com CRLF. **Antes de clonar**, deixe o Git sem converter:
+- **Fim de linha (LF).** O repositório usa LF (`.editorconfig`) e o `pnpm format:check` falha em arquivos com CRLF. No Windows, clone já pedindo para o Git não converter. O `-c` vale só para este clone e não muda a configuração global do seu Git:
   ```powershell
-  git config --global core.autocrlf false
+  git clone -c core.autocrlf=false https://github.com/rrcd-code/meet-and-eat.git
   ```
-  Se você já clonou com CRLF e ainda não tem mudanças suas, o jeito mais simples é apagar a pasta e clonar de novo depois desse ajuste.
+  Se você já clonou com CRLF e ainda não tem mudanças suas, o jeito mais simples é apagar a pasta e clonar de novo com esse comando.
 - **Permissão de arquivo.** Se o `git status` mostrar arquivos alterados sem mudança de conteúdo, rode `git config core.filemode false` dentro do repositório.
 - **Firewall.** Na primeira vez que o Node/Expo e o Docker abrirem portas, o Windows pergunta se pode liberar: permita em **redes privadas**, senão o celular não alcança o computador.
 - **Pasta curta.** Clone numa pasta de caminho curto (por exemplo `C:\dev`) para evitar problemas com caminhos longos no `node_modules`.
@@ -127,13 +127,15 @@ git clone https://github.com/rrcd-code/meet-and-eat.git
 cd meet-and-eat
 ```
 
+No Windows, troque a primeira linha por `git clone -c core.autocrlf=false https://github.com/rrcd-code/meet-and-eat.git` (abra **Dicas para Windows** em [Pré-requisitos](#pré-requisitos) para saber por quê).
+
 **O que você deve ver:** uma pasta `meet-and-eat` com `apps/`, `packages/`, `supabase/` e `docs/`.
 
 <details>
 <summary>Se der erro</summary>
 
 - `git: command not found` / `'git' não é reconhecido`: instale o Git e abra um terminal novo.
-- No Windows, se ainda não fez, configure `core.autocrlf false` (veja as [Dicas para Windows](#pré-requisitos)) e clone de novo.
+- No Windows, o `pnpm format:check` acusa CRLF: apague a pasta e clone de novo com `git clone -c core.autocrlf=false ...` (abra **Dicas para Windows** em [Pré-requisitos](#pré-requisitos)).
 
 </details>
 
@@ -144,6 +146,8 @@ pnpm install
 ```
 
 **O que você deve ver:** o pnpm instala os pacotes de todos os workspaces (`apps/mobile`, `apps/web`, `packages/shared`) e baixa o binário da Supabase CLI. No fim, `Done`.
+
+Também é normal aparecer uma caixa `Warning` com `Ignored build scripts: @parcel/watcher...` pedindo `pnpm approve-builds`. **Não precisa rodar o `approve-builds`**: o `@parcel/watcher` vem do Jest, que funciona sem esse script, e o CI passa com o mesmo aviso.
 
 <details>
 <summary>Se der erro</summary>
@@ -277,7 +281,7 @@ pnpm --filter @meet-and-eat/web dev
 > **Sem celular?** Abra um emulador no Android Studio, deixe `EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:54321` (no emulador, `10.0.2.2` é o seu computador) e rode `pnpm --filter @meet-and-eat/mobile android`.
 
 > [!NOTE]
-> No Expo Go o app funciona, mas **sem notificações push** (o Expo Go não tem push desde o SDK 53; isso exige um _development build_). O ícone e a tela de abertura também são os do Expo Go.
+> O app **ainda não tem notificações push** (o cliente de push fica para o M11-P2). Quando tiver, elas não vão funcionar no Expo Go, que não tem push no Android desde o SDK 53: vão exigir um _development build_. No Expo Go, o ícone e a tela de abertura também são os do Expo Go.
 
 <details>
 <summary>Se der erro</summary>
@@ -310,7 +314,7 @@ O seed cria contas **fictícias e sem senha**, todas no domínio reservado `.tes
 <details>
 <summary>Se der erro</summary>
 
-- Não chegou e-mail no Mailpit: confira se digitou o e-mail exatamente como na tabela. O `config.jsonc` limita os envios (`auth.rate_limit.email_sent`); se pedir código várias vezes seguidas, use o último que chegou (o código vale 1 hora, `otp_expiry`).
+- Não chegou e-mail no Mailpit: confira se digitou o e-mail exatamente como na tabela. No local, o `config.jsonc` aceita um novo código por e-mail a cada 1 segundo (`auth.email.max_frequency`) e até 30 tentativas de login a cada 5 minutos por IP (`auth.rate_limit.sign_in_sign_ups`). Se pedir o código várias vezes seguidas, use o último que chegou: ele vale 1 hora (`otp_expiry`).
 - A conta demo não existe ou ainda está com `@exemplo.com`: seu banco é anterior ao seed atual. Rode `pnpm db:reset`.
 - Quer outras receitas (gerente/funcionário, surpresa, moderação)? Estão em [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
@@ -348,7 +352,7 @@ Os modelos ficam em `supabase/templates/`. Depois de editar, reinicie o banco: `
 <details>
 <summary><strong>O <code>pnpm format:check</code> falha em arquivos que eu nem mexi (Windows)</strong></summary>
 
-Quase sempre é fim de linha CRLF. Veja "Fim de linha (LF)" nas [Dicas para Windows](#pré-requisitos).
+Quase sempre é fim de linha CRLF. Abra **Dicas para Windows** em [Pré-requisitos](#pré-requisitos) e veja "Fim de linha (LF)".
 
 </details>
 
@@ -362,7 +366,7 @@ Deixe `VITE_SUPABASE_URL=same-origin` no `apps/web/.env.local`: o Vite repassa `
 <details>
 <summary><strong>Como testar as Edge Functions localmente</strong></summary>
 
-O `pnpm db:start` já serve as funções em `http://127.0.0.1:54321/functions/v1/`. Para recarregar ao editar: `pnpm exec supabase functions serve`.
+O `pnpm db:start` já serve as funções em `http://127.0.0.1:54321/functions/v1/` e recarrega o código quando você edita um arquivo (`edge_runtime.policy: "per_worker"`).
 
 </details>
 
