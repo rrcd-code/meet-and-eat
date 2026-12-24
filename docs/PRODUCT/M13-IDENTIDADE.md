@@ -49,6 +49,13 @@ Calculado **só** a partir do bloco `food` que o visualizador recebe para aquele
 - `b` = número de itens em `C`.
 - Flags `common` são **ignoradas**: o rótulo é o mesmo para qualquer visualizador.
 
+**Normalização da entrada (PROPOSTA, Arquiteto A-3):**
+
+- Assinatura: `foodIdentity(food: Pick<ProfileFood, 'cuisines' | 'outing_styles'>)`. O tipo impede passar preço, horários, favoritos, gênero ou intenção (M13-04/08/10).
+- Chave ausente, `null` e `[]` valem o mesmo: conjunto vazio. `[]` acontece quando o campo está visível mas todos os itens foram desativados no catálogo.
+- Duplicatas são toleradas e contadas uma vez (`C` e `S` são conjuntos).
+- Chave desconhecida é tolerada: conta para `b` e não entra em família nenhuma (M13-12). Em `S`, estilo desconhecido não muda A2–A5 (só as chaves listadas nas condições contam).
+
 Não entram: favoritos (CONFIRMADO, D-33 e D37-02), faixa de preço (CONFIRMADO, D37-04), restrições alimentares (`dietary_private`, sensível, OQ-06b), gênero, "quero conhecer", intenção, agenda, bio, respostas, localização.
 
 ### 3.3 Arquétipo — lista fechada (PROPOSTA)
@@ -109,21 +116,39 @@ Sobre `C' = C \ {nordestina}`:
 
 Na linha 3, Asiática (2) empata com Mediterrânea (2) e Brasa e petisco (2); vence a de menor ordem.
 
-### 3.7 Onde aparece (PROPOSTA)
+### 3.7 Onde aparece (PROPOSTA; ajustado pelo Arquiteto, A-1)
 
-- Card do Descobrir: uma linha abaixo da linha de cozinhas (M11C2-01).
-- Perfil detalhado (Descobrir e card do match), no início do bloco food, antes das cozinhas.
-- Pré-visualização do próprio perfil ("como os outros veem"): igual ao que os outros veem.
-- Perfil próprio: o rótulo com "Por que este rótulo?" (§3.8). Se ninguém o vê (campos ocultos), mostra "Só você vê isto. Para aparecer no perfil, ligue cozinhas ou estilo em O que aparece no perfil."
-- Nunca no painel do restaurante, no admin (fora o que o admin já lê), em push ou na tela bloqueada.
+Só nestas quatro telas, que já recebem o bloco `food`:
+
+1. Cartão do Descobrir (`CandidateCard`, `get_discovery_feed`): uma linha abaixo da linha de cozinhas (M11C2-01).
+2. Perfil aberto do Descobrir (`ProfileDetail` a partir da linha do feed): no início do bloco food, antes das cozinhas.
+3. Pré-visualização do próprio perfil ("Ver como os outros me veem", `get_profile_card(self)`): igual ao que os outros veem.
+4. Perfil próprio (`(tabs)/profile.tsx`): ver §3.7.1.
+
+Não aparece em Matches, na tela do match nem no chat (hoje nenhuma delas exibe o bloco food; o chat recebe o bloco só para a curtida comentada e não o exibe). Mostrar ali é tela nova, fora do M13 (OQ-M13-04, §9). Também nunca no painel do restaurante, no admin (fora o que o admin já lê), em push, na tela bloqueada ou em e-mail.
+
+#### 3.7.1 Perfil próprio (PROPOSTA, Arquiteto A-2, opção (a))
+
+- **Rótulo público do dono:** sempre `foodIdentity(get_profile_card(self).food)`, idêntico ao da pré-visualização e ao que os outros veem. O perfil próprio carrega o card ao ganhar foco (uma chamada a mais).
+- **Com cozinhas e estilo ocultos** (o card vem sem os dois campos): **só texto, sem rótulo**: "Só você vê isto. Sua identidade gastronômica aparece quando cozinhas ou estilo estão ligados em O que aparece no perfil." Nenhum rótulo é calculado a partir dos dados privados.
+- **Com um dos dois oculto:** mostra o rótulo público com a frase "É assim que os outros veem. Ligue cozinhas e estilo para um rótulo completo."
+- **Alternativa recusada (b):** calcular um rótulo privado a partir de `food_profiles` cruzado com o catálogo ativo (`loadCatalog`, `active = true`). Recusada porque cria uma segunda fonte de dados, pode divergir do rótulo público (item desativado, ordem de versões) e mostraria ao dono um rótulo que ninguém vê, o que confunde sobre o que é público.
 
 ### 3.8 Explicação (PROPOSTA)
 
-"Por que este rótulo?" abre um texto montado pelas mesmas regras, citando só itens visíveis. Ex.: "Paladar boêmio: você escolheu boteco descontraído. Nordestino: você curte comida nordestina. Tendência japonesa: entre as outras cozinhas, japonesa veio primeiro no desempate." Para quem vê outra pessoa: "Calculado a partir das cozinhas e do estilo de saída que esta pessoa mostra no perfil."
+"Por que este rótulo?" abre um texto montado pelas mesmas regras, a partir do mesmo bloco `food` do rótulo, citando só itens visíveis. Ex. (perfil próprio): "Paladar boêmio: você mostra boteco descontraído. Nordestino: você mostra comida nordestina. Tendência japonesa: entre as outras cozinhas, japonesa veio primeiro no desempate." Para quem vê outra pessoa: "Calculado a partir das cozinhas e do estilo de saída que esta pessoa mostra no perfil."
 
-### 3.9 Implementação sugerida (PROPOSTA — a validar pelo Arquiteto)
+### 3.9 Implementação (PROPOSTA — validada pelo Arquiteto no PR #62, com A-1..A-4)
 
-Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regional, tendency } | null`, chaves, não textos), usada pelo app; textos num mapa do app. Sem migração: a entrada é o bloco `food` que já chega pela API. Testes unitários com todas as linhas de §3.3–3.6.
+Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regional, tendency } | null`), usada pelo app. Sem migração: a entrada é o bloco `food` que já chega pela API (`private.profile_food_block`, única fonte, usada por `get_discovery_feed`, `get_profile_card` e `report_user`). Zero diff em `supabase/`.
+
+#### 3.9.1 Versionamento das listas fechadas (PROPOSTA, Arquiteto A-4)
+
+- Em `packages/shared`: `FOOD_IDENTITY_RULES_VERSION = 1` e as tabelas de arquétipos (`A1`..`A7`) e famílias (`asiatica`, `latina`, `mediterranea`, `mar`, `verde`, `brasa_petisco`, `doce`) declaradas `as const`, com chaves estáveis. A função devolve **só chaves**, nunca texto.
+- No app (mobile): textos num `Record<ArchetypeKey | FamilyKey | CuisineKey, string>` completo; o `tsc` falha se faltar algum texto.
+- Qualquer mudança de regra, família, ordem de desempate ou texto exige PR com `FOOD_IDENTITY_RULES_VERSION` + 1, este documento atualizado e o snapshot dos testes atualizado.
+- Cozinha nova cadastrada pelo admin funciona sem PR (cai sem família, M13-12); colocá-la numa família exige PR com versão + 1.
+- **HIPÓTESE:** durante o beta, dois APKs com versões diferentes das regras podem mostrar rótulos diferentes para o mesmo perfil. Aceitável no teste fechado. Como o rótulo não é gravado (P-6), recalcular a partir da cópia de uma denúncia usa a versão atual, não a que a pessoa viu; isso deve ser dito ao moderador (nota no painel de moderação, fora do M13).
 
 ## 4. Critérios de aceite
 
@@ -142,9 +167,35 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 | M13-11 | O rótulo usa só dados presentes no bloco `food` entregue ao mesmo visualizador; revisão do Gatekeeper confirma que nenhuma nova coluna ou RPC expõe dado. | PROPOSTA |
 | M13-12 | Item de catálogo desativado não conta (já sai do bloco, M11C3-01); cozinha sem família conta para `b` e não para a tendência. | PROPOSTA |
 | M13-13 | Depois de editar cozinhas, estilos ou "O que aparece no perfil", o rótulo muda na próxima carga do perfil, do card e do feed (paridade com US-10). | PROPOSTA |
-| M13-14 | O perfil próprio mostra o rótulo e "Por que este rótulo?" com os itens que o geraram; com tudo oculto, mostra o aviso "Só você vê isto…" (§3.7). | PROPOSTA |
-| M13-15 | O rótulo não aparece no painel do restaurante, em push, na tela bloqueada nem em e-mail. | PROPOSTA |
-| M13-16 | O rótulo não muda score, motivos, selo nem ordem do Descobrir (compara feed antes/depois com pgTAP/teste do app inalterados). | PROPOSTA |
+| M13-14 | O perfil próprio mostra o rótulo público e "Por que este rótulo?" com os itens que o geraram; com tudo oculto, só o aviso em texto "Só você vê isto…" (§3.7.1). | PROPOSTA |
+| M13-15 | O rótulo não aparece em Matches, na tela do match, no chat, no painel do restaurante, em push, na tela bloqueada nem em e-mail. | PROPOSTA |
+| M13-16 | O rótulo não muda score, motivos, selo nem ordem do Descobrir: zero diff em `supabase/` e pgTAP 18/19 inalterados (critério do Gatekeeper). | PROPOSTA |
+| M13-17 | Ausente, `null` e `[]` em `cuisines`/`outing_styles` dão o mesmo resultado; duplicatas e chaves desconhecidas são toleradas (§3.2, A-3). | PROPOSTA |
+| M13-18 | `FOOD_IDENTITY_RULES_VERSION = 1` exportado do shared; a função devolve só chaves; o mapa de textos do app é exaustivo e o `tsc` falha se faltar texto (§3.9.1). | PROPOSTA |
+| M13-19 | Perfil próprio: rótulo vindo de `get_profile_card(self)`; com cozinhas e estilo ocultos, só o texto "Só você vê isto…", sem rótulo; nenhum cálculo a partir de `food_profiles` (§3.7.1). | PROPOSTA |
+
+### 4.1 Testes esperados (PROPOSTA, pedidos pelo Arquiteto)
+
+**shared (vitest):**
+- as 7 linhas da §3.6 (M13-01);
+- enumeração dos 128 subconjuntos de estilos com `C` vazio, `C` de 3 e `C` de 7 itens: a função é total e todo resultado pertence às listas fechadas (M13-03);
+- entrada embaralhada e com duplicatas dá o mesmo resultado (M13-02);
+- inverter as flags `common` não muda nada (M13-09);
+- ausente, `null` e `[]` equivalentes (M13-17);
+- chave desconhecida conta para `b` e fica sem tendência (M13-12);
+- os empates da §3.5;
+- `b` nas fronteiras 4/5 e 6/7;
+- com e sem `nordestina`, e o caso `C'` vazio.
+
+**mobile (jest):**
+- `CandidateCard` e `ProfileDetail` (feed e pré-visualização) com rótulo, sem rótulo e sem nenhum texto de lugar (M13-07);
+- `accessibilityLabel` com vírgula no lugar do "·" (M13-A1);
+- sem `numberOfLines` no rótulo (M13-A2);
+- perfil próprio conforme §3.7.1 (M13-19);
+- Matches, tela do match e chat não renderizam o rótulo (M13-15);
+- mock do feed com dois visualizadores (flags `common` diferentes) dá o mesmo texto (M13-09).
+
+**Banco:** zero diff em `supabase/`; pgTAP 18/19 inalterados (M13-11/16).
 
 ## 5. Privacidade
 
@@ -179,6 +230,8 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 
 - ML, IA, embeddings ou qualquer texto gerado; texto livre.
 - Rótulo do casal ou dependente de quem vê ("vocês dois são…").
+- Rótulo em Matches, na tela do match ou no chat (OQ-M13-04, para depois do M13).
+- Rótulo privado calculado a partir de `food_profiles` (alternativa (b) recusada, §3.7.1).
 - Favoritos e faixa de preço como entrada (CONFIRMADO, D37-02/D37-04); restrições, intenção, agenda e gênero como entrada (PROPOSTA).
 - Mudança no score, nos motivos, no selo ou na ordem do Descobrir; filtro ou busca por rótulo.
 - Selos, níveis, conquistas, compartilhamento externo (imagem/story).
@@ -196,5 +249,12 @@ Perguntas de múltipla escolha; respostas literais.
 | ~~OQ-M13-01~~ | Os restaurantes favoritos entram no cálculo do rótulo? | "Não, nunca (Recomendado)" | Favoritos fora, antes e depois do match (D37-02) |
 | ~~OQ-M13-02~~ | Botão "Mostrar no perfil" próprio ou seguir cozinhas e estilo? | "Segue cozinhas/estilo (Recomendado)" | Sem interruptor nem migração (D37-03) |
 | ~~OQ-M13-03~~ | A faixa de preço entra quando está visível? | "Não por enquanto (Recomendado)" | Preço fora no M13 (D37-04) |
+
+### OPEN QUESTION para depois do M13 (não precisa de resposta agora)
+
+**OQ-M13-04 — Mostrar o rótulo no match ou no chat?** Hoje Matches, a tela do match e o chat não exibem o bloco food, então seria tela nova, fora do M13 (Arquiteto A-1). Opções quando o tema voltar:
+- **A (recomendada):** só se for criada uma tela de perfil do match, usando o mesmo `get_profile_card` e as mesmas regras.
+- B: uma linha no cabeçalho do chat.
+- C: não mostrar fora do Descobrir.
 
 Continuam **PENDENTES DE APROVAÇÃO** do dono: o marco M13 (implementação) e os textos das listas fechadas (§3.3–3.5), que seguem PROPOSTA.
