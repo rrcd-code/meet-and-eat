@@ -117,6 +117,12 @@ Migração `supabase/migrations/20261224000000_m13c1_blocked_accounts.sql`, pgTA
 - **Item 3, exclusão pelo admin → M13-C1b (PR separado).** Precisa de uma Edge Function com service role para apagar Storage e Auth, como a `delete-account`, e depende do item 4.
 - **Item 4 (HIPÓTESE): nada implementado.** Guardar qualquer identificador contra novo cadastro (ex.: hash do e-mail) e por quanto tempo depende do jurídico (OQ-M13C1-01).
 
+- **Correções do QA do PR #67 (seção 6 da migração), fora da lista do QA65-1 e anteriores ao PR:**
+  - QA67-1 (P1): `unmatch` passa a exigir conta ativa. Encerrar o match cancelava reservas e convites e contornava o bloqueio.
+  - QA67-2 (P1): `get_my_matches`, o card de outra pessoa (`get_profile_card`) e a leitura de foto alheia no Storage (`can_view_profile`) passam a exigir que quem lê esteja ativo. `report_user`, `block_user` e `report_surprise` não dependem dessas leituras e ficam como estão (D39-02).
+  - QA67-3 (P2), **PROPOSTA que decorre da D-39 ("Bloquear tudo") e da D41-02, não decisão nova:** `get_profile_card(self)` e as políticas SELECT próprias de `food_profiles`, `profile_details`, `profile_prompt_answers`, `discovery_filters`, `daily_like_counters` e `interactions` seguem `can_edit_own` (`pending_onboarding`/`active`). O onboarding continua lendo. Ficam abertas por necessidade `profiles` (o app lê o próprio status para ir à tela `blocked`) e `consents` (a revogação é um UPDATE e precisa da leitura). Resíduo no BACKLOG.
+  - QA67-4 (P2): no export, a convidada vê só a tentativa mais nova da surpresa, como em `get_my_surprises` (D-20 d).
+
 OPEN QUESTIONS deste PR:
 
 - **OQ-M13C1-01 (jurídico):** conteúdo e prazo da guarda mínima contra novo cadastro. Bloqueia o M13-C1b.

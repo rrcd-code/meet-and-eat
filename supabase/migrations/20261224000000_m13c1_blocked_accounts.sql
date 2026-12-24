@@ -22,6 +22,9 @@
 --    (admin_audit). Valem só quando a conta dona (quem propôs) está 'suspended' ou 'banned'.
 --    A exclusão de conta pelo admin fica para o M13-C1b (precisa de Edge Function com service role para Storage e
 --    Auth, e a guarda contra novo cadastro é HIPÓTESE do jurídico).
+-- 6. QA do PR #67 (seção 6): unmatch (QA67-1), get_my_matches, card e fotos de outra pessoa (QA67-2) também com
+--    lista positiva; leituras diretas do próprio dado (QA67-3) e get_profile_card(self) com can_edit_own
+--    (PROPOSTA que decorre da D-39 "Bloquear tudo" e da D41-02, não decisão nova).
 -- Ordem das travas (M4, GK37-1, m10e): perfil → match → pedido de reserva/proposta → surpresa.
 
 -- ---------------------------------------------------------------------------
@@ -664,7 +667,11 @@ begin
     'surpresas_como_convidada', coalesce((select jsonb_agg(jsonb_build_object('limites', s.invitee_limits,
         'observacao', s.invitee_note, 'aceita_em', s.invitee_accepted_at, 'revogada_em', s.invitee_revoked_at)
         order by s.created_at)
-      from public.surprises s where s.invitee_id = v_p.id), '[]'::jsonb),
+      from public.surprises s where s.invitee_id = v_p.id
+        -- D-20 (d), QA67-4: só a tentativa mais nova da reserva, como em get_my_surprises (recusa e nova
+        -- tentativa não aparecem para a convidada)
+        and not exists (select 1 from public.surprises n where n.reservation_id = s.reservation_id
+                        and n.attempt > s.attempt)), '[]'::jsonb),
     'denuncias_feitas', coalesce((select jsonb_agg(jsonb_build_object('categoria', rp.category, 'contexto', rp.context,
         'descricao', rp.description, 'status', rp.status, 'em', rp.created_at) order by rp.created_at)
       from public.reports rp where rp.reporter_id = v_p.id), '[]'::jsonb)
@@ -678,3 +685,157 @@ $$;
 
 revoke all on function public.admin_export_user_data(uuid, text) from public, anon;
 grant execute on function public.admin_export_user_data(uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 6. QA do PR #67: o que ainda aceitava 'suspended' e 'banned' fora da lista do QA65-1
+-- ---------------------------------------------------------------------------
+-- QA67-1 (P1): encerrar o match cancela reservas e convites (matches_cancel_plans_on_close); conta não ativa não
+-- encerra. Bloquear (block_user) continua aceitando a suspensa (D39-02).
+-- QA67-2 (P1): quem não está ativo não lê matches, card nem fotos de outra pessoa. report_user, block_user e
+-- report_surprise não dependem dessas leituras (usam visible_candidate, interactions e matches direto).
+-- QA67-3 (P2, PROPOSTA da D-39/D41-02): o próprio card (get_profile_card(self)) e as leituras diretas de tabela
+-- abaixo seguem can_edit_own (pending_onboarding/active): o onboarding continua lendo, a suspensa/banida pede a
+-- cópia ao suporte (D40-02). Ficam como estão, por necessidade: profiles (o app lê o próprio status para ir à
+-- tela blocked), consents (a revogação é um UPDATE e precisa da leitura), e as demais leituras próprias
+-- registradas no BACKLOG (QA67-3, resíduo).
+
+create or replace function public.unmatch(p_match uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  perform private.require_active_user();
+  update public.matches set status = 'unmatched', ended_at = now()
+    where id = p_match and v_uid in (user_a, user_b) and status = 'active';
+  if not found then raise exception 'match not found' using errcode = 'P0002'; end if;
+end;
+$$;
+
+create or replace function public.get_my_matches()
+returns table (match_id uuid, other_id uuid, display_name text, photo_path text, created_at timestamptz,
+  last_message_at timestamptz, last_message_body text, last_message_mine boolean, unread_count int, has_unread boolean,
+  game_pending_for_me boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with mine as (
+    select m.*, o.id as o_id, o.display_name as o_name,
+      coalesce((select r.last_read_message_id from public.match_reads r
+                where r.match_id = m.id and r.profile_id = (select auth.uid())), 0) as mark
+    from public.matches m
+    join public.profiles o on o.id = case when m.user_a = (select auth.uid()) then m.user_b else m.user_a end
+    where (select auth.uid()) in (m.user_a, m.user_b)
+      and m.status = 'active'
+      and o.status = 'active'
+      and (select private.is_active_user())
+  ), counted as (
+    select x.*,
+      (select count(*)::int from (
+         select 1 from public.messages msg
+         where msg.match_id = x.id and msg.id > x.mark and msg.sender_id = x.o_id
+         limit 99) u) as unread
+    from mine x
+  )
+  select c.id,
+    c.o_id,
+    c.o_name,
+    (select ph.path from public.profile_photos ph where ph.profile_id = c.o_id order by ph.position limit 1),
+    c.created_at,
+    lm.created_at,
+    lm.body,
+    lm.sender_id is not distinct from (select auth.uid()) and lm.id is not null,
+    c.unread,
+    c.unread > 0,
+    exists (
+      select 1 from public.icebreaker_games g
+      where g.match_id = c.id and g.hidden_at is null
+        and private.game_status(g) = 'aberta'
+        and (case when (select auth.uid()) = c.user_a then g.answer_a else g.answer_b end) is null)
+  from counted c
+  left join lateral (
+    select msg.id, msg.body, msg.sender_id, msg.created_at from public.messages msg
+    where msg.match_id = c.id order by msg.id desc limit 1) lm on true
+  order by c.created_at desc;
+$$;
+
+create or replace function public.get_profile_card(p_profile uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  -- M13-C1 (QA67-2, QA67-3): o card de outra pessoa exige conta ativa; o próprio, conta liberada para edição
+  -- (pending_onboarding/active, como a pré-visualização do onboarding). Mesmo erro neutro.
+  if p_profile is null or not (select private.is_regular_user()) or not (select private.can_view_profile(p_profile))
+     or (p_profile = v_uid and not (select private.can_edit_own(v_uid)))
+     or (p_profile <> v_uid and not (select private.is_active_user()))
+     -- defesa em profundidade: bloquear já encerra o match (block_user), mas o card nunca sai com bloqueio
+     or (p_profile <> v_uid and (select private.is_blocked_between(v_uid, p_profile))) then
+    perform private.biz_error('profile_unavailable');
+  end if;
+  return private.profile_public_card(p_profile)
+    || jsonb_build_object('profile_id', p_profile,
+         'display_name', (select display_name from public.profiles where id = p_profile),
+         -- mesmo filtro do feed: em análise ou oculta = null (indistinguível de "sem descrição")
+         'bio', (select case when p.bio_hidden_at is null then p.bio end from public.profiles p where p.id = p_profile),
+         'food', private.profile_food_block(p_profile, v_uid));
+end;
+$$;
+
+create or replace function private.can_view_profile(owner uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  -- o visualizador é sempre quem está logado (GK-5); fora o dono, só usuário comum ATIVO vê fotos de outros (M13-C1)
+  with v as (select (select auth.uid()) as viewer)
+  select coalesce((select viewer from v) = owner, false)
+    or ((select private.is_active_user()) and (
+      coalesce((select private.visible_candidate((select viewer from v), owner)), false)
+      or exists (
+        select 1 from public.matches m
+        join public.profiles o on o.id = owner and o.status = 'active'
+        where m.status = 'active'
+          and m.user_a = least((select viewer from v), owner) and m.user_b = greatest((select viewer from v), owner)
+      )
+    ));
+$$;
+
+drop policy food_profiles_select_own on public.food_profiles;
+create policy food_profiles_select_own on public.food_profiles
+  for select to authenticated using ((select private.can_edit_own(profile_id)));
+
+drop policy profile_details_select_own on public.profile_details;
+create policy profile_details_select_own on public.profile_details
+  for select to authenticated using ((select private.can_edit_own(profile_id)));
+
+drop policy profile_prompt_answers_select_own on public.profile_prompt_answers;
+create policy profile_prompt_answers_select_own on public.profile_prompt_answers
+  for select to authenticated using ((select private.can_edit_own(profile_id)));
+
+drop policy discovery_filters_select_own on public.discovery_filters;
+create policy discovery_filters_select_own on public.discovery_filters
+  for select to authenticated using ((select private.can_edit_own(profile_id)));
+
+drop policy daily_like_counters_select_own on public.daily_like_counters;
+create policy daily_like_counters_select_own on public.daily_like_counters
+  for select to authenticated using ((select private.can_edit_own(profile_id)));
+
+-- interações: só as que a pessoa fez (não revela quem curtiu você) e só com a conta liberada
+drop policy interactions_select_own on public.interactions;
+create policy interactions_select_own on public.interactions
+  for select to authenticated using ((select private.can_edit_own(actor_id)));
