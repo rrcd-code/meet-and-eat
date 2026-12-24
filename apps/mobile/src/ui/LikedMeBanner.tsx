@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 import type { LikedMe } from '@/lib/discovery';
 import { colors, palette, radii, spacing, type, withAlpha } from './theme';

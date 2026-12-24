@@ -35,11 +35,19 @@ pnpm --filter @meet-and-eat/web dev          # painel em http://localhost:5173
 
 Os e-mails de código do Supabase local ficam no Mailpit (http://127.0.0.1:54324), não vão para caixas reais. Os modelos em `supabase/templates/` mostram o código de 6 dígitos (`{{ .Token }}`) que o app pede; depois de mudar um modelo, reinicie o banco (`pnpm exec supabase stop` e `pnpm db:start`).
 
+## Seed: só no banco local
+
+O `supabase/seed.sql` é **só para o banco local de desenvolvimento** (`pnpm db:start`, `pnpm db:reset` e o Postgres do CI). Ele cria contas fictícias sem senha (operador, admin e perfis demo) e aprova as bios demo sem passar pela moderação.
+
+- **Guarda (GK60-5, QA61-3) — defesa parcial:** a primeira instrução do seed aborta com erro, antes de inserir qualquer linha, em dois casos. (1) `ssl` diferente de `off`: o banco hospedado do Supabase sempre atende com TLS (`ssl = on`); o local da CLI e o do CI rodam com `ssl = off` ("seed.sql é só para o banco local de desenvolvimento"). (2) Banco não vazio: `pnpm db:reset` e o CI aplicam o seed logo depois das migrações, sem nenhuma linha em `auth.users` nem em `public.restaurants`; se já houver linhas, aborta ("seed.sql só roda em banco recém-criado"). **É uma defesa parcial, não uma garantia:** um banco hospedado recém-criado e vazio, ou um Postgres sem TLS fora da máquina, passaria pelas duas checagens. A regra continua sendo nunca rodar o seed fora do local. Não desligue nem contorne a guarda.
+- **Proibido:** `supabase db reset --linked` (apaga o banco hospedado inteiro; a guarda só impede o seed, não o reset) e rodar o seed à mão (psql/SQL Editor) num projeto hospedado. Migrações vão para o hospedado só com `supabase db push`, que não roda o seed, e com autorização (M6).
+- **E-mails:** todas as contas do seed usam o domínio reservado `.test` (RFC 6761): `operador@exemplo.test`, `admin@exemplo.test` e `demo.*@exemplo.test`. Se o seu banco local é anterior a esta mudança e ainda tem `operador@exemplo.com`/`admin@exemplo.com`, rode `pnpm db:reset` para recriar.
+
 ## Operador de restaurante local (painel web)
 
 O `supabase/seed.sql` cria, **só no banco local**, um operador fictício vinculado ao restaurante fictício "Cozinha Exemplo Mar":
 
-- e-mail: `operador@exemplo.com` (domínio de exemplo; nenhum e-mail sai da máquina)
+- e-mail: `operador@exemplo.test` (domínio de exemplo; nenhum e-mail sai da máquina)
 - login: no painel (`http://localhost:5173`), informe o e-mail e use o código de 6 dígitos que aparece no Mailpit (http://127.0.0.1:54324). Não há senha.
 
 O seed roda no `pnpm db:start` da primeira vez e a cada `pnpm db:reset`. Para vincular outra conta local, entre como admin no painel ou rode no SQL Editor do Studio local:
@@ -58,7 +66,7 @@ Em produção o vínculo é feito só pelo admin (`admin_link_operator`, auditad
 
 1. `pnpm db:start` (Supabase local) e `apps/web/.env.local` com a chave pública.
 2. `pnpm --filter @meet-and-eat/web dev` e abra http://localhost:5173.
-3. Entre com `operador@exemplo.com`; o código de 6 dígitos chega no Mailpit (http://127.0.0.1:54324).
+3. Entre com `operador@exemplo.test`; o código de 6 dígitos chega no Mailpit (http://127.0.0.1:54324).
 4. A área do restaurante lista os pedidos de reserva: filtros Pendentes / Confirmadas / Recusadas / Canceladas / Todas, seletor quando a conta opera mais de um restaurante, Confirmar, Recusar (motivo opcional até 200 caracteres) e Histórico de cada pedido. Datas no fuso America/Recife. Atualiza pelo botão e a cada 30 s com a aba visível.
 5. Para ter pedidos, crie um match no app Android e proponha/aceite um encontro no "Cozinha Exemplo Mar".
 
@@ -66,24 +74,24 @@ O painel mostra só o que o US-23 permite: primeiro nome de quem propôs, númer
 
 ### Administração (Marco 5)
 
-**Entrar como admin local.** O `supabase/seed.sql` cria, **só no banco local**, o admin fictício `admin@exemplo.com` (domínio de exemplo; sem senha). Com `pnpm db:start` (ou `pnpm db:reset`) e o painel rodando (`pnpm --filter @meet-and-eat/web dev`), abra http://localhost:5173, informe `admin@exemplo.com` e use o código de 6 dígitos do Mailpit (http://127.0.0.1:54324). Se o banco local foi criado antes deste seed, rode no SQL Editor do Studio local (idempotente; só cria se não existir):
+**Entrar como admin local.** O `supabase/seed.sql` cria, **só no banco local**, o admin fictício `admin@exemplo.test` (domínio de exemplo; sem senha). Com `pnpm db:start` (ou `pnpm db:reset`) e o painel rodando (`pnpm --filter @meet-and-eat/web dev`), abra http://localhost:5173, informe `admin@exemplo.test` e use o código de 6 dígitos do Mailpit (http://127.0.0.1:54324). Se o banco local foi criado antes deste seed, rode no SQL Editor do Studio local (idempotente; só cria se não existir):
 
 ```sql
 do $$
 declare v_id uuid := '0a000000-0000-4000-8000-000000000001';
 begin
-  if not exists (select 1 from auth.users where email = 'admin@exemplo.com') then
+  if not exists (select 1 from auth.users where email = 'admin@exemplo.test') then
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
       confirmation_token, recovery_token, email_change_token_new, email_change)
     values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
-      'admin@exemplo.com', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+      'admin@exemplo.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
     insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
     values (gen_random_uuid(), v_id, v_id::text,
-      jsonb_build_object('sub', v_id, 'email', 'admin@exemplo.com', 'email_verified', true), 'email', now(), now(), now());
+      jsonb_build_object('sub', v_id, 'email', 'admin@exemplo.test', 'email_verified', true), 'email', now(), now(), now());
   end if;
   update public.profiles set platform_role = 'admin', status = 'active', display_name = 'Admin Exemplo'
-    where id = (select id from auth.users where email = 'admin@exemplo.com');
+    where id = (select id from auth.users where email = 'admin@exemplo.test');
 end $$;
 ```
 
@@ -100,7 +108,7 @@ Nunca use esse e-mail nem esse snippet fora do ambiente local. Como criar o prim
 
 **Convidar operador por e-mail (US-31).** O painel admin chama a Edge Function `invite-operator` (`POST /functions/v1/invite-operator` com `{ "email", "restaurant_id" }` e o token do admin). No local, o `pnpm db:start` já serve as funções em `http://127.0.0.1:54321/functions/v1/` (para recarregar ao editar: `pnpm exec supabase functions serve`). Fluxo para testar:
 
-1. Entre no painel como admin local (`admin@exemplo.com`, acima).
+1. Entre no painel como admin local (`admin@exemplo.test`, acima).
 2. Convide um e-mail novo (ex.: `novo.operador@exemplo.com`) para um restaurante. Resposta `{"status":"invited"}`; o convite aparece no Mailpit (http://127.0.0.1:54324) — nenhum e-mail sai da máquina.
 3. Convidar um e-mail que já tem conta só cria o vínculo (`{"status":"linked"}`). Conta já usada no app como usuário comum recebe `409 account_in_use`. Conta que não pode ser operador (admin, suspensa, banida, de menor ou excluída) recebe `409 account_not_eligible`; `403 not_allowed` fica só para quem chama sem ser admin.
 4. Opcional: `OPERATOR_INVITE_REDIRECT_URL` (para onde o link do convite leva) como secret da função. A `service_role` fica só dentro da função (variável de ambiente do Supabase), nunca no painel.
@@ -109,7 +117,7 @@ Nunca use esse e-mail nem esse snippet fora do ambiente local. Como criar o prim
 
 **Erros da `delete-account` (QA20-2).** Corpo sempre `{ "error": <código> }`: `400` com `underage`, `suspended`, `banned` (pedido pelo suporte) ou `last_admin` (último admin ativo, D-15); `401` `not_authenticated`; `405` `method_not_allowed`; `500` `internal` (pode repetir: as etapas são idempotentes). Contrato e testes em `supabase/functions/delete-account/errors.ts` (`node --experimental-strip-types --test supabase/functions/delete-account/errors.test.ts`).
 
-**Página pública de exclusão de conta (US-34, exigência da Google Play).** Fica no próprio painel, em `/excluir-conta`, e abre sem login (o roteamento é só `window.location.pathname` em `apps/web/src/App.tsx`; o Vite serve o `index.html` em qualquer caminho). Localmente: `pnpm --filter @meet-and-eat/web dev` e abra http://localhost:5173/excluir-conta (no celular da mesma rede, `pnpm --filter @meet-and-eat/web dev --host` e use o IP do computador; o e-mail com o código chega no Mailpit, http://127.0.0.1:54324). Fluxo: explica o que é apagado e o que fica guardado → e-mail → código (`signInWithOtp` com `shouldCreateUser: false`; a mensagem é sempre neutra, "Se existir uma conta com este e-mail…", para não revelar quem tem cadastro) → confirmação (digitar `EXCLUIR` + diálogo) → Edge Function `delete-account` → sai da conta → tela "Conta excluída". Conta de menor, suspensa ou banida não se autoexclui (`prepare_account_deletion` recusa; a Edge Function responde 400) e vê a mensagem do suporte. Também há link no rodapé do login do painel. Testar com um usuário do app criado no emulador ou com `admin@exemplo.com` só se puder perder a conta (o seed recria com `pnpm db:reset`). **Publicar a página na internet é do Marco 6** (precisa de hospedagem aprovada); no hospedado, `ALLOWED_ORIGINS` da `delete-account` precisa incluir a origem pública da página (ex.: `https://painel.exemplo.com`), senão o navegador bloqueia a chamada por CORS.
+**Página pública de exclusão de conta (US-34, exigência da Google Play).** Fica no próprio painel, em `/excluir-conta`, e abre sem login (o roteamento é só `window.location.pathname` em `apps/web/src/App.tsx`; o Vite serve o `index.html` em qualquer caminho). Localmente: `pnpm --filter @meet-and-eat/web dev` e abra http://localhost:5173/excluir-conta (no celular da mesma rede, `pnpm --filter @meet-and-eat/web dev --host` e use o IP do computador; o e-mail com o código chega no Mailpit, http://127.0.0.1:54324). Fluxo: explica o que é apagado e o que fica guardado → e-mail → código (`signInWithOtp` com `shouldCreateUser: false`; a mensagem é sempre neutra, "Se existir uma conta com este e-mail…", para não revelar quem tem cadastro) → confirmação (digitar `EXCLUIR` + diálogo) → Edge Function `delete-account` → sai da conta → tela "Conta excluída". Conta de menor, suspensa ou banida não se autoexclui (`prepare_account_deletion` recusa; a Edge Function responde 400) e vê a mensagem do suporte. Também há link no rodapé do login do painel. Testar com um usuário do app criado no emulador ou com `admin@exemplo.test` só se puder perder a conta (o seed recria com `pnpm db:reset`). **Publicar a página na internet é do Marco 6** (precisa de hospedagem aprovada); no hospedado, `ALLOWED_ORIGINS` da `delete-account` precisa incluir a origem pública da página (ex.: `https://painel.exemplo.com`), senão o navegador bloqueia a chamada por CORS.
 
 **Limpeza de retenção (LGPD, prazos PROPOSTA).** `private.purge_expired()` apaga eventos com mais de 13 meses, pedidos de reserva (e histórico) com data do encontro há mais de 12 meses e o arquivo de conversas de contas excluídas com mais de 90 dias (prazos em `app_config`, chaves `retention_*`). Com `pg_cron` (Supabase local e hospedado), a migration agenda o job `meet-and-eat-purge-expired` todo dia às 03:17 de Recife; confira com `select * from cron.job;`. Sem `pg_cron`, a migration segue sem agendar e a limpeza é manual: o admin chama `admin_run_purge()` (`select public.admin_run_purge();` com a sessão do admin; o painel ainda não tem botão para isso). Toda execução grava `audit_log` (`retention_purge`) com as contagens.
 
@@ -127,14 +135,14 @@ O painel do restaurante tem três seções: **Pedidos**, **Cardápio** e **Equip
 **Cardápio já semeado.** O `supabase/seed.sql` cria categorias e itens fictícios (sem foto) para os seis restaurantes; o "Cozinha Exemplo Mar" tem um item esgotado ("Bolo de rolo demo"). Para testar:
 
 1. `pnpm db:start` (ou `pnpm db:reset` para recriar o seed) e `pnpm --filter @meet-and-eat/web dev`.
-2. Entre com `operador@exemplo.com` (dono do "Cozinha Exemplo Mar"; código no Mailpit, http://127.0.0.1:54324) → **Cardápio**.
+2. Entre com `operador@exemplo.test` (dono do "Cozinha Exemplo Mar"; código no Mailpit, http://127.0.0.1:54324) → **Cardápio**.
 3. Crie/edite um item: nome 1–80, descrição até 300, preço `12,50` (R$ 0,01–9.999,99; guardado em centavos), categoria e etiquetas da lista fechada. Erros aparecem no campo (`aria-invalid`) antes de enviar.
 4. **Foto:** "Enviar foto" aceita JPEG/PNG/WebP de 1 KB a 5 MB. O painel redesenha a imagem num canvas (máx. 1600 px) antes do envio, o que **remove EXIF/GPS**. A orientação é aplicada antes (JPEG/PNG pelo navegador; WebP pelo próprio painel, que lê a tag Orientation, porque o Chrome não gira WebP). Se o resultado passar de 5 MB, o painel tenta de novo menor e mais comprimido (PNG vira WebP); se ainda não couber, recusa sem enviar; o arquivo vai para o bucket público `menu-photos` em `<restaurante>/<item>/<uuid>.<ext>`. Para conferir: baixe o arquivo pelo Studio local (Storage → menu-photos) e rode `exiftool arquivo.jpg` (só aparecem dados básicos da imagem, sem câmera/GPS). Use uma imagem sintética (ex.: gerada no próprio computador), nunca foto com pessoas.
 5. **Moderação (somente leitura no painel):** para ver o estado "Ocultado pela moderação", oculte um item como admin no SQL Editor do Studio (`select public.admin_moderate_menu_item('<item_id>', true, 'Teste');` com a sessão do admin, ou direto: `update public.menu_items set hidden_by_admin = true, hidden_reason = 'Teste', photo_path = null where name = 'Cartola modelo';`). O dono vê o aviso com o motivo e não tem como reexibir; o funcionário não muda a disponibilidade desse item.
 
 **Equipe e convites.**
 
-1. Como dono (`operador@exemplo.com`) → **Equipe** → "Convidar para a equipe": e-mail fictício (ex.: `gerente.teste@exemplo.com`) e papel. A resposta é **sempre** "Convite enviado se o e-mail for válido." (não revela se o e-mail tem conta; o atraso fixo de ~2 s é proposital). O convite aparece em "Convites" como Pendente, com validade de 7 dias; "Revogar" pede confirmação.
+1. Como dono (`operador@exemplo.test`) → **Equipe** → "Convidar para a equipe": e-mail fictício (ex.: `gerente.teste@exemplo.com`) e papel. A resposta é **sempre** "Convite enviado se o e-mail for válido." (não revela se o e-mail tem conta; o atraso fixo de ~2 s é proposital). O convite aparece em "Convites" como Pendente, com validade de 7 dias; "Revogar" pede confirmação.
 2. O e-mail do convite chega no Mailpit. Conta nova: o link do Auth cria a conta; depois entre no painel com esse e-mail e o código do Mailpit. Conta existente: chega um código de acesso genérico (texto do e-mail fica para o M6, P3-3 do PR #31).
 3. Quem entra com o e-mail convidado vê "Você tem um convite de equipe" (na tela de acesso restrito, para conta nova, ou no topo do painel, para quem já é membro de outro restaurante) → **Aceitar** cria o vínculo com o papel do convite e abre o painel. "Agora não" só esconde nesta sessão (não há recusa no servidor; o convite vence sozinho — M8A-09 item 4). Conta já usada no app como usuário comum recebe a mensagem de e-mail dedicado (`account_in_use`).
 4. O aceite falha com "convite não está mais disponível" se o convite venceu, foi revogado, o restaurante foi desativado ou quem convidou deixou de ser dono ativo (migração `20261222010000_m8b_accept_recheck.sql`, P3-1 do PR #31).
@@ -193,10 +201,10 @@ where rr.contact_first_name = 'Ana' and rr.status = 'confirmed' order by rr.crea
 
 (O caminho completo pelo app também funciona: Bruno cria a surpresa no encontro confirmado e Ana aceita — `feat/m8-app-surpresa`.) Depois:
 
-1. `pnpm --filter @meet-and-eat/web dev`, entre com `operador@exemplo.com` (dono) → badge **Surpresas 1** → card "Surpresa para o titular da reserva" sem nomes.
+1. `pnpm --filter @meet-and-eat/web dev`, entre com `operador@exemplo.test` (dono) → badge **Surpresas 1** → card "Surpresa para o titular da reserva" sem nomes.
 2. **Recusar** sem motivo → aviso no campo; escolha "Sem estrutura no horário" e envie. Texto com `@`, link ou telefone volta com o erro de contato (`note_not_allowed`) e o diálogo segue aberto. Ou **Aceitar** → confirmada → "Cancelar surpresa" (motivo obrigatório).
 3. Funcionário (receita da seção acima) → Surpresas sem botões.
-4. `admin@exemplo.com` → Painel do restaurante → Surpresas → **Moderar** → ocultar a observação (nota obrigatória); o dono deixa de ver o texto. Confira a auditoria: `select action, entity_id from public.audit_log where action in ('surprises_listed', 'surprise_viewed', 'surprise_note_hidden') order by created_at desc;`.
+4. `admin@exemplo.test` → Painel do restaurante → Surpresas → **Moderar** → ocultar a observação (nota obrigatória); o dono deixa de ver o texto. Confira a auditoria: `select action, entity_id from public.audit_log where action in ('surprises_listed', 'surprise_viewed', 'surprise_note_hidden') order by created_at desc;`.
 
 **Testes.** Painel: `pnpm --filter @meet-and-eat/web test` (inclui `SurpriseBoard`, `SurpriseModeration`, `surprise-view` e a integração em `RestaurantPanel.test.tsx`). Banco: `pnpm db:test` (arquivo `12_m8c_panel_followups.test.sql`). Sem a CLI do Supabase, um Postgres 16 com o stub mínimo de `auth`/`storage` + shim do pgTAP roda as migrations e os testes em ordem (receita usada pelos agentes: `pg_ctl … start`, aplicar `supabase/migrations/*.sql` em ordem, rodar cada `supabase/tests/database/*.sql` sem a linha `create extension pgtap`, `pg_ctl … stop`).
 
@@ -221,7 +229,7 @@ update public.profiles set bio = 'Bio fictícia para moderação ' || now()::tex
   where id = (select id from auth.users where email = 'ana.teste@exemplo.com');
 ```
 
-1. `pnpm --filter @meet-and-eat/web dev`, entre com `admin@exemplo.com` → **Moderação**: a bio aparece em "Conteúdo pendente" e a conta em "Contas em revisão" (30 dias).
+1. `pnpm --filter @meet-and-eat/web dev`, entre com `admin@exemplo.test` → **Moderação**: a bio aparece em "Conteúdo pendente" e a conta em "Contas em revisão" (30 dias).
 2. **Ocultar** sem nota → aviso no campo; com nota → "Conteúdo ocultado.". Ou **Liberar** → sai da fila. Repetir a ação no mesmo item (outra aba) → `content_unavailable` com texto neutro, diálogo aberto.
 3. **Liberar** a conta em revisão → "Revisão encerrada"; nova edição da bio já não nasce oculta (a menos que o texto seja igual a um já ocultado).
 4. Teclado: Tab percorre os botões, Enter abre o diálogo (foco na nota), Esc fecha e devolve o foco.

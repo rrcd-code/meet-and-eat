@@ -1,3 +1,24 @@
+-- Guarda (GK60-5, QA61-3): este seed é SÓ para o banco local de desenvolvimento (`supabase start`/`supabase db reset`
+-- sem --linked, e o Postgres do CI). Ele cria contas sem senha (operador, admin e perfis demo) e aprova bios
+-- sem passar pela moderação. Defesa PARCIAL, em duas checagens, antes de inserir qualquer linha:
+--   1. `ssl = off`: o banco hospedado do Supabase sempre atende com TLS (`ssl = on`); o local da CLI e o do CI não.
+--   2. banco vazio: `db reset` local e CI aplicam o seed logo depois das migrações, sem nenhuma linha em
+--      auth.users nem em public.restaurants; um banco em uso (ou já semeado) tem linhas e aborta.
+-- Nunca use `supabase db reset --linked` (apaga o banco hospedado); ver docs/DEVELOPMENT.md.
+do $guard$
+begin
+  if current_setting('ssl') <> 'off' then
+    raise exception 'seed.sql é só para o banco local de desenvolvimento (ssl = %): abortado sem alterar dados',
+      current_setting('ssl')
+      using hint = 'Rode `pnpm db:reset` no banco local. Nunca `supabase db reset --linked`.';
+  end if;
+  if exists (select 1 from auth.users) or exists (select 1 from public.restaurants) then
+    raise exception 'seed.sql só roda em banco recém-criado (auth.users ou public.restaurants já têm linhas): abortado sem alterar dados'
+      using hint = 'Rode `pnpm db:reset` no banco local, que recria o banco vazio antes do seed.';
+  end if;
+end
+$guard$;
+
 -- Seed local (dados 100% sintéticos e fictícios — não são restaurantes reais).
 -- Coordenadas aproximadas dos bairros, só para testar distância.
 insert into public.restaurants (name, neighborhood, address, cuisines, price_range, dietary_options, lat, lng) values
@@ -34,14 +55,14 @@ insert into auth.users (
   confirmation_token, recovery_token, email_change_token_new, email_change
 ) values (
   '00000000-0000-0000-0000-000000000000', '0d000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
-  'operador@exemplo.com', '', now(),
+  'operador@exemplo.test', '', now(),
   '{"provider":"email","providers":["email"]}', '{}', now(), now(),
   '', '', '', ''
 );
 insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
 values (
   gen_random_uuid(), '0d000000-0000-4000-8000-000000000001', '0d000000-0000-4000-8000-000000000001',
-  '{"sub":"0d000000-0000-4000-8000-000000000001","email":"operador@exemplo.com","email_verified":true}',
+  '{"sub":"0d000000-0000-4000-8000-000000000001","email":"operador@exemplo.test","email_verified":true}',
   'email', now(), now(), now()
 );
 -- o perfil é criado pelo gatilho on_auth_user_created
@@ -59,14 +80,14 @@ insert into auth.users (
   confirmation_token, recovery_token, email_change_token_new, email_change
 ) values (
   '00000000-0000-0000-0000-000000000000', '0a000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
-  'admin@exemplo.com', '', now(),
+  'admin@exemplo.test', '', now(),
   '{"provider":"email","providers":["email"]}', '{}', now(), now(),
   '', '', '', ''
 );
 insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
 values (
   gen_random_uuid(), '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000001',
-  '{"sub":"0a000000-0000-4000-8000-000000000001","email":"admin@exemplo.com","email_verified":true}',
+  '{"sub":"0a000000-0000-4000-8000-000000000001","email":"admin@exemplo.test","email_verified":true}',
   'email', now(), now(), now()
 );
 -- o perfil é criado pelo gatilho on_auth_user_created

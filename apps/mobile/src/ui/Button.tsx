@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { haptic, type HapticKind } from './haptics';
@@ -25,7 +25,8 @@ export interface ButtonProps {
   icon?: IconName;
   /**
    * Retorno tátil ao tocar. Padrão: nenhum — o háptico é opt-in por ação (curtir, match,
-   * chips), não global (Gatekeeper PR #25, P3; DESIGN-SYSTEM §6).
+   * chips), não global (Gatekeeper PR #25, P3; docs/DESIGN/DESIGN-SYSTEM.md §6 Movimento, vigente —
+   * cores e fontes seguem docs/BRAND, D-35).
    */
   haptics?: HapticKind;
   accessibilityHint?: string;

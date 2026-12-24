@@ -8,14 +8,22 @@ jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn().mockResolvedValue(undefined),
   hideAsync: jest.fn().mockResolvedValue(undefined),
 }));
-jest.mock('@expo-google-fonts/bricolage-grotesque', () => ({
+jest.mock('@expo-google-fonts/bricolage-grotesque/700Bold', () => ({
   BricolageGrotesque_700Bold: 1,
+}));
+jest.mock('@expo-google-fonts/bricolage-grotesque/800ExtraBold', () => ({
   BricolageGrotesque_800ExtraBold: 2,
 }));
-jest.mock('@expo-google-fonts/plus-jakarta-sans', () => ({
+jest.mock('@expo-google-fonts/plus-jakarta-sans/400Regular', () => ({
   PlusJakartaSans_400Regular: 3,
+}));
+jest.mock('@expo-google-fonts/plus-jakarta-sans/500Medium', () => ({
   PlusJakartaSans_500Medium: 4,
+}));
+jest.mock('@expo-google-fonts/plus-jakarta-sans/600SemiBold', () => ({
   PlusJakartaSans_600SemiBold: 5,
+}));
+jest.mock('@expo-google-fonts/plus-jakarta-sans/700Bold', () => ({
   PlusJakartaSans_700Bold: 6,
 }));
 // sessão ainda carregando: o layout mostra a tela de espera (marca + "Carregando")

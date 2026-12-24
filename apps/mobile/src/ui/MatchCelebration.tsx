@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -40,8 +40,9 @@ function Crumb({ emoji, i, height }: { emoji: string; i: number; height: number 
 }
 
 /**
- * Único momento orquestrado do app (DESIGN-SYSTEM §6): as duas fotos se aproximam e se
- * sobrepõem, o selo coração-talher aparece e caem alguns "farelos" de comida.
+ * Único momento orquestrado do app (docs/DESIGN/DESIGN-SYSTEM.md §6 Movimento, vigente; cores e
+ * fontes em docs/BRAND, D-35): as duas fotos se aproximam e se sobrepõem, o selo em `brasa` com
+ * coração e talher (Ionicons) aparece e caem alguns "farelos" de comida.
  * Com "reduzir movimento": tudo aparece parado, sem confete.
  */
 export function MatchCelebration({
