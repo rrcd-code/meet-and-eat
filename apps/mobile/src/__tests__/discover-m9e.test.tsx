@@ -112,6 +112,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/**
+ * Feed e cota carregados (D-34: sem contador na tela, a espera é pelo cartão + extras do servidor).
+ */
+async function waitForLoaded() {
+  await screen.findByTestId('candidate-card');
+  await waitFor(() => expect(m.extras).toHaveBeenCalled());
+  await act(async () => {});
+}
+
 /** Simula o foco da aba (a 1ª chamada é ignorada pela tela; a 2ª recarrega o feed). */
 async function refocus() {
   await act(async () => {
@@ -134,7 +143,7 @@ beforeEach(() => {
 describe('P3-4: a ação vai para o perfil aberto, não para feed[0]', () => {
   async function openBiaThenReloadFeed() {
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByTestId('card-info'));
     expect(await screen.findByRole('button', { name: 'Fechar perfil' })).toBeTruthy();
     // o feed recarrega com o perfil aberto e outra pessoa passa a ser a primeira
@@ -187,7 +196,7 @@ describe('GK45-1: feed esvazia com o perfil aberto', () => {
   it('o perfil segue aberto no ramo vazio; fechado, não reaparece sozinho na próxima carga', async () => {
     m.interact.mockResolvedValue(null);
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByTestId('card-info'));
     expect(await screen.findByRole('button', { name: 'Fechar perfil' })).toBeTruthy();
     m.loadFeed.mockResolvedValue([]);
@@ -208,7 +217,7 @@ describe('GK45-1: feed esvazia com o perfil aberto', () => {
   it('agir no perfil aberto com o feed vazio vai para quem estava aberto', async () => {
     m.interact.mockResolvedValue(null);
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByTestId('card-info'));
     await screen.findByRole('button', { name: 'Fechar perfil' });
     m.loadFeed.mockResolvedValue([]);
@@ -223,7 +232,7 @@ describe('GK45-1: feed esvazia com o perfil aberto', () => {
 describe('P3-3/P3-5: folha "Curtir com comentário" com ação em voo', () => {
   async function openSheet() {
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     await fireEvent.press(screen.getByTestId('card-info'));
     await fireEvent.press(
       await screen.findByRole('button', {
@@ -305,11 +314,10 @@ describe('P3-2: a cota vira à meia-noite com a tela aberta', () => {
     m.quota.mockResolvedValue(quota(25, '2026-12-25T03:00:00Z'));
     await renderScreen();
     expect(await screen.findByTestId('like-limit')).toBeTruthy();
-    await waitFor(
-      () => expect(screen.getByTestId('like-quota')).toHaveTextContent('25 curtidas hoje'),
-      { timeout: 4000 },
-    );
-    expect(screen.queryByTestId('like-limit')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('like-limit')).toBeNull(), { timeout: 4000 });
+    expect(m.quota).toHaveBeenCalled();
+    // D-34: liberar de novo não mostra quantas curtidas restam
+    expect(screen.queryByText(/curtidas? hoje|\b25\b/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Curtir' }).props.accessibilityState.disabled).toBe(
       false,
     );
@@ -333,8 +341,8 @@ describe('P3-2: a cota vira à meia-noite com a tela aberta', () => {
         jest.advanceTimersByTime(QUOTA_RETRY_DELAYS_MS[0]!);
       });
       expect(m.quota).toHaveBeenCalledTimes(2);
-      expect(screen.getByTestId('like-quota')).toHaveTextContent('25 curtidas hoje');
       expect(screen.queryByTestId('like-limit')).toBeNull();
+      expect(screen.queryByText(/curtidas? hoje/)).toBeNull();
     } finally {
       jest.useRealTimers();
     }
@@ -347,7 +355,7 @@ describe('P3-2: a cota vira à meia-noite com a tela aberta', () => {
       return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
     });
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     m.quota.mockClear();
     await act(async () => handler?.('active'));
     expect(m.quota).toHaveBeenCalledTimes(1);
@@ -402,7 +410,7 @@ describe('US-62: filtro opcional por intenção', () => {
   it.each<Intent>(['amizade'])('quem é %s não vê o filtro', async (intent) => {
     m.extras.mockResolvedValue(extras({ intent }));
     await renderScreen();
-    await screen.findByTestId('like-quota');
+    await waitForLoaded();
     expect(screen.queryByTestId('intent-filter')).toBeNull();
   });
 });

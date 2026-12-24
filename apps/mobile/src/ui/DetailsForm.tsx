@@ -198,7 +198,7 @@ export function DetailsForm({
       {choiceSection('exercise')}
 
       <Text accessibilityRole="header" style={styles.group}>
-        Sobre você
+        Detalhes
       </Text>
       <View style={styles.field}>
         <Field

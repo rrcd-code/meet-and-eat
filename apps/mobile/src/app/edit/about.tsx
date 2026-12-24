@@ -1,53 +1,97 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { useRef, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { activeConsents, grantConsents, loadSavedBasics } from '@/lib/onboarding';
 import { GENDER_LABEL, SEEKING_LABEL, toggleWithLimit, type Gender } from '@/lib/onboarding-rules';
-import { saveAbout } from '@/lib/profile';
+import { loadMyBio, saveAbout, saveBio } from '@/lib/profile';
+import { loadMyExtras, saveDetails } from '@/lib/profile-extras';
+import { bioText, bioValid, errorMessage } from '@/lib/profile-extras-rules';
+import { BioField } from '@/ui/BioField';
 import { Body, Chip, ChipGroup, ErrorText, Field, Notice, Section } from '@/ui/components';
+import {
+  detailsPayload,
+  DetailsForm,
+  draftErrors,
+  draftFromDetails,
+  emptyDraft,
+  type DetailsDraft,
+} from '@/ui/DetailsForm';
 import { EditScreen } from '@/ui/EditScreen';
 import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
+import { colors, type } from '@/ui/theme';
 import { useEditForm } from '@/ui/useEditForm';
 
 const GENDERS: Gender[] = ['mulher', 'homem', 'nao_binario'];
 
 /**
- * Sobre você (UX-3): nome, gênero, "quero conhecer" e bairro. Gênero e preferência exigem o
- * consentimento `genero_preferencia`; sem ele, a pessoa pode autorizar de novo aqui.
+ * "Sobre você" (UX-3 + D-34): uma tela só com o que antes ficava em "Sobre você" (nome, gênero,
+ * "quero conhecer", bairro) e em "Mais sobre você" (estilo de vida, altura, signo, filhos,
+ * profissão, escolaridade), mais a descrição pessoal "Sobre mim" (≤ 500). Gênero e preferência
+ * exigem o consentimento `genero_preferencia`; sem ele, a pessoa pode autorizar de novo aqui.
+ * Só grava a parte que mudou: bio e detalhes têm moderação própria no servidor.
  */
 export default function EditAboutScreen() {
   const [displayName, setDisplayName] = useState('');
   const [gender, setGender] = useState<Gender | null>(null);
   const [seeking, setSeeking] = useState<Gender[]>([]);
   const [neighborhood, setNeighborhood] = useState('');
+  const [bio, setBio] = useState('');
+  const [bioInReview, setBioInReview] = useState(false);
+  const [draft, setDraft] = useState<DetailsDraft>(emptyDraft);
+  const [professionInReview, setProfessionInReview] = useState(false);
   const [consented, setConsented] = useState(false);
   const [authorize, setAuthorize] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // o que foi carregado (ou já gravado nesta tela), para gravar só o que mudou
+  const loaded = useRef<{ bio: string | null; details: string }>({ bio: null, details: '' });
+
   const form = useEditForm({
-    load: () => Promise.all([loadSavedBasics(), activeConsents()]),
-    apply: ([saved, consents]) => {
+    load: () => Promise.all([loadSavedBasics(), activeConsents(), loadMyBio(), loadMyExtras()]),
+    apply: ([saved, consents, savedBio, extras]) => {
       setDisplayName(saved.displayName);
       setGender(saved.gender);
       setSeeking(saved.seeking);
       setNeighborhood(saved.neighborhood);
       setConsented(consents.includes('genero_preferencia'));
+      setBio(savedBio);
+      setBioInReview(extras.bio_hidden_by_moderation);
+      const d = draftFromDetails(extras.details, extras.hidden_fields);
+      setDraft(d);
+      setProfessionInReview(extras.profession_hidden_by_moderation);
+      loaded.current = { bio: bioText(savedBio), details: JSON.stringify(detailsPayload(d)) };
     },
-    snapshot: ([saved]) => ({
+    snapshot: ([saved, , savedBio, extras]) => ({
       name: saved.displayName,
       gender: saved.gender,
       seeking: [...saved.seeking].sort(),
       neighborhood: saved.neighborhood,
       authorize: false,
+      bio: bioText(savedBio),
+      details: detailsPayload(draftFromDetails(extras.details, extras.hidden_fields)),
     }),
-    current: { name: displayName, gender, seeking: [...seeking].sort(), neighborhood, authorize },
+    current: {
+      name: displayName,
+      gender,
+      seeking: [...seeking].sort(),
+      neighborhood,
+      authorize,
+      bio: bioText(bio),
+      details: detailsPayload(draft),
+    },
   });
 
   const name = displayName.trim();
   const genderAllowed = consented || authorize;
   const genderComplete = gender !== null && seeking.length >= 1;
+  const detailsInvalid = Object.keys(draftErrors(draft)).length > 0;
   // com consentimento, gênero e "quero conhecer" seguem obrigatórios (descoberta depende deles)
-  const valid = name.length >= 1 && name.length <= 40 && (!genderAllowed || genderComplete);
+  const valid =
+    name.length >= 1 &&
+    name.length <= 40 &&
+    (!genderAllowed || genderComplete) &&
+    bioValid(bio) &&
+    !detailsInvalid;
 
   async function handleSave() {
     setError(null);
@@ -62,20 +106,31 @@ export default function EditAboutScreen() {
           neighborhood,
           gender: genderAllowed && gender ? { gender, seeking } : null,
         });
+        const nextBio = bioText(bio);
+        if (nextBio !== loaded.current.bio) {
+          await saveBio(bio);
+          loaded.current = { ...loaded.current, bio: nextBio };
+        }
+        const payload = detailsPayload(draft);
+        if (JSON.stringify(payload) !== loaded.current.details) {
+          await saveDetails(payload.details, payload.hidden);
+          loaded.current = { ...loaded.current, details: JSON.stringify(payload) };
+        }
       });
       if (!saved) return;
       AccessibilityInfo.announceForAccessibility('Alterações salvas');
       router.back();
-    } catch {
-      setError('Não foi possível salvar. Tente novamente.');
+    } catch (e) {
+      setError(errorMessage(e, 'Não foi possível salvar. Tente novamente.'));
     }
   }
 
   return (
     <EditScreen
       title="Sobre você"
+      subtitle="Nome, descrição e detalhes. Você escolhe o que aparece."
       onBack={router.back}
-      onSave={handleSave}
+      onSave={() => void handleSave()}
       saveDisabled={!form.ready || !valid}
       saving={form.saving}
     >
@@ -93,6 +148,7 @@ export default function EditAboutScreen() {
             onChangeText={setDisplayName}
             maxLength={40}
           />
+          <BioField value={bio} onChange={setBio} inReview={bioInReview} />
           {!consented ? (
             <Section
               label="Gênero e quem você quer conhecer"
@@ -146,9 +202,17 @@ export default function EditAboutScreen() {
             placeholder="Ex.: Boa Viagem"
           />
           <Body>O bairro fica só no sistema e nunca aparece no seu perfil.</Body>
+          <Text style={styles.hint}>
+            Os campos abaixo são opcionais. Você escolhe o que aparece no perfil.
+          </Text>
+          <DetailsForm draft={draft} onChange={setDraft} professionInReview={professionInReview} />
         </>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </EditScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  hint: { ...type.small, color: colors.muted },
+});

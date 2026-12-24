@@ -16,8 +16,13 @@ export const PROFESSION_MIN = 2;
 export const PROFESSION_MAX = 40;
 export const HEIGHT_MIN = 120;
 export const HEIGHT_MAX = 230;
-/** 25 por dia (C-6, CONFIRMADO). O número exibido vem sempre do servidor (get_like_quota). */
+/**
+ * 25 por dia (C-6, CONFIRMADO). D-34: é métrica interna — o app nunca mostra o número (nem o
+ * total nem o que resta); o servidor (get_like_quota/interact) continua aplicando o limite.
+ */
 export const DAILY_LIKE_LIMIT = 25;
+/** Descrição pessoal "Sobre mim" (D-34): mesmo limite do CHECK de `profiles.bio` (≤ 500). */
+export const BIO_MAX = 500;
 
 // ---------------------------------------------------------------------------
 // Campos do perfil (US-56..US-59): listas fechadas iguais às do servidor
@@ -161,6 +166,16 @@ export function heightValid(cm: number | null): boolean {
 /** Igual ao servidor (clean_user_text): espaços colapsados e aparados. */
 export function normalizeText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Bio como os outros a veem: espaços normalizados (igual ao gatilho do servidor); vazia = null. */
+export function bioText(bio: string | null | undefined): string | null {
+  const t = normalizeText(bio ?? '');
+  return t ? t : null;
+}
+
+export function bioValid(text: string): boolean {
+  return normalizeText(text).length <= BIO_MAX;
 }
 
 export function professionValid(text: string): boolean {
@@ -328,24 +343,15 @@ export interface LikeQuota {
   resets_at: string;
 }
 
-export function quotaLabel(q: LikeQuota): string {
-  if (q.remaining <= 0) return 'Sem curtidas hoje';
-  return q.remaining === 1 ? '1 curtida hoje' : `${q.remaining} curtidas hoje`;
-}
-
-export function quotaA11y(q: LikeQuota): string {
-  if (q.remaining <= 0) return 'Você usou as curtidas de hoje. Elas voltam à meia-noite.';
-  return `Restam ${q.remaining} de ${q.limit} curtidas hoje. Passar não tem limite.`;
-}
-
 /** Depois de uma curtida aceita, sem esperar o servidor (o app recarrega o valor oficial). */
 export function consumeLike(q: LikeQuota): LikeQuota {
   const used = Math.min(q.limit, q.used + 1);
   return { ...q, used, remaining: Math.max(q.limit - used, 0) };
 }
 
-export const LIMIT_REACHED_TITLE = 'Você usou suas curtidas de hoje.';
-export const LIMIT_REACHED_TEXT = 'Elas voltam à meia-noite. Passar continua liberado.';
+// D-34 (PROPOSTA de texto): aviso neutro, sem o número de curtidas (métrica interna)
+export const LIMIT_REACHED_TITLE = 'Você chegou ao limite de curtidas por hoje.';
+export const LIMIT_REACHED_TEXT = 'Volte amanhã. Passar continua liberado.';
 
 // ---------------------------------------------------------------------------
 // Erros do servidor → pt-BR (neutros: nunca revelam regra de elegibilidade nem moderação)

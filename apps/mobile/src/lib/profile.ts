@@ -6,6 +6,7 @@ import type { Candidate } from './discovery';
 import type { ConsentType } from './onboarding';
 import type { Gender } from './onboarding-rules';
 import type { PublicCard } from './profile-extras';
+import { bioText } from './profile-extras-rules';
 import { supabase } from './supabase';
 
 async function uid(): Promise<string> {
@@ -32,7 +33,7 @@ export function ageFromBirthDate(iso: string, today: Date = new Date()): number 
 export interface OwnSummary {
   profileId: string;
   displayName: string | null;
-  /** Bio já gravada (o app ainda não edita — UX3-OQ-05); `null` quando não há. */
+  /** Descrição pessoal "Sobre mim" (D-34), como gravada; `null` quando não há. */
   bio: string | null;
   age: number | null;
   /** Caminhos no storage, na ordem em que os outros veem (posição). */
@@ -69,7 +70,11 @@ export async function loadOwnSummary(): Promise<OwnSummary> {
  * quem vê: nome, idade, bio (se houver) e fotos. Motivos, distância e score dependem de quem vê, então ficam
  * de fora (nada inventado).
  */
-export function previewCandidate(s: OwnSummary, card?: PublicCard | null): Candidate {
+export function previewCandidate(
+  s: OwnSummary,
+  card?: PublicCard | null,
+  bioHiddenByModeration = false,
+): Candidate {
   return {
     // M9-B: o card público vem do servidor (get_profile_card), com as mesmas regras de
     // visibilidade de quem vê: campo oculto e conteúdo em análise não aparecem
@@ -82,7 +87,8 @@ export function previewCandidate(s: OwnSummary, card?: PublicCard | null): Candi
     profile_id: s.profileId,
     display_name: s.displayName,
     age: s.age ?? 0,
-    bio: s.bio, // o feed mostra a bio; sem bio, o bloco "Sobre" some
+    // bio em análise/oculta não sai para os outros: a pré-visualização também não mostra (D-34)
+    bio: bioHiddenByModeration ? null : bioText(s.bio), // o feed mostra a bio; sem bio, o bloco "Sobre mim" some
     distance_km: null,
     score: 0,
     reasons: [],
@@ -124,6 +130,30 @@ export async function countBlocked(): Promise<number> {
     .select('blocked_id', { count: 'exact', head: true });
   if (error) throw error;
   return count ?? 0;
+}
+
+/** Só a descrição pessoal (D-34), para a tela "Sobre você" e o passo do cadastro. */
+export async function loadMyBio(): Promise<string> {
+  const profileId = await uid();
+  const row = check(
+    await supabase.from('profiles').select('bio').eq('id', profileId).maybeSingle(),
+  ) as { bio: string | null } | null;
+  return row?.bio ?? '';
+}
+
+/**
+ * Grava a descrição pessoal (D-34) pelo grant de coluna `bio` (sem migração). O gatilho
+ * `profiles_moderate_bio` normaliza os espaços, recusa contatos (`answer_not_allowed`) e manda
+ * para revisão quando preciso (só o autor vê "Em análise"). Vazia = sem descrição.
+ */
+export async function saveBio(bio: string): Promise<void> {
+  const profileId = await uid();
+  check(
+    await supabase
+      .from('profiles')
+      .update({ bio: bioText(bio) })
+      .eq('id', profileId),
+  );
 }
 
 /**

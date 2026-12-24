@@ -131,7 +131,7 @@ export default function ProfileScreen() {
       <EditRow
         icon="person-outline"
         title="Sobre você"
-        subtitle="Nome, gênero, quem quer conhecer e bairro"
+        subtitle="Nome, descrição, gênero, bairro, estilo de vida, profissão e mais"
         href="/edit/about"
       />
       <EditRow
@@ -159,12 +159,6 @@ export default function ProfileScreen() {
             : `${promptCount} de ${MAX_PROMPTS}`
         }
         href="/edit/prompts"
-      />
-      <EditRow
-        icon="list-outline"
-        title="Mais sobre você"
-        subtitle="Estilo de vida, altura, signo, filhos, profissão e estudo"
-        href="/edit/details"
       />
       <EditRow
         icon="nutrition-outline"
@@ -203,11 +197,7 @@ export default function ProfileScreen() {
 
       {previewing && summary ? (
         <ProfileDetail
-          candidate={previewCandidate(
-            // bio em análise não sai para os outros: a pré-visualização também não mostra
-            extras?.bio_hidden_by_moderation ? { ...summary, bio: null } : summary,
-            card,
-          )}
+          candidate={previewCandidate(summary, card, !!extras?.bio_hidden_by_moderation)}
           preview
           previewHint={
             inReview ? 'O que está em análise só aparece para os outros depois de liberado.' : null
