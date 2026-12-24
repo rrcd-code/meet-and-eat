@@ -106,3 +106,20 @@ Sem prazo de entrega: os 15 dias da D40-02 são o prazo de atendimento do pedido
 6. Atualizar a política §7/§8 e os termos: o que a conta suspensa ou banida ainda pode fazer e como pede acesso e exclusão (por e-mail, atendimento em até 15 dias). O placeholder do contato já foi trocado nos rascunhos (`docs/M6/loja-e-juridico/`).
 
 PENDENTE (dono): endereço do e-mail de suporte.
+
+## 6. Implementação no banco: M13-C1 (`feat/m13c1-bloqueio-banco`)
+
+Migração `supabase/migrations/20261224000000_m13c1_blocked_accounts.sql`, pgTAP `supabase/tests/database/22_m13c1_blocked_accounts.test.sql` e teste de upgrade `supabase/tests/upgrade/m13c1_upgrade.sh`. App e painel não mudam neste PR (itens 5 e 6 do §5 ficam para depois).
+
+- **Itens 1 e 2 do §5 (CONFIRMADO pela D39-01, D40-01, D41-01 e D41-02):** lista positiva nas 10 RPCs e nas 2 políticas. `status = 'active'` em `cancel_reservation`, `withdraw_date_proposal`, `undo_last_pass`, `cancel_surprise`, `revoke_surprise`, `get_match_plans` e `get_my_surprises`. `pending_onboarding` ou `active` (o mesmo conjunto que cria e edita esses dados) em `get_like_quota`, `get_my_profile_extras`, `unregister_push_token`, `dietary_delete_own` e no delete de foto órfã (`profile_photos_delete_own`). As mensagens de erro são as que cada função já usava. `consents_revoke_own`: `genero_preferencia` e `restricoes_alimentares` continuam revogáveis por qualquer status; `termos` e `privacidade` só pelos status que já revogavam (`pending_onboarding`, `active`, `underage`, `deleted`), ou seja, todos menos `suspended` e `banned`.
+- **Item 3, reserva e convite (CONFIRMADO pela D40-03 e D41-03):** `admin_cancel_reservation` e `admin_withdraw_date_proposal`, com nota obrigatória e auditoria. **PROPOSTA:** o "dono" é quem propôs; o convite retirado pelo admin fica `cancelled` (não `withdrawn`, porque quem propôs não retirou); o restaurante vê o cancelamento como `sistema`; a outra pessoa recebe o push genérico de reserva, sem contraparte (o gatilho de sempre o pula porque a contraparte não está ativa) e sem aviso se houver bloqueio entre as duas.
+- **Item 3, exportação (D40-02; entrada no M13-C PROPOSTA):** `admin_export_user_data`, só para conta de usuário `suspended` ou `banned`, com nota obrigatória e auditoria sem conteúdo. **Minimização (PROPOSTA):** entra o que a pessoa informou ou fez (conta e e-mail, dados privados, consentimentos, perfil gastronômico, restrições, visibilidade, disponibilidade, favoritos, detalhes, prompts, caminhos das fotos, filtro de intenção, preferências de aviso, mensagens **enviadas**, as próprias respostas do quebra-gelo, comentários de curtida feitos, convites e pedidos de reserva feitos, surpresas criadas, a parte dela nas surpresas em que é convidada e as denúncias que fez). Não entra nenhum identificador, nome, foto ou texto de outra pessoa: mensagens recebidas, respostas do outro, id do outro no match, alvos de curtidas, passes e bloqueios (só contagens), notas e ids de admin, motivo escrito pelo restaurante, o que a D-20 esconde do convidado e os tokens de aparelho (só a contagem).
+- **Item 3, exclusão pelo admin → M13-C1b (PR separado).** Precisa de uma Edge Function com service role para apagar Storage e Auth, como a `delete-account`, e depende do item 4.
+- **Item 4 (HIPÓTESE): nada implementado.** Guardar qualquer identificador contra novo cadastro (ex.: hash do e-mail) e por quanto tempo depende do jurídico (OQ-M13C1-01).
+
+OPEN QUESTIONS deste PR:
+
+- **OQ-M13C1-01 (jurídico):** conteúdo e prazo da guarda mínima contra novo cadastro. Bloqueia o M13-C1b.
+- **OQ-M13C1-02 (dono/jurídico):** a exportação pelo admin deve valer também para conta ativa, menor ou em onboarding? Hoje só aceita `suspended` e `banned`, como na D40-02.
+- **OQ-M13C1-03 (jurídico):** denúncias contra a pessoa e avisos do admin (`account_warnings`) entram na cópia? Hoje ficam de fora, para proteger quem denunciou.
+- **OQ-M13C1-04 (dono):** com a lista positiva, `underage` e `deleted` também passam a ser recusados nas 12 RPCs e políticas. Isso é PROPOSTA, e hoje nenhuma dessas contas chega às telas que as usam.

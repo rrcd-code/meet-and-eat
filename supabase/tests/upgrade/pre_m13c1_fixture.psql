@@ -1,0 +1,37 @@
+-- Dados pré-M13-C1 (100% sintéticos) para o teste de upgrade do M13-C1: banco migrado até 20261223070000 (M11-B).
+-- S (1) suspensa e X (2) banida, cada uma com match com P (3), reserva confirmada, convite pendente, restrições,
+-- gênero e os quatro consentimentos. AD (9) admin. Rodado por supabase/tests/upgrade/m13c1_upgrade.sh.
+\set ON_ERROR_STOP 1
+begin;
+
+insert into auth.users (id, email)
+select ('9d000000-0000-4000-8000-00000000000' || n)::uuid, 'm13c1u' || n || '@example.test'
+from unnest(array['1', '2', '3', '9']) n;
+update public.profiles set status = 'active', display_name = 'Pessoa ' || right(id::text, 1) where id::text like '9d000000%';
+update public.profiles set platform_role = 'admin' where id = '9d000000-0000-4000-8000-000000000009';
+insert into public.consents (profile_id, type, version)
+select ('9d000000-0000-4000-8000-00000000000' || n)::uuid, t::public.consent_type, 'v1'
+from unnest(array['1', '2']) n, unnest(array['termos', 'privacidade', 'genero_preferencia', 'restricoes_alimentares']) t;
+update public.profile_private set gender = 'mulher', seeking = '{homem}'
+  where profile_id in ('9d000000-0000-4000-8000-000000000001', '9d000000-0000-4000-8000-000000000002');
+insert into public.dietary_private (profile_id, restrictions)
+select ('9d000000-0000-4000-8000-00000000000' || n)::uuid, '{vegano}' from unnest(array['1', '2']) n;
+insert into public.restaurants (id, name, neighborhood, address, cuisines, price_range, status) values
+  ('9d200000-0000-4000-8000-000000000001', 'Upgrade M13C1', 'Boa Viagem', 'Rua de Teste, 13', '{japonesa}', 2, 'active');
+insert into public.matches (id, user_a, user_b)
+select ('9d400000-0000-4000-8000-00000000000' || n)::uuid, ('9d000000-0000-4000-8000-00000000000' || n)::uuid,
+  '9d000000-0000-4000-8000-000000000003'
+from unnest(array['1', '2']) n;
+insert into public.date_proposals (id, match_id, proposer_id, restaurant_id, starts_at)
+select ('9d500000-0000-4000-8000-00000000000' || n)::uuid, ('9d400000-0000-4000-8000-00000000000' || n)::uuid,
+  ('9d000000-0000-4000-8000-00000000000' || n)::uuid, '9d200000-0000-4000-8000-000000000001', now() + interval '72 hours'
+from unnest(array['1', '2']) n;
+insert into public.reservation_requests (id, match_id, proposer_id, restaurant_id, starts_at, contact_first_name, status)
+select ('9d300000-0000-4000-8000-00000000000' || n)::uuid, ('9d400000-0000-4000-8000-00000000000' || n)::uuid,
+  ('9d000000-0000-4000-8000-00000000000' || n)::uuid, '9d200000-0000-4000-8000-000000000001',
+  now() + interval '48 hours', 'Anabela', 'confirmed'
+from unnest(array['1', '2']) n;
+update public.profiles set status = 'suspended' where id = '9d000000-0000-4000-8000-000000000001';
+update public.profiles set status = 'banned' where id = '9d000000-0000-4000-8000-000000000002';
+
+commit;
