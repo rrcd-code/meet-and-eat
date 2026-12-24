@@ -102,14 +102,52 @@ describe('Layout raiz com conta banida ou desconhecida', () => {
     expect(await openGroups('status_futuro')).toEqual(['blocked']);
   });
 
-  it('todo status conhecido abre exatamente um grupo de telas', async () => {
+  it('todo status conhecido abre exatamente um grupo de telas (QA65-2)', async () => {
+    const ACTIVE_SCREENS = [
+      '(tabs)',
+      'match/[id]',
+      'chat/[id]',
+      'plan/[matchId]',
+      'menu/[restaurantId]',
+      'surprise/[reservationId]',
+      'surprise/plan',
+      'surprise/accept',
+      'report',
+      'privacy',
+      'licenses',
+      'edit/photos',
+      'edit/about',
+      'edit/food',
+      'edit/dietary',
+      'edit/favorites',
+      'edit/availability',
+      'edit/prompts',
+      'edit/details',
+      'edit/food-visibility',
+    ];
+    const expected: Record<ProfileStatus, string[]> = {
+      active: ACTIVE_SCREENS,
+      pending_onboarding: ['(onboarding)'],
+      suspended: ['blocked'],
+      banned: ['blocked'],
+      underage: ['blocked'],
+      deleted: ['blocked'],
+    };
     for (const s of KNOWN) {
-      const open = await openGroups(s);
-      expect(open.length).toBeGreaterThan(0);
-      if (s !== 'active') expect(open).not.toContain('(tabs)');
+      expect(await openGroups(s)).toEqual(expected[s]);
+      // exatamente um Stack.Protected com guard verdadeiro
+      expect(mockGroups.filter((g) => g.guard)).toHaveLength(1);
     }
-    expect(await openGroups('active')).toContain('(tabs)');
-    expect(await openGroups('pending_onboarding')).toEqual(['(onboarding)']);
+  });
+
+  it('sem sessão: só o grupo (auth)', async () => {
+    mockGroups.length = 0;
+    mockSession.session = null;
+    mockSession.account = null;
+    await render(<RootLayout />);
+    const open = mockGroups.filter((g) => g.guard);
+    expect(open).toHaveLength(1);
+    expect(open[0]?.screens).toEqual(['(auth)']);
   });
 });
 
