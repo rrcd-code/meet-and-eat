@@ -308,3 +308,14 @@ Pedido do dono CONFIRMADO (texto na DECISIONS-M0 D-35); a marca em si é PROPOST
 | ID | Status | Decisão |
 | -- | ------ | ------- |
 | D-36 | CONFIRMADO | (CONFIRMADO pelo dono, 23/12/2026 22:18): manter por enquanto o símbolo atual (dois círculos) no app, na marca e no pitch. A escolha de um logo novo fica adiada; a opção mais próxima até agora é a boca em M em degradê (canvas 'Opções de logo'). A troca deve ser feita só pelo SVG do símbolo + scripts/brand-assets.mjs. Atualiza a D35-07 (novo símbolo adiado). |
+
+## D-37 — Identidade gastronômica gerada (dono, 2026-12-24) — M13
+
+Respostas do dono por perguntas de múltipla escolha (AskUserQuestion), texto literal entre aspas. Requisitos em `docs/PRODUCT/M13-IDENTIDADE.md` (PR #62). Nada implementado.
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D37-01 | CONFIRMADO (dono, 2026-12-24) | Formato — "Sim, \"Paladar …\" (Recomendado)": `Paladar <arquétipo>[ nordestino][ · tendência <x>]`, neutro de gênero (OQ-06). Os textos das listas fechadas continuam PROPOSTA. |
+| D37-02 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-01 — "Não, nunca (Recomendado)": favoritos fora do cálculo do rótulo, antes e depois do match (coerente com D-26/D-33). |
+| D37-03 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-02 — "Segue cozinhas/estilo (Recomendado)": sem chave própria em `visible_fields`, sem migração; o rótulo é calculado só do bloco `food` visível. |
+| D37-04 | CONFIRMADO (dono, 2026-12-24) | OQ-M13-03 — "Não por enquanto (Recomendado)": `price_range` fora do rótulo no M13. |

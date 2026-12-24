@@ -2,9 +2,9 @@
 
 Data: 2026-12-24. Autor: PO (agente). Origem: pedido do dono **D-35** ("continuar o desenvolvimento para preencher as lacunas vistas"); a lacuna é o pilar 1 do Product Brief ("Identidade gastronômica"), que hoje existe só como listas de cozinhas e estilos, sem uma leitura curta de quem a pessoa é à mesa.
 
-**Estado do documento: PENDENTE DE APROVAÇÃO.** Nada implementado. Só docs, sem custo, sem serviço externo, sem migração prevista nas opções recomendadas (§9).
+**Estado do documento:** formato e OQ-M13-01..03 **CONFIRMADOS pelo dono em 2026-12-24 (D-37)**; textos das listas fechadas continuam PROPOSTA; o marco M13 (implementação) segue **PENDENTE DE APROVAÇÃO**. Nada implementado. Só docs, sem custo, sem serviço externo, sem migração (D37-03).
 
-Rótulos usados: **CONFIRMADO** (dito pelo dono ou já no código da `main` 95e3d79), **PROPOSTA** (desenho do PO, revisável), **HIPÓTESE** (suposição a validar no beta), **PENDENTE DE APROVAÇÃO** (precisa do dono), **OPEN QUESTION** (decisão do dono, §9).
+Rótulos usados: **CONFIRMADO** (dito pelo dono ou já no código da `main` 95e3d79), **PROPOSTA** (desenho do PO, revisável), **HIPÓTESE** (suposição a validar no beta), **PENDENTE DE APROVAÇÃO** (precisa do dono), **OPEN QUESTION** (decisão do dono; as do M13 foram respondidas, §9).
 
 ## 1. Fontes e lacunas de evidência
 
@@ -13,10 +13,11 @@ Rótulos usados: **CONFIRMADO** (dito pelo dono ou já no código da `main` 95e3
 | D-35 (DECISIONS-M0) | Pedido de preencher lacunas | CONFIRMADO |
 | Product Brief, pilar 1 "Identidade gastronômica" (resumo do Pitch v3) | Justifica a feature | CONFIRMADO |
 | Pitch v3.0 (D-04) | Referência vigente | **Não lido.** Está fora do repositório (PRODUCT-SOURCE-REGISTER) e o agente não tem acesso aos arquivos do Projeto nesta sessão. Nada deste documento cita o pitch além do resumo do Brief. |
-| Formato "Explorador Nordestino · tendência japonesa" | Exemplo do pedido do orquestrador | **HIPÓTESE** de formato; não é decisão do dono. Ajustado em §3.1 (texto neutro de gênero). |
+| Formato "Explorador Nordestino · tendência japonesa" | Exemplo do pedido do orquestrador | Substituído pelo formato "Paladar …" (§3.1), CONFIRMADO na D-37. |
 | Catálogos e limites (`20261211010000_onboarding.sql`) | Entradas das regras | CONFIRMADO no código |
 | Bloco `food` (`20261223040000_m11c1_profile_food.sql`, M11-C3) | Fonte visível ao visualizador | CONFIRMADO no código |
 | D-26/D-28/D-29/D-30/D-33 | Visibilidade | CONFIRMADO |
+| D-37 (dono, 2026-12-24) | Formato "Paladar …", favoritos e preço fora, visibilidade pelas fontes | CONFIRMADO |
 
 Fatos do código (CONFIRMADO): cozinhas 3–10 por perfil, estilos 1–7, faixa de preço 1–4 obrigatória, favoritos 0–5. As listas são gravadas **ordenadas por chave** (`array_agg(distinct … order by …)`): não existe ordem de preferência da pessoa, então nenhuma regra pode usar "a cozinha que ela escolheu primeiro". O bloco `food` do feed e do card traz a **lista completa** das cozinhas e estilos que o candidato deixou visíveis (itens de catálogo inativos fora, M11C3-01), mais as flags `common`, que dependem de quem vê.
 
@@ -29,7 +30,7 @@ Fatos do código (CONFIRMADO): cozinhas 3–10 por perfil, estilos 1–7, faixa 
 
 ## 3. Regras determinísticas
 
-### 3.1 Formato (PROPOSTA)
+### 3.1 Formato (CONFIRMADO, D-37; textos das listas continuam PROPOSTA)
 
 ```
 <Arquétipo>[ nordestino][ · tendência <tendência>]
@@ -48,7 +49,7 @@ Calculado **só** a partir do bloco `food` que o visualizador recebe para aquele
 - `b` = número de itens em `C`.
 - Flags `common` são **ignoradas**: o rótulo é o mesmo para qualquer visualizador.
 
-Não entram: favoritos (D-33; ver OQ-M13-01), faixa de preço (OQ-M13-03), restrições alimentares (`dietary_private`, sensível, OQ-06b), gênero, "quero conhecer", intenção, agenda, bio, respostas, localização.
+Não entram: favoritos (CONFIRMADO, D-33 e D37-02), faixa de preço (CONFIRMADO, D37-04), restrições alimentares (`dietary_private`, sensível, OQ-06b), gênero, "quero conhecer", intenção, agenda, bio, respostas, localização.
 
 ### 3.3 Arquétipo — lista fechada (PROPOSTA)
 
@@ -135,7 +136,7 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 | M13-05 | Com `cuisines` fora de `visible_fields`, o rótulo não tem sufixo nordestino nem tendência, e o arquétipo sai só de `S` (A2–A5). | PROPOSTA |
 | M13-06 | Com `outing_styles` fora de `visible_fields`, o arquétipo sai só de `C` (A1, A6, A7). | PROPOSTA |
 | M13-07 | Com os dois ocultos (ou conta sem linha de visibilidade, D-26), nada é exibido no card nem no perfil de quem vê; nenhum texto de lugar. | PROPOSTA |
-| M13-08 | Favoritos não entram no cálculo: tirar ou pôr favoritos do candidato ou de quem vê não muda o rótulo, antes ou depois do match (alinha D-33; depende de OQ-M13-01). | PROPOSTA |
+| M13-08 | Favoritos não entram no cálculo: tirar ou pôr favoritos do candidato ou de quem vê não muda o rótulo, antes ou depois do match (D-33, D37-02). | CONFIRMADO (regra); teste PROPOSTA |
 | M13-09 | O rótulo de um candidato não depende de quem vê: dois visualizadores com gostos diferentes recebem o mesmo rótulo; quem vê trocar os próprios gostos não muda o rótulo do candidato (sem sondagem diferencial, GK56-1). | PROPOSTA |
 | M13-10 | Faixa de preço, restrições alimentares, intenção, agenda e bio não alteram o rótulo (teste variando cada um). | PROPOSTA |
 | M13-11 | O rótulo usa só dados presentes no bloco `food` entregue ao mesmo visualizador; revisão do Gatekeeper confirma que nenhuma nova coluna ou RPC expõe dado. | PROPOSTA |
@@ -148,12 +149,12 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 ## 5. Privacidade
 
 - **P-1 (CONFIRMADO, D-26/D-28/D-29/D-30):** a visibilidade é por campo de origem em `profile_food_visibility.visible_fields`; sem linha = tudo oculto. O rótulo **herda** essa visibilidade: só usa o que o campo de origem já mostra a quem vê.
-- **P-2 (CONFIRMADO, D-26/D-33):** favoritos só aparecem como interseção depois do match, e nada derivado deles chega ao Descobrir. Por isso o rótulo **não usa favoritos** (PROPOSTA; OQ-M13-01 confirma). Usar os favoritos no card revelaria, antes do match, algo sobre a lista que a D-33 fechou.
+- **P-2 (CONFIRMADO, D-26/D-33):** favoritos só aparecem como interseção depois do match, e nada derivado deles chega ao Descobrir. Por isso o rótulo **não usa favoritos** (CONFIRMADO, D37-02). Usar os favoritos no card revelaria, antes do match, algo sobre a lista que a D-33 fechou.
 - **P-3 (PROPOSTA):** como o cálculo usa só o que quem vê já recebe, o rótulo não cria dado novo nem nova superfície de sondagem. O risco já registrado do score (M11C3-02, OQ-M11-15) não aumenta, porque o rótulo não depende de quem vê.
 - **P-4 (CONFIRMADO, OQ-06/OQ-06b):** gênero e restrições nunca entram; textos neutros.
 - **P-5 (PROPOSTA):** "vegetariana"/"vegana" no rótulo vêm do gosto culinário visível, nunca de `dietary_private`. Explicação ao autor deixa isso claro ("você curte comida vegana").
 - **P-6 (PROPOSTA):** sem gravação do rótulo no banco, sem evento de analytics, sem cópia na denúncia (a denúncia já copia o bloco `food`, do qual o rótulo pode ser recalculado).
-- **P-7 (HIPÓTESE):** um rótulo é uma caracterização; algumas pessoas podem não querer ser "resumidas" mesmo com as cozinhas visíveis. Ver OQ-M13-02.
+- **P-7 (HIPÓTESE):** um rótulo é uma caracterização; algumas pessoas podem não querer ser "resumidas" mesmo com as cozinhas visíveis. Decisão do dono (D37-03): sem interruptor próprio; quem não quer o rótulo oculta cozinhas e estilo.
 - Política de privacidade (`docs/M6/loja-e-juridico/POLITICA-DE-PRIVACIDADE.md`): acrescentar uma frase na linha "Gostos no perfil" quando o marco for aprovado (PROPOSTA, sem nova lacuna jurídica: não há dado novo).
 
 ## 6. Acessibilidade (PROPOSTA)
@@ -178,27 +179,22 @@ Função pura em `packages/shared` (`foodIdentity(food) → { archetype, regiona
 
 - ML, IA, embeddings ou qualquer texto gerado; texto livre.
 - Rótulo do casal ou dependente de quem vê ("vocês dois são…").
-- Favoritos, faixa de preço, restrições, intenção, agenda, gênero como entrada (salvo nova decisão, §9).
+- Favoritos e faixa de preço como entrada (CONFIRMADO, D37-02/D37-04); restrições, intenção, agenda e gênero como entrada (PROPOSTA).
 - Mudança no score, nos motivos, no selo ou na ordem do Descobrir; filtro ou busca por rótulo.
 - Selos, níveis, conquistas, compartilhamento externo (imagem/story).
-- Evento novo de analytics, gravação do rótulo no banco, migração (salvo OQ-M13-02 opção A).
+- Evento novo de analytics, gravação do rótulo no banco, migração (sem migração confirmado pela D37-03).
 - Painel web (restaurante e admin), push, iOS, outros idiomas, histórico de rótulos.
 - Atualização do pitch (outro item da D-35).
 
-## 9. OPEN QUESTIONS (decisão do dono)
+## 9. OPEN QUESTIONS — respondidas (D-37, dono, 2026-12-24)
 
-**OQ-M13-01 — Favoritos entram no rótulo?** O pedido cita os favoritos como entrada, mas a D-33 fecha tudo o que vem deles antes do match, e o card do Descobrir é antes do match.
-- **A (recomendada):** não entram, em nenhum momento. Mantém a D-33 sem exceção e o rótulo igual antes e depois do match.
-- B: entram só depois do match (o rótulo muda após o match; exige segunda versão da regra e cuidado para não revelar a lista inteira).
-- C: entram sempre (contraria a D-33; não recomendada).
+Perguntas de múltipla escolha; respostas literais.
 
-**OQ-M13-02 — O rótulo tem um "Mostrar no perfil" próprio?**
-- **A:** sim, interruptor próprio (nova chave em `visible_fields`, migração), ligado em contas novas e desligado nas existentes (como D-26/D-28).
-- **B (recomendada):** não; aparece sempre que cozinhas ou estilo estiverem visíveis e some quando os dois estão ocultos. Motivo: o rótulo é recalculável a partir do que já está visível, então um interruptor só esconderia na tela, sem proteger dado (mesma lógica da D-30). Sem migração.
-- C: desligado para todos até a pessoa ligar.
+| OQ | Pergunta | Resposta do dono | Efeito |
+| -- | -------- | ---------------- | ------ |
+| Formato | O rótulo usa o formato "Paladar boêmio nordestino · tendência japonesa"? | "Sim, \"Paladar …\" (Recomendado)" | §3.1 CONFIRMADO (D37-01) |
+| ~~OQ-M13-01~~ | Os restaurantes favoritos entram no cálculo do rótulo? | "Não, nunca (Recomendado)" | Favoritos fora, antes e depois do match (D37-02) |
+| ~~OQ-M13-02~~ | Botão "Mostrar no perfil" próprio ou seguir cozinhas e estilo? | "Segue cozinhas/estilo (Recomendado)" | Sem interruptor nem migração (D37-03) |
+| ~~OQ-M13-03~~ | A faixa de preço entra quando está visível? | "Não por enquanto (Recomendado)" | Preço fora no M13 (D37-04) |
 
-**OQ-M13-03 — A faixa de preço entra no rótulo quando está visível?**
-- **A (recomendada):** não no M13. Ela vem desligada por padrão (D-26), então quase ninguém teria a variação, e adjetivos de preço ("econômico", "sofisticado") podem soar como julgamento de renda.
-- B: sim, como modificador opcional (ex.: "· de mesa caprichada" para 3–4), só com `price_range` visível.
-
-Além das OQs, ficam **PENDENTES DE APROVAÇÃO** do dono: o marco M13 como um todo, o formato "Paladar …" e todos os textos das listas fechadas (§3.3–3.5).
+Continuam **PENDENTES DE APROVAÇÃO** do dono: o marco M13 (implementação) e os textos das listas fechadas (§3.3–3.5), que seguem PROPOSTA.
