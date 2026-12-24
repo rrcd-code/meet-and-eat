@@ -544,11 +544,12 @@ describe('Contraste do rótulo (M13-A3)', () => {
     expect(ratio(tok('tinta', theme), tok(bg, theme))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('cartão, pior caso: tinta sobre carvão a 0,72 aplicado sobre foto branca (~6,6:1)', () => {
+  it('cartão, pior caso: tinta sobre carvão a 0,72 aplicado sobre foto branca (#51504F, ≈ 7,05:1)', () => {
     const worst = mix(tok('carvao', 'dark'), '#FFFFFF', 0.72);
     const r = ratio(tok('tinta', 'dark'), worst);
     expect(r).toBeGreaterThanOrEqual(4.5);
-    expect(r).toBeCloseTo(6.6, 0);
+    expect(worst).toBe('#51504F');
+    expect(r).toBeCloseTo(7.05, 2); // QA63-3: tolerância ±0,005
     // o cartão usa a paleta fixa Noite e o token do app é colors.text (= palette.tinta)
     expect(palette.tinta).toBe(tok('tinta', 'dark'));
     expect(colors.text).toBe(palette.tinta);

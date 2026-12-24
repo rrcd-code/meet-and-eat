@@ -97,6 +97,27 @@ describe('Matches (UX-4)', () => {
     expect(push).toHaveBeenLastCalledWith({ pathname: '/match/[id]', params: { id: 'm1' } });
   });
 
+  it('M13-15 (QA63-4): mesmo com bloco food na linha, Matches não mostra o rótulo', async () => {
+    const food = {
+      cuisines: [
+        { key: 'nordestina', label: 'Nordestina', common: false },
+        { key: 'japonesa', label: 'Japonesa', common: false },
+      ],
+      outing_styles: [{ key: 'boteco', label: 'Boteco descontraído', common: false }],
+    };
+    // o get_my_matches não traz food hoje; uma linha "com sobra" não pode virar rótulo
+    matches.mockResolvedValue([
+      { ...m('m1', 'Ana Teste'), food } as MatchSummary,
+      { ...m('m2', 'Bia Teste', said('Oi!', false)), food } as MatchSummary,
+    ]);
+    await render(<MatchesScreen />);
+    expect(await screen.findByRole('header', { name: 'Novos matches' })).toBeTruthy();
+    expect(screen.getAllByText(/Bia Teste/).length).toBeGreaterThan(0);
+    const label = /Paladar|Identidade gastronômica|Por que este rótulo/;
+    expect(screen.queryAllByText(label, { includeHiddenElements: true })).toHaveLength(0);
+    expect(screen.queryAllByLabelText(label, { includeHiddenElements: true })).toHaveLength(0);
+  });
+
   it('uma consulta só: a última mensagem vem do get_my_matches (UX4-OQ-02)', async () => {
     matches.mockResolvedValue([m('m2', 'Bia Teste', said('Oi!', false))]);
     await render(<MatchesScreen />);

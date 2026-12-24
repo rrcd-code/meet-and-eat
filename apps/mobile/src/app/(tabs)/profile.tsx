@@ -81,13 +81,28 @@ export type OwnIdentityState =
  * gostos privados do dono). Carregando = área vazia, sem aviso; falha = só E-falha; pronto = célula da
  * tabela de 12 estados (rótulo + "Por que este rótulo?" e/ou aviso).
  */
-function OwnFoodIdentity({ state, onRetry }: { state: OwnIdentityState; onRetry: () => void }) {
+function OwnFoodIdentity({
+  state,
+  onRetry,
+  retrying,
+}: {
+  state: OwnIdentityState;
+  onRetry: () => void;
+  /** Nova tentativa em andamento: botão desativado e ocupado (QA63-2). */
+  retrying: boolean;
+}) {
   if (state.status === 'loading') return null;
   if (state.status === 'error') {
     return (
       <View style={styles.ownIdentity} testID="own-identity-error">
         <ErrorText>{OWN_IDENTITY_TEXT['E-falha']}</ErrorText>
-        <Button title={RETRY_LABEL} variant="secondary" icon="refresh" onPress={onRetry} />
+        <Button
+          title={RETRY_LABEL}
+          variant="secondary"
+          icon="refresh"
+          onPress={onRetry}
+          loading={retrying}
+        />
       </View>
     );
   }
@@ -119,6 +134,8 @@ export default function ProfileScreen() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [identity, setIdentity] = useState<OwnIdentityState>({ status: 'loading' });
   const identityReq = useRef(0);
+  const [retrying, setRetrying] = useState(false);
+  const retryingRef = useRef(false);
   const urls = usePhotoUrls(summary?.photoPaths.slice(0, 1) ?? []);
 
   /**
@@ -135,6 +152,22 @@ export default function ProfileScreen() {
     }
   }, []);
 
+  /** "Tentar de novo": uma chamada por vez (QA63-2). */
+  const retryIdentity = useCallback(
+    async (profileId: string) => {
+      if (retryingRef.current) return;
+      retryingRef.current = true;
+      setRetrying(true);
+      try {
+        await loadIdentity(profileId);
+      } finally {
+        retryingRef.current = false;
+        setRetrying(false);
+      }
+    },
+    [loadIdentity],
+  );
+
   // recarrega ao voltar de uma tela de edição
   useFocusEffect(
     useCallback(() => {
@@ -146,7 +179,15 @@ export default function ProfileScreen() {
           setSummary(s);
           void loadIdentity(s.profileId);
         })
-        .catch(() => active && setError('Não foi possível carregar seu perfil.'));
+        .catch(() => {
+          if (!active) return;
+          setError('Não foi possível carregar seu perfil.');
+          // QA63-1 (M13-19): falha numa recarga também troca o rótulo anterior pelo E-falha e
+          // descarta qualquer resposta de card ainda em voo. Na primeira carga a área nem aparece
+          // (sem resumo); o próximo foco com sucesso volta a carregar o card.
+          identityReq.current++;
+          setIdentity({ status: 'error' });
+        });
       loadMyExtras()
         .then((e) => active && setExtras(e))
         .catch(() => undefined); // os atalhos funcionam sem os contadores
@@ -189,7 +230,11 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" style={styles.name}>
             {summary.age !== null ? `${name}, ${summary.age}` : name}
           </Text>
-          <OwnFoodIdentity state={identity} onRetry={() => void loadIdentity(summary.profileId)} />
+          <OwnFoodIdentity
+            state={identity}
+            retrying={retrying}
+            onRetry={() => void retryIdentity(summary.profileId)}
+          />
           <Button
             title="Ver como os outros me veem"
             variant="secondary"

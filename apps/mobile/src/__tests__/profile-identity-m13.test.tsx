@@ -233,6 +233,75 @@ describe('Perfil próprio — carregando, recarga e falha (§3.7.1, QA62-3, QA62
     expect(screen.queryByTestId('own-identity-notice')).toBeNull();
   });
 
+  it('QA63-1: resumo falha numa recarga depois de sucesso → só E-falha (o rótulo antigo sai)', async () => {
+    card.mockResolvedValueOnce(cardWith({ ...C.ok, ...S.oculto }));
+    await render(<ProfileScreen />);
+    expect(await screen.findByText('Paladar certeiro · tendência mediterrânea')).toBeTruthy();
+    jest.mocked(profile.loadOwnSummary).mockRejectedValueOnce(new Error('sem rede'));
+    await refocus();
+    expect(await screen.findByText(T['E-falha'])).toBeTruthy();
+    expect(screen.queryByText(/^Paladar/)).toBeNull();
+    expect(screen.queryByText(T['H-parcial'])).toBeNull();
+    expect(screen.queryByRole('button', { name: WHY_BUTTON_LABEL })).toBeNull();
+    expect(card).toHaveBeenCalledTimes(1);
+    // tentar de novo pede o card com o id já conhecido
+    card.mockResolvedValueOnce(cardWith({ ...C.ok, ...S.ok }));
+    await fireEvent.press(screen.getByRole('button', { name: RETRY_LABEL }));
+    expect(await screen.findByText('Paladar boêmio · tendência mediterrânea')).toBeTruthy();
+    expect(card).toHaveBeenLastCalledWith('u-sintetico');
+  });
+
+  it('QA63-1: resposta de card em voo quando o resumo falha é descartada', async () => {
+    card.mockResolvedValueOnce(cardWith({ ...C.ok, ...S.ok }));
+    await render(<ProfileScreen />);
+    await screen.findByText('Paladar boêmio · tendência mediterrânea');
+    jest.mocked(profile.loadOwnSummary).mockRejectedValueOnce(new Error('sem rede'));
+    await refocus();
+    expect(await screen.findByText(T['E-falha'])).toBeTruthy();
+    const late = deferred<PublicCard>();
+    card.mockReturnValueOnce(late.promise);
+    // nova tentativa em voo; o foco volta e o resumo falha de novo antes da resposta
+    await fireEvent.press(screen.getByRole('button', { name: RETRY_LABEL }));
+    expect(card).toHaveBeenCalledTimes(2);
+    jest.mocked(profile.loadOwnSummary).mockRejectedValueOnce(new Error('sem rede'));
+    await refocus();
+    await act(async () => late.resolve(cardWith({ ...C.ok, ...S.ok })));
+    expect(screen.getByText(T['E-falha'])).toBeTruthy();
+    expect(screen.queryByText(/^Paladar/)).toBeNull();
+  });
+
+  it('QA63-2: "Tentar de novo" fica ocupado e desativado durante a chamada, sem repetir', async () => {
+    card.mockRejectedValueOnce(new Error('rede'));
+    await render(<ProfileScreen />);
+    await screen.findByText(T['E-falha']);
+    const d = deferred<PublicCard>();
+    card.mockReturnValueOnce(d.promise);
+    await fireEvent.press(screen.getByRole('button', { name: RETRY_LABEL }));
+    const btn = screen.getByRole('button', { name: RETRY_LABEL });
+    expect(btn.props.accessibilityState).toEqual(
+      expect.objectContaining({ busy: true, disabled: true }),
+    );
+    await fireEvent.press(btn);
+    await fireEvent.press(btn);
+    expect(card).toHaveBeenCalledTimes(2); // a primeira carga + uma nova tentativa
+    await act(async () => d.resolve(cardWith({ ...C.ok, ...S.ok })));
+    expect(await screen.findByText('Paladar boêmio · tendência mediterrânea')).toBeTruthy();
+  });
+
+  it('QA63-2: nova tentativa que falha volta ao E-falha com o botão livre', async () => {
+    card.mockRejectedValueOnce(new Error('rede'));
+    await render(<ProfileScreen />);
+    await screen.findByText(T['E-falha']);
+    card.mockRejectedValueOnce(new Error('rede'));
+    await fireEvent.press(screen.getByRole('button', { name: RETRY_LABEL }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: RETRY_LABEL }).props.accessibilityState).toEqual(
+        expect.objectContaining({ busy: false, disabled: false }),
+      ),
+    );
+    expect(screen.getByText(T['E-falha'])).toBeTruthy();
+  });
+
   it('só a resposta mais recente vale', async () => {
     const first = deferred<PublicCard>();
     card.mockReturnValueOnce(first.promise);
