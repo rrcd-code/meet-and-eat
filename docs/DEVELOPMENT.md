@@ -1,5 +1,7 @@
 # Desenvolvimento local (Windows + Android)
 
+> Primeira vez no projeto? O passo a passo completo (pré-requisitos, dicas para Windows, Supabase local, painel, app no celular com Expo Go e contas de demonstração) está no [README](../README.md#passo-a-passo). Este arquivo guarda os detalhes e as receitas de cada marco.
+
 ## Estrutura
 
 ```
@@ -12,7 +14,7 @@ supabase/        Configuração, migrações, testes do banco (pgTAP) e seed
 ## Pré-requisitos (gratuitos)
 
 - Node.js 22 e pnpm 10 (`npm install -g pnpm`)
-- Android Studio com um emulador (já instalado nesta máquina)
+- Android Studio com um emulador, ou um celular Android com o Expo Go na mesma rede Wi-Fi
 - Docker Desktop — necessário só para rodar o Supabase local (`pnpm db:start`)
 
 ## Primeira vez
@@ -24,12 +26,13 @@ pnpm db:start          # sobe o Supabase local (Docker) e mostra URL e chaves p�
 
 Copie `apps/mobile/.env.example` para `apps/mobile/.env.local` e `apps/web/.env.example` para `apps/web/.env.local`, colando a **chave pública (anon/publishable)** mostrada pelo `pnpm db:start`. No painel, `VITE_SUPABASE_URL=same-origin` faz o Vite repassar as chamadas ao Supabase local pelo próprio endereço do painel (funciona também em navegadores embutidos que bloqueiam chamadas entre portas). Nunca use a `service_role` no app ou no painel.
 
-No emulador Android, o computador é `10.0.2.2` (por isso a URL do app é `http://10.0.2.2:54321`).
+No emulador Android, o computador é `10.0.2.2` (por isso a URL do app é `http://10.0.2.2:54321`). No celular com Expo Go, use o IP do computador na rede local (`http://<IP>:54321`; ver o README).
 
 ## Rodar
 
 ```bash
 pnpm --filter @meet-and-eat/mobile android   # abre no emulador
+pnpm --filter @meet-and-eat/mobile start     # QR code para o Expo Go no celular (mesma rede)
 pnpm --filter @meet-and-eat/web dev          # painel em http://localhost:5173
 ```
 
