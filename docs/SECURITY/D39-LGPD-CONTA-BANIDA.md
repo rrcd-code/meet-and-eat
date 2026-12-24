@@ -1,8 +1,26 @@
 # D39-04 — Conta banida ou suspensa x direitos do titular (LGPD)
 
-Revisão de Segurança/Privacidade pedida pela D39-04, antes da migração M13-C. Base: `main` em `961f916` e a branch `fix/m13b-banido-e-p3s` (D-39 registrada, ainda não mergeada).
+Revisão de Segurança/Privacidade pedida pela D39-04, antes da migração M13-C. Base: `main` em `961f916` e a branch `fix/m13b-banido-e-p3s` (D-39 registrada, ainda não mergeada). Atualizado com a D-40 sobre `main` em `f5b6eea` (PR #65 mergeado).
 
 > **Isto não é parecer jurídico.** É uma análise técnica de riscos e controles. As leituras da LGPD abaixo estão marcadas como HIPÓTESE e precisam de validação do jurídico externo antes do beta (OQ-09, OQ-18, checklist L-02, L-16 e L-27). Nada aqui afirma conformidade legal.
+
+## 0. Decisão do dono: D-40 (CONFIRMADO, 2026-12-24)
+
+As propostas deste documento foram levadas ao dono por perguntas de múltipla escolha (AskUserQuestion) em 24/12/2026. Texto literal:
+
+| # | Pergunta | Resposta | Descrição da opção escolhida |
+| --- | --- | --- | --- |
+| Q1 | "Uma conta suspensa ou banida deve poder retirar o consentimento de uso dos dados de gênero e de restrições alimentares? Ao retirar, esses dados são apagados. A LGPD dá esse direito a qualquer pessoa." | "Sim, só essa exceção (Recomendado)" | "Todo o resto continua bloqueado" |
+| Q2 | "Hoje não existe nenhum caminho para uma conta suspensa ou banida pedir a exclusão da conta ou uma cópia dos próprios dados. Como resolver isso?" | "Pedido ao suporte em até 15 dias (Recomendado)" | "Cria um canal de suporte e uma ferramenta do admin para excluir a conta e exportar os dados. O sistema guarda só o mínimo para evitar um novo cadastro." |
+| Q3 | "Hoje o admin não tem ferramenta para cancelar a reserva nem o convite de encontro de uma conta banida, então a mesa e o convite ficariam presos. Construir essa ferramenta junto com o bloqueio?" | "Sim, junto com o bloqueio (Recomendado)" | — |
+
+Consequências (registro completo em DECISION-LOG D40-01..05 e DECISIONS-M0 D-40):
+
+- **D39-04 e D39-05 fechadas.** `consents_revoke_own` **continua liberada** para `banned` e `suspended` (Q1). É a única exceção.
+- `get_like_quota` e `get_my_profile_extras` **ficam bloqueadas.** Isso vem da descrição da opção escolhida na Q1, "Todo o resto continua bloqueado". **Não houve pergunta item a item** sobre essas duas RPCs. A cópia dos próprios dados passa a ser pelo pedido ao suporte (Q2).
+- Exclusão e cópia dos dados: pedido ao suporte com prazo de até 15 dias e ferramentas do admin para excluir a conta e exportar os dados (Q2). **HIPÓTESE (jurídico):** o que é "o mínimo" guardado contra novo cadastro, o prazo dessa guarda e se 15 dias atende ao art. 19. Guardar as evidências de denúncia da conta excluída (§3) **não foi citado na opção** e continua HIPÓTESE.
+- Reservas e convites: ferramentas do admin para cancelar a reserva e retirar o convite, no mesmo PR do bloqueio (Q3). Responde a M4-09.
+- **OPEN QUESTION ao dono (OQ-D40-01, L-02):** qual meio o canal de suporte usa (e-mail, formulário etc.).
 
 Rótulos: **CONFIRMADO** (conferido no código ou em decisão registrada), **PROPOSTA** (recomendação deste documento), **HIPÓTESE** (leitura ainda não validada) e **PENDENTE** (depende do dono ou do jurídico).
 
@@ -37,10 +55,10 @@ Legenda: **(a)** pode bloquear sem conflito relevante; **(b)** é direito do tit
 | `profile_photos_delete_own` (órfã no Storage) | (a), com ressalva | Só arquivo sem registro. A suspensa não cria órfãos novos. Resíduo: foto órfã fica guardada sem prazo (L-14). | Bloquear. Incluir arquivos órfãos na limpeza diária (M5-12/L-14). |
 | `revoke_surprise` | **(c)** | O convidado retira o consentimento para a surpresa (C-2, US-47). Recurso anti-assédio (R-01). Bloqueado, a surpresa continua e o restaurante prepara algo que o convidado não quer. A banida já é recusada hoje; a mudança afeta a **suspensa**. | Canal: o admin já tem `admin_cancel_surprise`. Pedido ao suporte **antes do prazo de 2 h** (OQ-D18-05). Alternativa: exceção só para `revoke_surprise`. |
 | `cancel_surprise` | (c) | Afeta o convidado e o restaurante. | Canal: `admin_cancel_surprise` (existe). |
-| `cancel_reservation` | **(c)** | O restaurante segura mesa para alguém que não vai. **Não há ferramenta do admin para cancelar reserva** (CONFIRMADO). | PENDENTE M4-09 (já aberta): ferramenta do admin ou cancelamento automático no servidor ao suspender ou banir. Deve existir antes ou junto da M13-C. |
-| `withdraw_date_proposal` | (c) | A outra pessoa fica com um convite pendente. Sem ferramenta do admin. | Mesmo caminho da M4-09. |
+| `cancel_reservation` | **(c)** | O restaurante segura mesa para alguém que não vai. **Não há ferramenta do admin para cancelar reserva** (CONFIRMADO). | **D40-03 (CONFIRMADO):** ferramenta do admin, construída junto com o bloqueio no M13-C. |
+| `withdraw_date_proposal` | (c) | A outra pessoa fica com um convite pendente. Sem ferramenta do admin. | **D40-03 (CONFIRMADO):** mesma ferramenta do admin, no M13-C. |
 
-Resumo: **1 exceção** (`consents_revoke_own`), que também resolve as restrições alimentares. Os outros 12 podem ser bloqueados. As 3 leituras dependem de um canal de suporte com prazo. Reservas e propostas dependem da M4-09. O push já está protegido no servidor.
+Resumo: **1 exceção** (`consents_revoke_own`), que também resolve as restrições alimentares. Os outros 12 podem ser bloqueados. As 3 leituras dependem de um canal de suporte com prazo. Reservas e propostas dependem da ferramenta do admin (D40-03). O push já está protegido no servidor. *(Atualizado pela D-40: a exceção e o canal foram CONFIRMADOS pelo dono.)*
 
 ## 3. Exclusão da conta (art. 18 VI e art. 16)
 
@@ -53,16 +71,20 @@ Resumo: **1 exceção** (`consents_revoke_own`), que também resolve as restriç
 
 | ID | Risco | Controle | Estado |
 | --- | --- | --- | --- |
-| R-D39-1 | Titular suspenso ou banido não consegue revogar consentimento nem apagar dado sensível | Exceção em `consents_revoke_own` (+ gatilhos de eliminação) | PROPOSTA |
-| R-D39-2 | Direitos de acesso, portabilidade e eliminação sem canal e sem prazo | Canal L-02 + prazo L-27 + ferramenta do admin para exportar e excluir | PENDENTE (dono/jurídico) |
-| R-D39-3 | Reserva e convite órfãos de conta bloqueada | M4-09: ferramenta do admin ou cancelamento automático | PENDENTE |
+| R-D39-1 | Titular suspenso ou banido não consegue revogar consentimento nem apagar dado sensível | Exceção em `consents_revoke_own` (+ gatilhos de eliminação) | CONFIRMADO (D40-01); implementar no M13-C |
+| R-D39-2 | Direitos de acesso, portabilidade e eliminação sem canal e sem prazo | Pedido ao suporte em até 15 dias + ferramenta do admin para exportar e excluir | CONFIRMADO (D40-02); meio do canal OPEN QUESTION (OQ-D40-01); guarda mínima e prazo HIPÓTESE (jurídico) |
+| R-D39-3 | Reserva e convite órfãos de conta bloqueada | Ferramenta do admin para cancelar reserva e retirar convite | CONFIRMADO (D40-03); implementar no M13-C |
 | R-D39-4 | Surpresa indesejada de convidado suspenso | `admin_cancel_surprise` pelo suporte antes do prazo de 2 h | PROPOSTA |
 | R-D39-5 | Push para conta não ativa | `push_ineligible` no enfileiramento e no envio | CONFIRMADO (controle existe) |
 | R-D39-6 | Token e foto órfã guardados além do necessário | Limpeza de 60 dias (token); órfãs na limpeza diária | PROPOSTA (L-14) |
 
-## 5. O que muda na M13-C se as propostas forem aceitas
+## 5. Escopo do M13-C (D40-05)
 
 1. Não alterar `consents_revoke_own`. Escrever um pgTAP que prova que a suspensa e a banida **ainda** revogam e que a revogação apaga gênero e restrições.
-2. Bloquear os outros 9 RPCs e as 2 políticas, com pgTAP para cada um (D39-01).
-3. Expor no app, na tela `blocked`, só "Revogar autorizações" (o item de "Privacidade e dados") ou deixar só pela API e pelo canal: decisão de produto (PENDENTE). Sem isso, a exceção existe no banco mas a pessoa não a encontra.
-4. Atualizar a política §7/§8 e os termos: o que a conta suspensa ou banida ainda pode fazer e como pede acesso e exclusão.
+2. Lista positiva de status nas 10 RPCs e 2 políticas do QA65-1, exceto `consents_revoke_own`, com pgTAP para cada uma (D39-01, D40-04). *(Corrigido: antes dizia "9 RPCs"; são 10.)*
+3. Ferramentas do admin para cancelar reserva, retirar convite de encontro, excluir conta e exportar dados, com auditoria e pgTAP (D40-02, D40-03).
+4. Guarda mínima contra novo cadastro (HIPÓTESE: conteúdo e prazo a validar com o jurídico antes do beta; D40-02).
+5. Expor no app, na tela `blocked`, só "Revogar autorizações" (o item de "Privacidade e dados") ou deixar só pela API e pelo canal: decisão de produto (PENDENTE). Sem isso, a exceção existe no banco mas a pessoa não a encontra.
+6. Atualizar a política §7/§8 e os termos: o que a conta suspensa ou banida ainda pode fazer e como pede acesso e exclusão (depende do meio do canal, OQ-D40-01).
+
+Fora do M13-C até decisão: meio do canal de suporte (OQ-D40-01, L-02).

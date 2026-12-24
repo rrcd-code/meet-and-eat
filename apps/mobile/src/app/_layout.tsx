@@ -35,6 +35,7 @@ function RootNavigator() {
 
   // Lista positiva (QA62-12): só "active" chega às tabs e só "pending_onboarding" ao onboarding (data de
   // nascimento + consentimentos + 5 passos). Suspensa, banida, menor, excluída ou status desconhecido → blocked.
+  // Regra do app; o servidor só fica igual depois do M13-C (exceções do QA65-1, D-40).
   const route = accountRoute(!!session, account?.status);
   const signedIn = route !== 'auth';
   const blocked = route === 'blocked';
