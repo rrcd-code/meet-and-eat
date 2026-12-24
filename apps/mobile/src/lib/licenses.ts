@@ -3,8 +3,9 @@
  * O texto das fontes é cópia exata de `apps/mobile/assets/fonts/OFL.txt` (o teste `licenses.test.tsx`
  * falha se divergirem). Ao trocar ou adicionar uma fonte, atualize os dois e o THIRD-PARTY-NOTICES.md.
  * Ícones (GK60-4): o app importa só `@expo/vector-icons/Ionicons`, então só a fonte Ionicons vai no APK.
- * O texto MIT abaixo inclui o LICENSE do pacote `@expo/vector-icons` (o teste compara com o arquivo
- * do pacote). Ao importar outra família de ícones, confira a licença dela e acrescente aqui.
+ * Os textos MIT são cópias exatas de `assets/fonts/IONICONS-LICENSE.txt` (LICENSE oficial do repositório
+ * ionic-team/ionicons) e `assets/fonts/EXPO-VECTOR-ICONS-LICENSE.txt` (LICENSE do pacote); o teste compara
+ * o texto inteiro. Ao importar outra família de ícones, confira a licença dela e acrescente aqui.
  */
 export interface LicenseEntry {
   /** Nome exibido. */
@@ -116,15 +117,30 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 `;
 
-export const ICON_LICENSE_TEXT = `Ícones do app: fonte Ionicons, distribuída dentro do app (arquivo TTF via @expo/vector-icons).
+export const IONICONS_LICENSE_TEXT = `The MIT License (MIT)
 
-Ionicons
-Copyright (c) 2015-present Ionic (https://ionic.io/)
-Licensed under the MIT License (https://github.com/ionic-team/ionicons/blob/main/LICENSE).
+Copyright (c) 2015-present Ionic (http://ionic.io/)
 
-@expo/vector-icons (inclui react-native-vector-icons)
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-The MIT License (MIT)
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+`;
+
+export const VECTOR_ICONS_LICENSE_TEXT = `The MIT License (MIT)
 
 Copyright (c) 2015 Joel Arvidsson
 Copyright (c) 2020 650 Industries
@@ -155,8 +171,13 @@ export const LICENSES: readonly LicenseEntry[] = [
     text: FONT_LICENSE_TEXT,
   },
   {
-    title: 'Ícones: Ionicons (@expo/vector-icons)',
-    summary: 'Ícones da interface. Licença MIT.',
-    text: ICON_LICENSE_TEXT,
+    title: 'Ícones: Ionicons',
+    summary: 'Fonte de ícones da interface (Ionicons.ttf). Licença MIT.',
+    text: IONICONS_LICENSE_TEXT,
+  },
+  {
+    title: 'Ícones: @expo/vector-icons (react-native-vector-icons)',
+    summary: 'Componente que desenha os ícones. Licença MIT.',
+    text: VECTOR_ICONS_LICENSE_TEXT,
   },
 ];

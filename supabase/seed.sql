@@ -1,7 +1,9 @@
--- Guarda (GK60-5): este seed é SÓ para o banco local de desenvolvimento (`supabase start`/`supabase db reset`
+-- Guarda (GK60-5, QA61-3): este seed é SÓ para o banco local de desenvolvimento (`supabase start`/`supabase db reset`
 -- sem --linked, e o Postgres do CI). Ele cria contas sem senha (operador, admin e perfis demo) e aprova bios
--- sem passar pela moderação. O banco hospedado do Supabase sempre atende com TLS (`ssl = on`); o local da CLI
--- e o do CI rodam com `ssl = off`. Se não for o local, aborta ANTES de inserir qualquer linha.
+-- sem passar pela moderação. Defesa PARCIAL, em duas checagens, antes de inserir qualquer linha:
+--   1. `ssl = off`: o banco hospedado do Supabase sempre atende com TLS (`ssl = on`); o local da CLI e o do CI não.
+--   2. banco vazio: `db reset` local e CI aplicam o seed logo depois das migrações, sem nenhuma linha em
+--      auth.users nem em public.restaurants; um banco em uso (ou já semeado) tem linhas e aborta.
 -- Nunca use `supabase db reset --linked` (apaga o banco hospedado); ver docs/DEVELOPMENT.md.
 do $guard$
 begin
@@ -9,6 +11,10 @@ begin
     raise exception 'seed.sql é só para o banco local de desenvolvimento (ssl = %): abortado sem alterar dados',
       current_setting('ssl')
       using hint = 'Rode `pnpm db:reset` no banco local. Nunca `supabase db reset --linked`.';
+  end if;
+  if exists (select 1 from auth.users) or exists (select 1 from public.restaurants) then
+    raise exception 'seed.sql só roda em banco recém-criado (auth.users ou public.restaurants já têm linhas): abortado sem alterar dados'
+      using hint = 'Rode `pnpm db:reset` no banco local, que recria o banco vazio antes do seed.';
   end if;
 end
 $guard$;
