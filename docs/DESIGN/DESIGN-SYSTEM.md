@@ -3,6 +3,21 @@
 Versão 1.0 · 2026-12-18 · Marco UX (M7), PR UX-1 · Decisão D-17
 Código: `apps/mobile/src/ui/` (tokens em `theme.ts`, kit em arquivos por componente, barril em `index.ts`).
 
+> **SUBSTITUÍDO EM PARTE (D-35, M12-A, 2026-12-23).** A marca atual está em [`docs/BRAND/`](../BRAND/README.md):
+> cores e temas em [`docs/BRAND/tokens.json`](../BRAND/tokens.json) (tema Noite no app: `carvao`, `superficie`,
+> `superficie-2`, `tinta`, `brasa`, `mare`, `dende`, `contorno`…), tipografia **Bricolage Grotesque** (display) +
+> **Plus Jakarta Sans** (texto) e símbolo de dois círculos (`docs/BRAND/meet-and-eat-simbolo.svg`, D-36).
+> O código segue `apps/mobile/src/ui/theme.ts`, que espelha o `tokens.json` (teste `brand.test.tsx`).
+>
+> | Seção deste arquivo | Situação |
+> | --- | --- |
+> | §1 Identidade, §2 Paleta, §3 Tipografia | **Substituídas** por `docs/BRAND/` (tomate/manjericão, Figtree e o coração-garfo saíram). Mantidas só como histórico. |
+> | §4 Espaço, raio, elevação | **Substituída**: valores em `tokens.json` (`espaco`, `raio`); sem sombras. Alvo de toque 48 dp continua. |
+> | §5 Iconografia | Vigente (Ionicons, importado por `@expo/vector-icons/Ionicons`). |
+> | §6 Movimento, §7–§9 | Vigentes (padrões de interação, telas e acessibilidade). Cores e fontes citadas nessas seções seguem `docs/BRAND/`. |
+> | §10 Bibliotecas | Atualizada abaixo (Figtree → Plus Jakarta Sans). |
+> | §11 DS-01, DS-02 | Resolvidas pelo M12-A (ícone/splash da marca; app em tema escuro). |
+
 Etiquetas: **CONFIRMADO** (decidido pelo usuário) · **PROPOSTA** (adotado pelo agente por padrão, revisável) · **OPEN QUESTION**.
 
 > Benchmark **funcional** (CLAUDE.md regra 10, D-17): Tinder, Bumble, Hinge e iFood foram usados só como referência de
@@ -12,7 +27,7 @@ Etiquetas: **CONFIRMADO** (decidido pelo usuário) · **PROPOSTA** (adotado pelo
 
 ---
 
-## 1. Identidade
+## 1. Identidade (SUBSTITUÍDA — ver `docs/BRAND/README.md`)
 
 **Ideia central (PROPOSTA):** "a mesa posta". O app tem cheiro de cozinha de casa em Recife — tomate, manjericão,
 farinha de tapioca, maracujá — e não de app de encontros genérico. Tudo que é ação é tomate; tudo que é
@@ -38,7 +53,7 @@ O resto é quieto e disciplinado: fundo farinha, cartões brancos, sombras discr
 
 ---
 
-## 2. Paleta (contraste WCAG 2.1 verificado)
+## 2. Paleta (SUBSTITUÍDA — ver `docs/BRAND/tokens.json`; histórico)
 
 | Token         | Hex       | Papel                                                                     |
 | ------------- | --------- | ------------------------------------------------------------------------- |
@@ -89,7 +104,7 @@ Modo escuro: fora do escopo (brief: claro como padrão). `userInterfaceStyle: li
 
 ---
 
-## 3. Tipografia
+## 3. Tipografia (SUBSTITUÍDA — Bricolage Grotesque + Plus Jakarta Sans, `docs/BRAND/`; histórico)
 
 | Papel   | Família                         | Por quê                                                                                                                                                                                                          |
 | ------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -119,7 +134,7 @@ Linhas de texto corrido limitadas a ~320 dp de largura nos vazios (< 60 caracter
 
 ---
 
-## 4. Espaço, raio, elevação, toque
+## 4. Espaço, raio, elevação, toque (valores SUBSTITUÍDOS por `tokens.json`; toque vigente)
 
 - **Espaçamento** (`spacing`): 2 · 4 · 8 · 16 · 24 · 32 · 48. Margem lateral das telas: 24. Gap entre blocos: 24; dentro de blocos: 8–16.
 - **Raios por hierarquia** (`radii`): 8 (esqueleto de linha, etiqueta) · 12 (campos, avisos, fotos pequenas) · 20 (cartões, linhas de lista, bolhas) · 28 (cartão de pessoa, sheet) · pílula (botões, chips, selo, avatar).
@@ -128,7 +143,7 @@ Linhas de texto corrido limitadas a ~320 dp de largura nos vazios (< 60 caracter
 
 ## 5. Iconografia
 
-- **Ionicons** (`@expo/vector-icons`): contorno = inativo, preenchido = ativo/selecionado.
+- **Ionicons** (`@expo/vector-icons/Ionicons`, por subcaminho para o APK levar só essa fonte; licença MIT em Perfil → Licenças): contorno = inativo, preenchido = ativo/selecionado.
 - Mapa: Descobrir `restaurant`; Matches `chatbubbles`; Perfil `person-circle`; curtir `heart`; passar `close`; desfazer `arrow-undo`; denunciar `flag-outline`; distância `location-outline`; agenda `calendar-outline`; motivo `checkmark-circle`; voltar `chevron-back`; fechar `close`.
 - **Emojis de comida** só nos chips de culinária (🍣 🥘 🍕 🌮 🍔 🥗 …), sempre decorativos (fora do nome acessível).
 - Ícone dentro de botão com texto nunca entra no nome acessível (o `Button` define `accessibilityLabel={title}`).
@@ -436,13 +451,13 @@ Status: ●Proposta ─ ●Aceita ─ ○Restaurante ─ ○Confirmada   (timeli
 | `expo-font`                              | ~58.0.12   | carregar fontes           |
 | `expo-splash-screen`                     | ~58.0.15   | segurar splash            |
 | `@expo-google-fonts/bricolage-grotesque` | ^0.4.2     | display                   |
-| `@expo-google-fonts/figtree`             | ^0.4.1     | texto                     |
-| `@expo/vector-icons`                     | ^15.1.1    | Ionicons                  |
+| `@expo-google-fonts/plus-jakarta-sans`   | ^0.4.2     | texto (substitui Figtree, D-35) |
+| `@expo/vector-icons`                     | ^15.1.1    | Ionicons (subcaminho)     |
 | `expo-haptics`                           | ~58.0.8    | retorno tátil             |
 | `react-native-svg`                       | 15.16.0    | marca SVG                 |
 
 ## 11. OPEN QUESTIONS
 
-- **DS-01:** ícone do app (launcher) e splash ainda são os genéricos do template; trocar pela marca coração-garfo exige gerar PNGs — proposto para o UX-4.
-- **DS-02:** modo escuro — fora do escopo; decidir após o beta.
+- **DS-01 (resolvida no M12-A, D35-03):** ícone do app (launcher) e splash ainda são os genéricos do template; trocar pela marca coração-garfo exige gerar PNGs — proposto para o UX-4.
+- **DS-02 (resolvida no M12-A: app em tema Noite, D35-01):** modo escuro — fora do escopo; decidir após o beta.
 - **DS-03 (UX-4: capa ilustrada genérica por id; por culinária exige o dado na RPC):** ilustrações por culinária nos cards de restaurante (sem fotos reais de restaurantes) — desenhar em SVG próprio no UX-4 ou usar emoji grande.

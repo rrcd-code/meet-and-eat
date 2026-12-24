@@ -13,7 +13,7 @@ const mocked = vi.mocked(api);
 
 const op: OperatorRow = {
   user_id: 'u-op',
-  email: 'operador@exemplo.com',
+  email: 'operador@exemplo.test',
   display_name: 'Operador Exemplo',
   restaurant_id: 'r-mar',
   restaurant_name: 'Cozinha Mar',
@@ -54,7 +54,7 @@ describe('Acessos dos restaurantes (US-31)', () => {
     await renderTab();
     const row = within(screen.getAllByRole('row')[1]!);
     expect(row.getByText('Operador Exemplo')).toBeInTheDocument();
-    expect(row.getByText('operador@exemplo.com')).toBeInTheDocument();
+    expect(row.getByText('operador@exemplo.test')).toBeInTheDocument();
     expect(row.getByText('Cozinha Mar')).toBeInTheDocument();
     expect(mocked.listOperators).toHaveBeenCalled();
   });
@@ -115,7 +115,7 @@ describe('Acessos dos restaurantes (US-31)', () => {
   it('desvincular pede confirmação e chama a RPC com usuário e restaurante', async () => {
     const user = await renderTab();
     await user.click(
-      screen.getByRole('button', { name: 'Desvincular operador@exemplo.com de Cozinha Mar' }),
+      screen.getByRole('button', { name: 'Desvincular operador@exemplo.test de Cozinha Mar' }),
     );
     const dialog = screen.getByRole('dialog', { name: 'Desvincular acesso' });
     expect(dialog).toHaveTextContent(/perde o acesso/);

@@ -1,3 +1,18 @@
+-- Guarda (GK60-5): este seed é SÓ para o banco local de desenvolvimento (`supabase start`/`supabase db reset`
+-- sem --linked, e o Postgres do CI). Ele cria contas sem senha (operador, admin e perfis demo) e aprova bios
+-- sem passar pela moderação. O banco hospedado do Supabase sempre atende com TLS (`ssl = on`); o local da CLI
+-- e o do CI rodam com `ssl = off`. Se não for o local, aborta ANTES de inserir qualquer linha.
+-- Nunca use `supabase db reset --linked` (apaga o banco hospedado); ver docs/DEVELOPMENT.md.
+do $guard$
+begin
+  if current_setting('ssl') <> 'off' then
+    raise exception 'seed.sql é só para o banco local de desenvolvimento (ssl = %): abortado sem alterar dados',
+      current_setting('ssl')
+      using hint = 'Rode `pnpm db:reset` no banco local. Nunca `supabase db reset --linked`.';
+  end if;
+end
+$guard$;
+
 -- Seed local (dados 100% sintéticos e fictícios — não são restaurantes reais).
 -- Coordenadas aproximadas dos bairros, só para testar distância.
 insert into public.restaurants (name, neighborhood, address, cuisines, price_range, dietary_options, lat, lng) values
@@ -34,14 +49,14 @@ insert into auth.users (
   confirmation_token, recovery_token, email_change_token_new, email_change
 ) values (
   '00000000-0000-0000-0000-000000000000', '0d000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
-  'operador@exemplo.com', '', now(),
+  'operador@exemplo.test', '', now(),
   '{"provider":"email","providers":["email"]}', '{}', now(), now(),
   '', '', '', ''
 );
 insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
 values (
   gen_random_uuid(), '0d000000-0000-4000-8000-000000000001', '0d000000-0000-4000-8000-000000000001',
-  '{"sub":"0d000000-0000-4000-8000-000000000001","email":"operador@exemplo.com","email_verified":true}',
+  '{"sub":"0d000000-0000-4000-8000-000000000001","email":"operador@exemplo.test","email_verified":true}',
   'email', now(), now(), now()
 );
 -- o perfil é criado pelo gatilho on_auth_user_created
@@ -59,14 +74,14 @@ insert into auth.users (
   confirmation_token, recovery_token, email_change_token_new, email_change
 ) values (
   '00000000-0000-0000-0000-000000000000', '0a000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
-  'admin@exemplo.com', '', now(),
+  'admin@exemplo.test', '', now(),
   '{"provider":"email","providers":["email"]}', '{}', now(), now(),
   '', '', '', ''
 );
 insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
 values (
   gen_random_uuid(), '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000001',
-  '{"sub":"0a000000-0000-4000-8000-000000000001","email":"admin@exemplo.com","email_verified":true}',
+  '{"sub":"0a000000-0000-4000-8000-000000000001","email":"admin@exemplo.test","email_verified":true}',
   'email', now(), now(), now()
 );
 -- o perfil é criado pelo gatilho on_auth_user_created
