@@ -15,7 +15,7 @@
 | Gratuito ou pago | Gratuito | PROPOSTA — o piloto foi descrito como gratuito; o app não tem compras. Confirmar com o usuário |
 | Categoria | Encontros (Dating) | PROPOSTA — conferir o nome da categoria no Console |
 | Tags | Candidatas: encontros, gastronomia/comida, restaurantes, relacionamento | PROPOSTA — as tags são escolhidas de uma lista fixa do Console |
-| E-mail de contato (obrigatório) | `[CANAL DE SUPORTE — a definir]` | **[LACUNA L-02 · OPEN QUESTION US-34/D-16]** — sugestão do runbook: `suporte@<dominio>` |
+| E-mail de contato (obrigatório) | `[E-MAIL DE SUPORTE — a informar pelo dono]` | **[LACUNA L-02 · canal = e-mail (D41-04); endereço PENDENTE do dono]** — sugestão do runbook: `suporte@<dominio>` |
 | Site | `[DOMÍNIO — a definir]` | Opcional |
 | Política de privacidade (URL) | `[URL DA POLÍTICA DE PRIVACIDADE — a definir]` | Depende de domínio/hospedagem (M6) e da revisão jurídica. PROPOSTA: publicar junto do painel |
 | Exclusão de conta (URL) | `https://[DOMÍNIO DO PAINEL — a definir]/excluir-conta` | Página pronta (US-34, PR #20); falta hospedar (QA20-4) |
@@ -102,7 +102,7 @@ Não capturar: painel admin, telas com e-mail real, tela de erro.
 
 ## Pendências desta ficha
 
-- Contato e URLs dependem do domínio e do canal de suporte (**[LACUNA L-02]**).
+- Contato e URLs dependem do domínio e do canal de suporte (**[LACUNA L-02 · canal = e-mail (D41-04); endereço PENDENTE do dono]**).
 - Texto final da descrição só depois da revisão jurídica dos termos (evitar promessas sobre segurança — **[LACUNA L-21]**).
 - Conta de teste para a revisão da Google Play: ver `GOOGLE-PLAY-CLASSIFICACAO-E-CONTEUDO.md`.
 - Capturas só depois do checklist em aparelho (M7–M9) e com dados sintéticos; nenhuma tela do painel.

@@ -14,7 +14,7 @@
 O Meet & Eat é um aplicativo Android que conecta pessoas solteiras de Recife e região metropolitana por meio da gastronomia, com sugestão de restaurantes parceiros, cardápio, pedido de reserva e, se as duas pessoas quiserem, uma surpresa combinada com o restaurante. Restaurantes parceiros e a administração usam um painel web separado.
 
 - Controlador dos dados: `[NOME/CPF ou CNPJ do controlador — a definir]` **[LACUNA L-01]**
-- Contato de privacidade e suporte: `[CANAL DE SUPORTE — a definir]` **[LACUNA L-02 · OPEN QUESTION US-34/D-16]**
+- Contato de privacidade e suporte: `[E-MAIL DE SUPORTE — a informar pelo dono]` **[LACUNA L-02 · canal = e-mail (D41-04); endereço PENDENTE do dono]**
 - Encarregado pelo tratamento de dados (DPO): `[ENCARREGADO — a definir]` **[LACUNA L-03]**
 
 ## 2. Quem pode usar
@@ -226,7 +226,7 @@ Como fazer hoje (implementado no UX-3 e no M9-B):
 - **Revogar autorizações:** Perfil > "Privacidade e dados" (gênero e restrições alimentares).
 - **Excluir a conta pelo app:** Perfil > "Privacidade e dados" > "Excluir minha conta".
 - **Excluir a conta sem o app:** página `https://[DOMÍNIO DO PAINEL — a definir]/excluir-conta` (login por código no e-mail).
-- **Pedir cópia dos dados (portabilidade), contestar uma ocultação da moderação e demais direitos:** pelo `[CANAL DE SUPORTE — a definir]`. **[LACUNA L-02 · L-25 · L-27]** — o app não tem exportação de dados nem botão de contestação.
+- **Pedir cópia dos dados (portabilidade), contestar uma ocultação da moderação e demais direitos:** pelo `[E-MAIL DE SUPORTE — a informar pelo dono]`. **[LACUNA L-02 · L-25 · L-27]** — o app não tem exportação de dados nem botão de contestação.
 - Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
 
 Prazo de resposta: `[PRAZO — a definir com o jurídico]` **[LACUNA L-27]**.
@@ -257,6 +257,6 @@ Quando esta política mudar, publicaremos a nova versão com a data de vigência
 
 ## 12. Contato
 
-`[CANAL DE SUPORTE — a definir]` · Controlador: `[NOME/CPF ou CNPJ do controlador — a definir]`
+`[E-MAIL DE SUPORTE — a informar pelo dono]` · Controlador: `[NOME/CPF ou CNPJ do controlador — a definir]`
 
 Foro e legislação: lei brasileira. `[FORO — a definir]` **[LACUNA L-22]**
