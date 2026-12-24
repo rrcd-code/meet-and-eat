@@ -302,3 +302,8 @@ Pedido do dono CONFIRMADO (texto na DECISIONS-M0 D-35); a marca em si é PROPOST
 | D35-08 | PROPOSTA (QA #60) | Correções do QA60: (1) fonte única — `scripts/brand-assets.mjs` só lê o SVG do símbolo; compõe o ícone (degradê `superficie-2` → `carvao` + símbolo a 62%) e gera `meet-and-eat-icone-app.svg` e `meet-and-eat-simbolo-claro.svg`; `--check` e o teste de troca de símbolo falham se algum ativo não derivar do símbolo. (2) OFL-1.1 + avisos em `apps/mobile/assets/fonts/OFL.txt`, `THIRD-PARTY-NOTICES.md` e tela Perfil → Licenças (`/licenses`). (3) Login: palavra-marca como cabeçalho único, slogan lido em seguida. (4) Seed demo em `@exemplo.test`. (5) Token `contorno` (`#8A7D73`/`#857467`) no `tokens.json` = `colors.controlBorder`. Pendentes sem mudança: QA60-6 (avatar sem foto anunciado como "Foto de…") e QA60-7 (evidência em aparelho). |
 | D35-07 | OPEN QUESTION | Novo símbolo (opções levantadas: coração com garfo vazado, pino de mapa com prato, duas taças brindando; palavra em minúsculas "meet&eat") e validação da paleta pelo dono antes de loja/material impresso. Painel web com os tokens: BACKLOG. Tema Dia em tempo de execução no app: fora do escopo. |
 
+## D-36 — Símbolo mantido por enquanto (dono, 2026-12-23 22:18)
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D-36 | CONFIRMADO | (CONFIRMADO pelo dono, 23/12/2026 22:18): manter por enquanto o símbolo atual (dois círculos) no app, na marca e no pitch. A escolha de um logo novo fica adiada; a opção mais próxima até agora é a boca em M em degradê (canvas 'Opções de logo'). A troca deve ser feita só pelo SVG do símbolo + scripts/brand-assets.mjs. Atualiza a D35-07 (novo símbolo adiado). |

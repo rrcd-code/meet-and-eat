@@ -38,6 +38,7 @@
 - D-26 (dono, 2026-12-23): push com dev build em conta Expo gratuita; todos os eventos avisam por padrão; tela bloqueada só "Novidade no Meet & Eat"; faixa de preço desligada até a pessoa ligar; contas antigas com campos novos ocultos; favoritos em comum só após o match. Abertas: OQ-M11-01, OQ-M11-05 (OQ-M11-10 respondida na D-28)
 - D-27 (dono, 2026-12-23 11:25): jogo de perguntas dentro da conversa (pedido CONFIRMADO; desenho PROPOSTA em `M11-PLANO.md` §8: botão no campo, card na linha do tempo, resposta e revelação no card, tela separada sai)
 - D-28 (dono, 2026-12-23): contas novas com cozinhas e estilos visíveis e aviso no cadastro (OQ-M11-10); card do jogo revelado fica onde começou (OQ-M11-11)
+- D-36 (dono, 2026-12-23 22:18): manter o símbolo de dois círculos por enquanto (app, marca, pitch); logo novo adiado (mais próxima: boca em M em degradê); troca só pelo SVG do símbolo + `scripts/brand-assets.mjs`
 - D-35 (dono, 2026-12-23 21:38): pedido de marca + pitch + preencher lacunas CONFIRMADO; marca PROPOSTA; símbolo de dois círculos recusado (novo a escolher)
 - D-29 (dono, 2026-12-23): contas novas também com agenda em comum e favoritos em comum visíveis (favoritos só após o match), mesmo aviso (OQ-M11-12)
 - D-30 (dono, 2026-12-23): "Mostrar no perfil" desligado também esconde os motivos do score que saem do campo (OQ-M11-13); servidor, M11-C3
