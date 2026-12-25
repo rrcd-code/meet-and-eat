@@ -365,3 +365,55 @@ Respostas do dono por perguntas de múltipla escolha (AskUserQuestion) em 24/12/
 | D41-02 | CONFIRMADO (dono, 2026-12-24) | Pergunta: "Uma conta suspensa ou banida deve ficar bloqueada também de ver a própria cota de curtidas e os dados extras do próprio perfil? Hoje ela vê, e isso não afeta outras pessoas." Resposta: "Bloquear (Recomendado)". Descrição da opção escolhida: "Acesso aos próprios dados pelo pedido ao suporte". Consequência: `get_like_quota` e `get_my_profile_extras` recusam `banned` e `suspended` (M13-C); o acesso aos próprios dados é pelo pedido ao suporte (D40-02). Fecha o QA66-2: a D40-04 passa a CONFIRMADO direto, não mais por extensão. |
 | D41-03 | CONFIRMADO (dono, 2026-12-24) | Pergunta: "A ferramenta do admin para cancelar a reserva e o convite de encontro deve valer só para contas banidas ou também para as suspensas?" Resposta: "Banidas e suspensas (Recomendado)". Consequência: as ferramentas da D40-03 valem para `banned` e `suspended`. Fecha a extensão à suspensa levantada no QA66-3. |
 | D41-04 | CONFIRMADO (dono, 2026-12-24) | Pergunta: "Qual vai ser o canal de suporte do Meet & Eat para pedidos de exclusão, cópia dos dados e outras dúvidas?" Resposta: "E-mail de suporte (Recomendado)". Descrição da opção escolhida: "Ex.: suporte@… Escreva o endereço, se já tiver". Consequência: o canal de suporte (L-02) é um e-mail. Fecha a OQ-D40-01. **PENDENTE (dono):** o endereço não foi informado; criar ou informar o e-mail é com o dono (nenhuma conta foi criada). Até lá, app e política usam o placeholder claramente marcado `[E-MAIL DE SUPORTE — a informar pelo dono]`. |
+
+## D-42 — Faixa de preço múltipla e troca rápida (dono, 2026-12-25) — M14
+
+Respostas do dono por perguntas de múltipla escolha (AskUserQuestion) em 25/12/2026, texto literal entre aspas. Origem: demonstração a amigos. Requisitos em `docs/PRODUCT/M14-MELHORIAS.md` §3. Nada implementado neste PR (zero diff em `supabase/`, `apps/` e `packages/`).
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D42-00 | CONFIRMADO (texto do pedido) | Pedido do amigo, trazido pelo dono: "Poderia dar pra escolher mais de uma opção de faixa de preço e deixar dinâmico pra n precisar ir no perfil alterar quando recebe salario." A faixa passa a aceitar várias seleções. |
+| D42-01 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "Onde fica a troca rápida da faixa de preço, para a pessoa não precisar ir ao Perfil?" Resposta: "Botão no topo do Descobrir (Recomendado)". Descrição da opção: "Ex.: \"Bolso hoje: $ $$\". Toca e troca na hora." |
+| D42-02 | CONFIRMADO (dono, 2026-12-25) | Pergunta (multiseleção): "O que a faixa de preço deve mudar no app?" Resposta: "Restaurantes sugeridos (Recomendado), Compatibilidade entre pessoas, As duas coisas". Descrição da opção "Compatibilidade": "Faixas em comum contam pontos. Pode parecer julgamento de renda." |
+| D42-03 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "A faixa de preço continua escondida no perfil por padrão, como hoje?" Resposta: "Sim, só aparece se a pessoa ligar (Recomendado)". Mantém a D-26 (`price_range` fora de `visible_fields` na conta nova). |
+| D42-04 | **PROPOSTA** (coordenador, no chat; o dono não se opôs — não é aprovação) | A faixa só soma pontos de compatibilidade quando as **duas** pessoas deixaram a faixa visível, para evitar sondagem (mesma lógica da D-30/D-33). Desenho do PO: com a faixa oculta por qualquer lado, o componente `preco` sai do numerador e do denominador do score (renormalização). Fecha a parte de preço da OQ-M11-15. |
+| D42-05 | **PROPOSTA** (coordenador, no chat; o dono não se opôs) | Os restaurantes sugeridos usam sempre a faixa da própria pessoa. Fato do código: hoje `get_match_restaurants` filtra por ±1 da faixa das **duas** pessoas, o que deixa deduzir a faixa oculta do par; a proposta fecha isso. Consequência (cada um pode ver uma lista diferente): OQ-M14-01. Dado novo `food_profiles.price_ranges smallint[]` com backfill de `price_range` (PROPOSTA, §9 do M14). |
+
+## D-43 — Novas restrições alimentares (dono, 2026-12-25) — M14
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D43-00 | CONFIRMADO (texto do pedido) | Pedido do amigo: "Acredito q teriam mais opções da uma olhada". |
+| D43-01 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "Quais estilos de alimentação entram na lista de restrições? Hoje já existem vegetariano, vegano, halal e kosher." Resposta: "Pescetariano, Sem açúcar". Descrição da opção "Sem açúcar": "Inclui quem evita açúcar por diabetes, sem citar a doença". |
+| D43-02 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "Quais alergias e intolerâncias entram na lista? Hoje já existem sem glúten, sem lactose, alergia a frutos do mar e alergia a amendoim." Resposta: "Alergia a peixe, Alergia a soja, Alergia a castanhas e nozes". Rótulos CONFIRMADOS; chaves (`pescetariano`, `sem_acucar`, `alergia_peixe`, `alergia_soja`, `alergia_castanhas`) e tags do cardápio PROPOSTA. |
+| D43-03 | CONFIRMADO (regra vigente, informada pelo coordenador) | As regras atuais continuam: as restrições só filtram restaurantes e não são vistas por ninguém (OQ-06b); dado sensível com consentimento `restricoes_alimentares` (revogar apaga). |
+| D43-04 | **PROPOSTA** (coordenador, no chat; o dono não se opôs) | O restaurante poderá marcar essas opções no painel, para o filtro funcionar. Fato do código: hoje `restaurants.dietary_options` só é editado pelo admin; o operador só marca tags de itens do cardápio. Quais papéis marcam: OQ-M14-03. |
+
+## D-44 — Opções de "Planos de ter filhos" (dono, 2026-12-25) — M14
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D44-00 | CONFIRMADO (texto do pedido) | Pedido do amigo: "Não entendi as respostas de ter filhos achei ambíguo e parecidas". |
+| D44-01 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "Trocar as opções de \"Planos de ter filhos\" por estas: \"Quero ter filhos\", \"Não quero ter filhos\", \"Tenho filhos e quero mais\", \"Tenho filhos e não quero mais\", \"Talvez no futuro\" e \"Prefiro não dizer\"? \"Estou aberto(a)\" e \"Ainda não sei\" viram uma só, \"Talvez no futuro\", que também não depende de gênero." Resposta: "Sim, usar essas 6 (Recomendado)". |
+| D44-02 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "Quem já tinha marcado \"Estou aberto(a)\" ou \"Ainda não sei\" passa automaticamente para \"Talvez no futuro\"?" Resposta: "Sim, passar automaticamente (Recomendado)". Migração `aberto`/`ainda_nao_sei` → `talvez_futuro` (chave PROPOSTA), irreversível na prática. |
+| D44-03 | PROPOSTA | Chaves `quero`, `nao_quero` (mantidas), `tenho_quero_mais`, `tenho_nao_quero_mais`, `talvez_futuro`, `prefiro_nao_dizer`; check de `profile_details.children_plans` e `v_opts` de `set_profile_details` trocados; "Prefiro não dizer" não gera chip para quem vê; cópias de denúncia não são reescritas. |
+| D44-04 | OPEN QUESTION (OQ-M14-02) | O campo "Tem filhos" (`has_children`) não foi citado e pode contradizer "Tenho filhos e …". Até a resposta, fica como está. |
+
+## D-45 — Grade de horários e contraste (pedido, 2026-12-25) — M14
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D45-00 | CONFIRMADO (texto do pedido) | Pedido do amigo: "Layout quebrado e falta de contraste visual do fundo do app". Sem pergunta ao dono. |
+| D45-01 | **PROPOSTA** (coordenador, no chat) | Grade fixa, com os dias nas linhas e Manhã/Tarde/Noite em 3 colunas iguais com cabeçalho (componente único no cadastro e na edição). Fato do código: hoje cada dia é uma linha com `flexWrap: 'wrap'` e chips de largura livre, sem cabeçalho (causa provável, HIPÓTESE até o print). |
+| D45-02 | **PROPOSTA** (coordenador, no chat) | Chips de opção mais visíveis no app inteiro: fundo dos chips e das áreas um pouco mais claro que o fundo, borda mais visível, selecionado em laranja sólido (`brasa` com texto `sobre-brasa`, 6,49:1). Medido hoje: `superficie`/`carvao` 1,09:1; fundo selecionado/não selecionado 1,29:1. |
+| D45-03 | **PROPOSTA** (coordenador, no chat) | Contraste medido em WCAG 2.1 AA (texto ≥ 4,5:1; bordas e estado ≥ 3:1), com teste que lê `docs/BRAND/tokens.json`. Visual PENDENTE DE APROVAÇÃO do dono no aparelho (a marca é PROPOSTA, D-35). |
+
+## D-46 — Ícone próprio por arquétipo da identidade gastronômica (dono, 2026-12-25) — M14
+
+| ID | Status | Decisão |
+| -- | ------ | ------- |
+| D46-00 | CONFIRMADO (texto do comentário) | Comentário do amigo: "Imagino q ainda esteja bem genérico isso mas acho uma boa meio RPG gostei". |
+| D46-01 | CONFIRMADO (dono, 2026-12-25) | Pergunta: "Seu amigo gostou do clima de RPG da identidade gastronômica, mas achou o texto genérico. O que vale fazer para deixá-la mais marcante?" Resposta: "Ícone próprio por tipo (Recomendado)". Descrição da opção: "Um símbolo para cada um: explorador, boêmio, romântico...". |
+| D46-02 | Escopo informado pelo coordenador | Os ícones são desenhos originais, ao lado do rótulo; o texto e as regras não mudam (`FOOD_IDENTITY_RULES_VERSION` continua 1; textos da D-38 intactos). O ícone é decorativo e não entra no nome acessível (M13-A1). |
+| D46-03 | PROPOSTA / PENDENTE DE APROVAÇÃO | Desenhos em `react-native-svg` no estilo da D35-05, um por `A1..A7`; ideias no M14 §7.2 para o dono escolher. Nada de pacote de ícones de terceiros nem ativo do Tinder. |
+| D46-04 | CONFIRMADO (texto) / alcance PROPOSTA | Autorização do dono, 2026-12-25, texto literal: "pode começar". Vale para seguir com as D-42..D-46; a divisão em PRs (M14 §12) é PROPOSTA; cada PR com QA, Gatekeeper e merge só com autorização humana. |
