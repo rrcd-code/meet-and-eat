@@ -92,6 +92,7 @@ function emptyExtras() {
     intent: 'namoro_serio',
     intent_confirm_needed: false,
     details: {},
+    children_review: null,
     hidden_fields: [],
     profession_hidden_by_moderation: false,
     bio_hidden_by_moderation: false,
@@ -308,7 +309,7 @@ describe('Edição: gostos gastronômicos', () => {
     ob.loadSavedFood.mockResolvedValue({
       cuisines: ['japonesa', 'nordestina', 'italiana'],
       outingStyles: ['boteco'],
-      priceRange: 2,
+      priceRanges: [2],
       intent: 'casual',
     });
   });
@@ -322,7 +323,7 @@ describe('Edição: gostos gastronômicos', () => {
       expect(ob.saveFood).toHaveBeenCalledWith({
         cuisines: ['japonesa', 'nordestina', 'italiana', 'pizza'],
         outingStyles: ['boteco'],
-        priceRange: 2,
+        priceRanges: [2],
         intent: 'casual',
       }),
     );

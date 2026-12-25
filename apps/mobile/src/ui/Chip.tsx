@@ -15,9 +15,20 @@ export interface ChipProps {
   /** Emoji decorativo antes do texto (ex.: 🍣). Não entra no nome acessível. */
   emoji?: string;
   icon?: IconName;
+  /** Nome acessível quando o texto visível não serve ao leitor de tela (ex.: cifrões, M14 §10). */
+  accessibilityLabel?: string;
 }
 
-export function Chip({ label, selected, onPress, disabled, single, emoji, icon }: ChipProps) {
+export function Chip({
+  label,
+  selected,
+  onPress,
+  disabled,
+  single,
+  emoji,
+  icon,
+  accessibilityLabel,
+}: ChipProps) {
   const fg = selected ? colors.primary : colors.text;
   return (
     <Pressable
@@ -25,7 +36,7 @@ export function Chip({ label, selected, onPress, disabled, single, emoji, icon }
       accessibilityState={
         single ? { selected, disabled: !!disabled } : { checked: selected, disabled: !!disabled }
       }
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled}
       onPress={() => {
         haptic('selection');

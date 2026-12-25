@@ -28,6 +28,8 @@ import {
   derivePlanState,
   formatSlot,
   formatTime,
+  MATCH_NO_RESTAURANT,
+  MATCH_OWN_PROFILE_LINE,
   nextDays,
   PARTY_SIZE,
   planStatusLabel,
@@ -388,10 +390,8 @@ export default function PlanScreen() {
 
       {showForm ? (
         <>
-          <Section label="1. Restaurante" hint="Sugestões pelo gosto e pelo bolso de vocês dois.">
-            {restaurants?.length === 0 ? (
-              <Body>Ainda não temos parceiros que combinem com vocês dois nessa região.</Body>
-            ) : null}
+          <Section label="1. Restaurante" hint={MATCH_OWN_PROFILE_LINE}>
+            {restaurants?.length === 0 ? <Body>{MATCH_NO_RESTAURANT}</Body> : null}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}

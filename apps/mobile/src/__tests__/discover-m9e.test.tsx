@@ -36,6 +36,11 @@ jest.mock('@/lib/profile-extras', () => ({
   loadLikeQuota: jest.fn(),
   saveIntentFilter: jest.fn(),
 }));
+// M14-A1: a faixa do botão "Minha faixa" (coberta em discover-price-m14.test.tsx)
+jest.mock('@/lib/price-ranges', () => ({
+  loadMyPriceState: jest.fn().mockRejectedValue(new Error('sem rede')),
+  setMyPriceRanges: jest.fn(),
+}));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };
@@ -51,6 +56,7 @@ const extras = (over: Partial<MyProfileExtras> = {}): MyProfileExtras => ({
   intent: 'namoro_serio',
   intent_confirm_needed: false,
   details: {},
+  children_review: null,
   hidden_fields: [],
   profession_hidden_by_moderation: false,
   bio_hidden_by_moderation: false,

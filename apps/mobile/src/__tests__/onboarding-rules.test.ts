@@ -43,14 +43,14 @@ describe('foodComplete (US-06)', () => {
   const ok = {
     cuisines: ['a', 'b', 'c'],
     outingStyles: ['boteco'],
-    priceRange: 2,
+    priceRanges: [2],
     intent: 'casual' as const,
   };
   it('exige 3 culinárias, estilo, preço e intenção', () => {
     expect(foodComplete(ok)).toBe(true);
     expect(foodComplete({ ...ok, cuisines: ['a', 'b'] })).toBe(false);
     expect(foodComplete({ ...ok, outingStyles: [] })).toBe(false);
-    expect(foodComplete({ ...ok, priceRange: null })).toBe(false);
+    expect(foodComplete({ ...ok, priceRanges: [] })).toBe(false);
     expect(foodComplete({ ...ok, intent: null })).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import { Avatar } from '@/ui/Avatar';
 import { Button, type IconName } from '@/ui/Button';
 import { usePhotoUrls } from '@/ui/CandidateCard';
 import { Card } from '@/ui/Card';
+import { ChildrenReviewNotice } from '@/ui/ChildrenReviewNotice';
 import { ErrorText, ScrollScreen, Title } from '@/ui/components';
 import { FoodIdentitySection } from '@/ui/FoodIdentity';
 import { ProfileDetail } from '@/ui/ProfileDetail';
@@ -243,6 +244,15 @@ export default function ProfileScreen() {
           />
           {previewError ? <ErrorText>{previewError}</ErrorText> : null}
         </View>
+      ) : null}
+
+      {extras ? (
+        <ChildrenReviewNotice
+          review={extras.children_review}
+          current={extras.details.children_plans ?? null}
+          onConfirmed={() => setExtras({ ...extras, children_review: null })}
+          onReview={() => router.push('/edit/children')}
+        />
       ) : null}
 
       <SectionTitle title="Editar perfil" />

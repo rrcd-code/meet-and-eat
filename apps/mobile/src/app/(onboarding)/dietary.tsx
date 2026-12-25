@@ -84,7 +84,7 @@ export default function DietaryScreen() {
             key={o.key}
             label={o.label}
             selected={selected.includes(o.key)}
-            onPress={() => setSelected(toggleWithLimit(selected, o.key, 8))}
+            onPress={() => setSelected(toggleWithLimit(selected, o.key, options.length))}
           />
         ))}
       </ChipGroup>

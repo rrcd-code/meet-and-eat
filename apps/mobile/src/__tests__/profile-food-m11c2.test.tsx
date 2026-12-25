@@ -427,7 +427,7 @@ describe('Aviso no cadastro (D-28, D-29 — trava de implantação do M11-C1)', 
     ob.loadSavedFood.mockResolvedValue({
       cuisines: [],
       outingStyles: [],
-      priceRange: null,
+      priceRanges: [],
       intent: null,
     });
     ob.loadRestaurants.mockResolvedValue([]);

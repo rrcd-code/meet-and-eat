@@ -101,7 +101,7 @@ export function deriveProfileBlocks(reasons: string[], hasCommonSlot: boolean): 
     commonCuisines,
     commonStyle,
     commonFavorite: reasons.includes('Vocês têm restaurante favorito em comum'),
-    samePrice: reasons.includes('Mesma faixa de preço'),
+    samePrice: reasons.includes('Faixa de preço em comum'),
     commonSlot,
     hasCommonSlot,
   };

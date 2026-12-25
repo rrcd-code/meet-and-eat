@@ -311,3 +311,13 @@ export function dayParts(day: DayOption): { top: string; bottom: string } {
   if (day.label === 'Hoje' || day.label === 'Amanhã') return { top: day.label, bottom: short };
   return { top: day.label.split(',')[0] ?? day.label, bottom: short };
 }
+
+/**
+ * M14 (D47-01, D48-01): cada pessoa recebe os restaurantes pela própria faixa e pelas próprias restrições.
+ * A linha é fixa e igual para todos (M14-15a), com ou sem restrições de qualquer lado. Textos da §13 (PROPOSTA).
+ */
+export const MATCH_OWN_PROFILE_LINE =
+  'Sugestões pelo seu perfil. Confirme com a outra pessoa se o lugar serve para os dois.';
+/** Vazio do match sem restaurante (M14-17): texto, não erro. */
+export const MATCH_NO_RESTAURANT =
+  'Nenhum restaurante combina com as suas escolhas por enquanto. Vocês podem combinar o lugar pela conversa.';

@@ -186,3 +186,41 @@ describe('Tela do match', () => {
     });
   });
 });
+
+describe('M14-15a / M14-17 — linha fixa e vazio dos restaurantes (D47-01, D48-01)', () => {
+  const LINE =
+    'Sugestões pelo seu perfil. Confirme com a outra pessoa se o lugar serve para os dois.';
+  beforeEach(() => {
+    plans.mockReset();
+    plans.mockResolvedValue([]);
+    params.mockReturnValue({ id: 'm1' });
+    (loadMatches as jest.Mock).mockResolvedValue([
+      { match_id: 'm1', other_id: 'u2', display_name: 'Bia', photo_path: null, created_at: '' },
+    ]);
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  });
+
+  it.each([
+    ['com restaurantes', [restaurant]],
+    ['sem restaurantes', []],
+  ])(
+    'a linha é sempre a mesma (%s) e não fala mais em "vocês dois" pelo bolso',
+    async (_n, list) => {
+      (loadMatchRestaurants as jest.Mock).mockResolvedValue(list);
+      await render(<MatchScreen />);
+      expect(await screen.findByTestId('match-own-profile-line')).toHaveTextContent(LINE);
+      expect(screen.queryByText(/bolso/)).toBeNull();
+    },
+  );
+
+  it('sem restaurante que atenda: vazio com texto, não erro', async () => {
+    (loadMatchRestaurants as jest.Mock).mockResolvedValue([]);
+    await render(<MatchScreen />);
+    expect(
+      await screen.findByText(
+        'Nenhum restaurante combina com as suas escolhas por enquanto. Vocês podem combinar o lugar pela conversa.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

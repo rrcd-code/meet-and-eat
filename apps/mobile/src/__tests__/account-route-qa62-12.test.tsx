@@ -124,6 +124,7 @@ describe('Layout raiz com conta banida ou desconhecida', () => {
       'edit/prompts',
       'edit/details',
       'edit/food-visibility',
+      'edit/children',
     ];
     const expected: Record<ProfileStatus, string[]> = {
       active: ACTIVE_SCREENS,

@@ -1,3 +1,4 @@
+import type { PriceRange } from '@meet-and-eat/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
@@ -7,19 +8,19 @@ import {
   INTENT_LABEL,
   MAX_CUISINES,
   MIN_CUISINES,
-  PRICE_LABEL,
   toggleWithLimit,
   type Intent,
 } from '@/lib/onboarding-rules';
+import { PRICE_EDIT_TEXT } from '@/lib/price-range-rules';
 import { CUISINE_EMOJI } from '@/lib/profile-blocks';
 import { Chip, ChipGroup, ErrorText, Section } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
 import { LoadError } from '@/ui/LoadError';
+import { PriceRangeChips } from '@/ui/PriceRangeChips';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { useEditForm } from '@/ui/useEditForm';
 
 const INTENTS: Intent[] = ['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'];
-const PRICES = [1, 2, 3, 4] as const;
 
 /** Gostos gastronômicos (UX-3). As mesmas regras do onboarding: o servidor revalida. */
 export default function EditFoodScreen() {
@@ -27,7 +28,7 @@ export default function EditFoodScreen() {
   const [styleOptions, setStyleOptions] = useState<CatalogItem[]>([]);
   const [cuisines, setCuisines] = useState<string[]>([]);
   const [styles, setStyles] = useState<string[]>([]);
-  const [price, setPrice] = useState<number | null>(null);
+  const [prices, setPrices] = useState<PriceRange[]>([]);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const form = useEditForm({
@@ -42,26 +43,26 @@ export default function EditFoodScreen() {
       setStyleOptions(s);
       setCuisines(saved.cuisines);
       setStyles(saved.outingStyles);
-      setPrice(saved.priceRange);
+      setPrices(saved.priceRanges);
       setIntent(saved.intent);
     },
     snapshot: ([, , saved]) => ({
       c: [...saved.cuisines].sort(),
       s: [...saved.outingStyles].sort(),
-      p: saved.priceRange,
+      p: saved.priceRanges.join(','),
       i: saved.intent,
     }),
-    current: { c: [...cuisines].sort(), s: [...styles].sort(), p: price, i: intent },
+    current: { c: [...cuisines].sort(), s: [...styles].sort(), p: prices.join(','), i: intent },
   });
 
-  const ready = foodComplete({ cuisines, outingStyles: styles, priceRange: price, intent });
+  const ready = foodComplete({ cuisines, outingStyles: styles, priceRanges: prices, intent });
 
   async function handleSave() {
-    if (price === null || intent === null) return;
+    if (prices.length === 0 || intent === null) return;
     setError(null);
     try {
       const saved = await form.save(() =>
-        saveFood({ cuisines, outingStyles: styles, priceRange: price, intent }),
+        saveFood({ cuisines, outingStyles: styles, priceRanges: prices, intent }),
       );
       if (!saved) return;
       AccessibilityInfo.announceForAccessibility('Alterações salvas');
@@ -116,18 +117,8 @@ export default function EditFoodScreen() {
               ))}
             </ChipGroup>
           </Section>
-          <Section label="Faixa de preço preferida">
-            <ChipGroup>
-              {PRICES.map((p) => (
-                <Chip
-                  key={p}
-                  label={PRICE_LABEL[p]}
-                  single
-                  selected={price === p}
-                  onPress={() => setPrice(p)}
-                />
-              ))}
-            </ChipGroup>
+          <Section label={PRICE_EDIT_TEXT.label} hint={PRICE_EDIT_TEXT.hint}>
+            <PriceRangeChips value={prices} onChange={setPrices} />
           </Section>
           <Section
             label="O que você procura"

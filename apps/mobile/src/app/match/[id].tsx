@@ -13,7 +13,13 @@ import {
 } from '@/lib/discovery';
 import { listPhotos } from '@/lib/onboarding';
 import { loadMatchPlans } from '@/lib/plans';
-import { derivePlanState, planStatusLabel, type PlanState } from '@/lib/plans-rules';
+import {
+  derivePlanState,
+  MATCH_NO_RESTAURANT,
+  MATCH_OWN_PROFILE_LINE,
+  planStatusLabel,
+  type PlanState,
+} from '@/lib/plans-rules';
 import { Button, IconButton } from '@/ui/Button';
 import { ErrorText, ScrollScreen } from '@/ui/components';
 import { haptic } from '@/ui/haptics';
@@ -154,8 +160,9 @@ export default function MatchScreen() {
         <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
           {celebrate ? `Deu match com ${name}!` : name}
         </Text>
-        <Text style={styles.subtitle}>
-          Que tal um destes lugares? Escolhemos pelo gosto e pelo bolso de vocês dois.
+        <Text style={styles.subtitle}>Que tal um destes lugares?</Text>
+        <Text style={styles.subtitle} testID="match-own-profile-line">
+          {MATCH_OWN_PROFILE_LINE}
         </Text>
       </View>
 
@@ -165,9 +172,7 @@ export default function MatchScreen() {
         </View>
       ) : null}
       {restaurants?.length === 0 ? (
-        <Text style={styles.subtitle}>
-          Ainda não temos parceiros que combinem com vocês dois nessa região.
-        </Text>
+        <Text style={styles.subtitle}>{MATCH_NO_RESTAURANT}</Text>
       ) : null}
       {restaurants?.map((r, i) => (
         <RestaurantCard key={r.restaurant_id} r={r} featured={i === 0} />
