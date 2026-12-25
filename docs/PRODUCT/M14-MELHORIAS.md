@@ -1,56 +1,57 @@
 # M14 — Melhorias vindas da demonstração a amigos (requisitos)
 
-Data: 2026-12-25. Autor: PO (agente). Origem: o dono mostrou o app a amigos e trouxe cinco pedidos; respondeu às perguntas de múltipla escolha (AskUserQuestion) e no chat em 25/12/2026 e, no fim, escreveu "pode começar" (texto literal). Decisões: **D-42 a D-47** (D-47: respostas do dono às OQ-M14-01..03, 25/12/2026) (`docs/PRODUCT/DECISIONS-M0.md` e `docs/ARCHITECTURE/DECISION-LOG.md`).
+Data: 2026-12-25. Autor: PO (agente). Origem: o dono mostrou o app a amigos e trouxe cinco pedidos; respondeu às perguntas de múltipla escolha (AskUserQuestion) e no chat em 25/12/2026 e escreveu "pode começar" (texto literal). Decisões: **D-42 a D-48** (`docs/PRODUCT/DECISIONS-M0.md` e `docs/ARCHITECTURE/DECISION-LOG.md`). D-47 responde às OQ-M14-01..03; D-48 responde à dedução das restrições do par (QA68-5).
 
-**Estado do documento:** escolhas do dono CONFIRMADAS (D-42..D-47); OQ-M14-01..03 fechadas pela D-47 (§11); desenho técnico, chaves, textos novos de UI, ícones e divisão em PRs são PROPOSTA; nada implementado neste PR (zero diff em `supabase/`, `apps/` e `packages/`). O "pode começar" é a autorização do dono para seguir; **o alcance dessa autorização é leitura do coordenador** (não foi perguntado item a item), e cada PR de código continua passando por QA, Gatekeeper e autorização humana para o merge (CLAUDE.md). Sem custo e sem serviço externo.
+**Estado do documento:** respostas do dono CONFIRMADAS (D-42..D-48); OQ-M14-01..03 fechadas pela D-47 e QA68-5 pela D-48 (§11); desenho técnico, chaves, mapeamentos, textos novos de UI, tokens, ícones e divisão em PRs são PROPOSTA; nada implementado neste PR (zero diff em `supabase/`, `apps/` e `packages/`). O "pode começar" é a autorização do dono para seguir; **o alcance dessa autorização é leitura do coordenador** (não foi perguntado item a item), e cada PR de código passa por QA, Gatekeeper e autorização humana para o merge (CLAUDE.md). Sem custo e sem serviço externo. *Revisado pelo QA #68 (QA68-1..9), sem apagar as decisões.*
 
-Rótulos: **CONFIRMADO** (dito pelo dono, ou fato do código na `main` `1b7abb1`), **PROPOSTA** (desenho do PO ou do coordenador, revisável), **HIPÓTESE** (suposição a validar), **PENDENTE DE APROVAÇÃO** (precisa do dono), **OPEN QUESTION** (decisão do dono, §11).
+Rótulos: **CONFIRMADO** (resposta do dono a uma pergunta, ou fato do código na `main` `1b7abb1`), **PEDIDO** (texto literal trazido pelo dono, sem pergunta), **PROPOSTA** (desenho do PO ou do coordenador; inclui o que o dono só "não se opôs"), **HIPÓTESE**, **PENDENTE DE APROVAÇÃO**, **OPEN QUESTION**.
 
 ## 1. Fontes
 
 | Fonte | Conteúdo | Estado |
 | ----- | -------- | ------ |
-| Amigo do dono, via dono (25/12/2026) | Cinco comentários, texto literal em cada tema (§3–§7) | CONFIRMADO (texto); o amigo não é usuário do beta: é **um** relato, não amostra |
-| Respostas do dono no AskUserQuestion (25/12/2026) | Perguntas e respostas literais nas D-42, D-43, D-44 e D-46 | CONFIRMADO |
-| Mensagens do coordenador no chat (25/12/2026) | Propostas de privacidade da faixa (D-42), painel do restaurante (D-43) e correção de UI (D-45); o dono não se opôs | PROPOSTA (não se opor não é aprovar) |
+| Amigo do dono, via dono (25/12/2026) | Cinco comentários, texto literal em cada tema (§3–§7) | PEDIDO (texto CONFIRMADO); é **um** relato, não amostra |
+| Respostas do dono no AskUserQuestion (25/12/2026) | D42-01..03, D43-01..02, D44-01..02, D46-01, D47-01..03, D48-01 | CONFIRMADO |
+| Mensagens do coordenador no chat (25/12/2026) | "Várias faixas: dá para marcar mais de uma"; privacidade do score da faixa (D42-04); correção de UI (D-45); o dono não se opôs | PROPOSTA (não se opor não é aprovar). A PROPOSTA do painel do restaurante (D43-04) foi confirmada depois pela D-47 Q3 e a dos restaurantes pela faixa de quem vê (D42-05) pela D-47 Q1 |
 | "pode começar" (dono, 25/12/2026) | Autorização para seguir | CONFIRMADO (texto); alcance PROPOSTA |
 | Código da `main` `1b7abb1` | Fatos da §2 | CONFIRMADO no código |
+| Estado de distribuição (coordenador, QA68-1/2) | Não existe build em loja nem fora do Expo Go; o beta (D-01) não foi lançado; o Expo Go carrega o bundle atual com o banco do mesmo PC | PROPOSTA (fato informado pelo coordenador; base do §9) |
 | Pitch v3 | — | Não lido nesta sessão (fora do repositório) |
 
 ## 2. Fatos do código hoje (CONFIRMADO, `main` `1b7abb1`)
 
 **Faixa de preço**
-- Pessoa: `public.food_profiles.price_range smallint check (price_range between 1 and 4)`, **um valor só** (`20261211010000_onboarding.sql`). Obrigatória para concluir o cadastro (`complete_onboarding`, `admin_reinstate_account`, `private.assert_active_profile_complete` e o app `foodComplete` exigem `price_range is not null`).
+- Pessoa: `public.food_profiles.price_range smallint check (price_range between 1 and 4)`, **um valor só** (`20261211010000_onboarding.sql`). O app grava direto na tabela (`saveFood`, grant de coluna em `food_profiles`). Obrigatória para concluir o cadastro (`complete_onboarding`, `admin_reinstate_account`, `private.assert_active_profile_complete` e o app `foodComplete` exigem `price_range is not null`).
 - Restaurante: `public.restaurants.price_range smallint not null`, 1–4, editada só pelo admin (`admin_upsert_restaurant`, `apps/web/src/admin/RestaurantForm.tsx`).
-- Textos no app: `PRICE_LABEL` (`$ Econômico`, `$$ Moderado`, `$$$ Caprichado`, `$$$$ Especial`, `onboarding-rules.ts`) e `priceText` ("$$ · moderado", leitor de tela "Faixa de preço: moderado, 2 de 4", `profile-food-rules.ts`).
-- Visibilidade (D-26): chave `price_range` em `profile_food_visibility.visible_fields`; conta nova começa **sem** ela (oculta); conta anterior ao M11 sem linha = tudo oculto.
-- Score (`private.compute_score`, versão vigente em `20261223050000_m11c3_reasons_visibility.sql`): componente `preco` com peso 10 de 100, `c_preco = 1 - |a - b| / 3`, calculado **mesmo quando o candidato ocultou** a faixa (M11C3-02; risco de sondagem OQ-M11-15 em aberto). O motivo "Mesma faixa de preço" só aparece se o candidato deixou a faixa visível (D-30).
-- Restaurantes sugeridos: **só existem depois do match**, em `public.get_match_restaurants(p_match)` (versão vigente em `20261223020000_m10a_reads_signals_cover.sql`), usada nas telas `match/[id]` e `plan/[matchId]`. O filtro usa a faixa **das duas pessoas**: `abs(r.price_range - fa.price_range) <= 1` **e** o mesmo para `fb`. O Descobrir **não mostra restaurantes**.
+- Textos no app: `PRICE_LABEL` (`$ Econômico`, `$$ Moderado`, `$$$ Caprichado`, `$$$$ Especial`) e `priceText` ("$$ · moderado", leitor de tela "Faixa de preço: moderado, 2 de 4").
+- Visibilidade (D-26): chave `price_range` em `profile_food_visibility.visible_fields`; conta nova começa **sem** ela; conta anterior ao M11 sem linha = tudo oculto.
+- Score (`private.compute_score`, `20261223050000_m11c3_reasons_visibility.sql`): componente `preco` (peso 10 de 100), `c_preco = 1 - |a - b| / 3`, calculado **mesmo com a faixa oculta** (M11C3-02; OQ-M11-15 aberta). O motivo "Mesma faixa de preço" só aparece se o candidato deixou a faixa visível (D-30).
+- Restaurantes sugeridos: **só depois do match**, em `public.get_match_restaurants(p_match)` (`20261223020000_m10a_reads_signals_cover.sql`), telas `match/[id]` e `plan/[matchId]`. Filtro de preço com a faixa **das duas pessoas** (±1 de cada). O Descobrir **não mostra restaurantes**.
 - Exportação do admin (M13-C1) leva `faixa_preco` com o valor único.
 
 **Restrições alimentares**
-- Catálogo `public.catalog_dietary_restrictions` (8 chaves): `vegetariano`, `vegano`, `sem_gluten`, `sem_lactose`, `halal`, `kosher`, `alergia_frutos_do_mar`, `alergia_amendoim`. O app lê o catálogo do banco (`loadCatalog`), sem lista fixa no código.
-- Da pessoa: `public.dietary_private.restrictions text[]`, só o dono lê, com consentimento `restricoes_alimentares` (revogar apaga; D-40/D-41).
-- Do restaurante: `public.restaurants.dietary_options text[]`, editado **só pelo admin**. O painel do restaurante (operador) **não** edita `dietary_options`; só marca tags nos itens do cardápio (`catalog_menu_tags`, que ligam a uma restrição por `dietary_restriction_key`; tags hoje: as 8 equivalentes + `apimentado` e `para_compartilhar`).
-- Filtro: `get_match_restaurants` exige `r.dietary_options @> (união das restrições das duas pessoas)`.
+- Catálogo `public.catalog_dietary_restrictions` (8 chaves): `vegetariano`, `vegano`, `sem_gluten`, `sem_lactose`, `halal`, `kosher`, `alergia_frutos_do_mar`, `alergia_amendoim`. O app lê o catálogo do banco.
+- Da pessoa: `public.dietary_private.restrictions text[]`, só o dono lê (RLS com consentimento `restricoes_alimentares` ativo); revogar apaga (D-40/D-41). **Exceção existente:** a exportação de dados do admin (M13-C1, `20261224000000_m13c1_blocked_accounts.sql`) inclui `restricoes_alimentares`; é a cópia ao titular da LGPD (D40-02), feita a pedido dele e auditada.
+- Do restaurante: `public.restaurants.dietary_options text[]`, gravado **só pelo admin** (insert/update revogados de `authenticated`). O operador só marca tags nos itens do cardápio (`catalog_menu_tags`, 10 tags: as 8 equivalentes + `apimentado` e `para_compartilhar`).
+- **Filtro do par (fato de código, risco de privacidade):** `get_match_restaurants` exige `r.dietary_options @> (união das restrições das duas pessoas)`. Quem vê a lista encolher pode deduzir que a outra pessoa tem uma restrição (dado sensível). Decidido pela D-48 (§4).
 
 **Filhos**
-- `public.profile_details` (`20261223000000_m9a1_profiles_likes.sql`): `has_children text check in ('sim','nao')` e `children_plans text check in ('quero','nao_quero','aberto','ainda_nao_sei')` (check, não enum). Validação repetida em `v_opts` de `set_profile_details`. Campos opcionais e independentes (D21, US-58), com "Mostrar no perfil" por campo (`hidden_fields`).
-- App (`profile-extras-rules.ts`): "Tem filhos" (Sim/Não) e "Planos de ter filhos" com `Quero ter`, `Não quero ter`, `Estou aberto(a)`, `Ainda não sei`; chips para quem vê: "Quer ter filhos", "Não quer ter filhos", "Aberto(a) a ter filhos", "Ainda não sabe sobre filhos".
+- `public.profile_details` (`20261223000000_m9a1_profiles_likes.sql`): `has_children text check in ('sim','nao')` e `children_plans text check in ('quero','nao_quero','aberto','ainda_nao_sei')` (check, não enum), repetidos em `v_opts` de `set_profile_details`; ambos em `hidden_fields_known`. Opcionais e independentes (US-58).
+- App (`profile-extras-rules.ts`, `DetailsForm.tsx`): "Tem filhos" (Sim/Não) e "Planos de ter filhos" (`Quero ter`, `Não quero ter`, `Estou aberto(a)`, `Ainda não sei`); chips para quem vê: "Quer ter filhos", "Não quer ter filhos", "Aberto(a) a ter filhos", "Ainda não sabe sobre filhos". Exportação leva `filhos` e `planos_filhos`.
 
 **Disponibilidade**
-- Telas `app/(onboarding)/availability.tsx` e `app/edit/availability.tsx`: para cada dia (`WEEKDAY_SHORT`), uma linha `flexDirection: 'row'` com **`flexWrap: 'wrap'`**, o nome do dia com largura fixa de 44 e três `Chip` de largura livre ("Manhã", "Tarde", "Noite"). Sem cabeçalho de colunas. HIPÓTESE da causa do "layout quebrado": com tela estreita ou fonte grande, os chips quebram linha e as colunas desalinham (confirmar com print do aparelho).
+- `app/(onboarding)/availability.tsx` e `app/edit/availability.tsx`: por dia, uma linha `flexDirection: 'row'` com **`flexWrap: 'wrap'`**, nome do dia com largura 44 e três `Chip` de largura livre. Sem cabeçalho. HIPÓTESE da causa do "layout quebrado": com tela estreita ou fonte grande os chips quebram linha e as colunas desalinham (confirmar com print).
 
 **Cores (tema Noite, `ui/theme.ts` = `docs/BRAND/tokens.json`)**
-- `carvao #0E0C0B` (fundo), `superficie #1A1614`, `superficie-2 #241E1B`, `linha #3A312C`, `contorno #8A7D73`, `brasa #F26B4B`, `sobre-brasa #0E0C0B`, `tinta #F6EFE6`.
-- `Chip`: fundo `superficie`, borda 1,5 em `contorno`; selecionado com fundo `primarySoft` (brasa a 18 % sobre `superficie` = `#41251E`), borda e texto em brasa, mais um ícone de check. `Section` não tem fundo próprio (fica sobre `carvao`).
-- Razões medidas pelo PO (WCAG 2.1, fórmula de luminância relativa): `superficie`/`carvao` **1,09:1**; `superficie-2`/`carvao` 1,19:1; `contorno`/`carvao` 4,89:1; `contorno`/`superficie` 4,50:1; `primarySoft`/`superficie` **1,29:1**; texto brasa sobre `primarySoft` 4,63:1; `sobre-brasa`/`brasa` 6,49:1. Ou seja: a borda dos chips já passa 3:1, mas o fundo dos chips e das áreas quase não se distingue do fundo da tela, e o selecionado se distingue do não selecionado só por cor de texto/borda e pelo check.
+- `carvao #0E0C0B`, `superficie #1A1614`, `superficie-2 #241E1B`, `linha #3A312C`, `contorno #8A7D73`, `brasa #F26B4B`, `brasa-texto #F58A6F`, `sobre-brasa #0E0C0B`, `tinta #F6EFE6`, `tinta-suave #B8ADA3`.
+- `Chip`: fundo `superficie`, borda 1,5 em `contorno`; selecionado com fundo `primarySoft` (`#41251E`), borda e texto em brasa e check. `Section` sem fundo próprio.
+- Razões WCAG 2.1 medidas (conferidas pelo QA #68): `superficie`/`carvao` **1,09:1**; `superficie-2`/`carvao` 1,19:1; `contorno`/`carvao` 4,89:1; `contorno`/`superficie` 4,50:1; `contorno`/`superficie-2` 4,12:1; `primarySoft`/`superficie` **1,29:1**; brasa/`primarySoft` 4,63:1; `sobre-brasa`/brasa 6,49:1.
 
 **Identidade gastronômica (M13)**
-- 7 arquétipos em `packages/shared/src/food-identity.ts` (chaves `A1`..`A7`, `FOOD_IDENTITY_RULES_VERSION = 1`) com textos em `apps/mobile/src/lib/food-identity-text.ts`: A1 "Paladar explorador", A2 "Paladar boêmio", A3 "Paladar apreciador", A4 "Paladar romântico", A5 "Paladar diurno", A6 "Paladar certeiro", A7 "Paladar versátil".
-- `FoodIdentitySection` mostra hoje o mesmo ícone (`Ionicons "sparkles"`) para todos os tipos; o `CandidateCard` mostra o rótulo só no texto do `summary`.
+- 7 arquétipos (`packages/shared/src/food-identity.ts`, `A1`..`A7`, `FOOD_IDENTITY_RULES_VERSION = 1`; textos em `apps/mobile/src/lib/food-identity-text.ts`): A1 "Paladar explorador", A2 "Paladar boêmio", A3 "Paladar apreciador", A4 "Paladar romântico", A5 "Paladar diurno", A6 "Paladar certeiro", A7 "Paladar versátil".
+- Ícone igual para todos os tipos: `FoodIdentitySection` (perfil aberto, pré-visualização, perfil próprio) usa `Ionicons "sparkles"`; o `CandidateCard` mostra o rótulo **visível** com `Ionicons "sparkles-outline"` (`testID="card-food-identity"`) e repete o texto a11y no `summary` (corrigido pelo QA68-8).
 
-## 3. Faixa de preço (D-42)
+## 3. Faixa de preço (D-42, D-47)
 
 Pedido do amigo (literal): "Poderia dar pra escolher mais de uma opção de faixa de preço e deixar dinâmico pra n precisar ir no perfil alterar quando recebe salario."
 
@@ -58,40 +59,40 @@ Pedido do amigo (literal): "Poderia dar pra escolher mais de uma opção de faix
 
 | Regra | Estado |
 | ----- | ------ |
-| R-P1. A pessoa escolhe **uma ou mais** faixas entre `$`, `$$`, `$$$`, `$$$$`. | CONFIRMADO ("A faixa passa a aceitar várias seleções", informado pelo coordenador como consequência do pedido); **mínimo de 1** (mantém a faixa obrigatória no cadastro): PROPOSTA |
-| R-P2. Troca rápida por um botão no topo do Descobrir (ex.: "Bolso hoje: $ $$"); toca e troca na hora. | CONFIRMADO (opção "Botão no topo do Descobrir (Recomendado)") |
-| R-P3. A faixa muda os restaurantes sugeridos **e** a compatibilidade entre pessoas. | CONFIRMADO (multiseleção: "Restaurantes sugeridos (Recomendado), Compatibilidade entre pessoas, As duas coisas") |
-| R-P4. A faixa continua oculta no perfil por padrão; só aparece se a pessoa ligar. | CONFIRMADO ("Sim, só aparece se a pessoa ligar (Recomendado)") — mantém a D-26 |
-| R-P5. A faixa só soma pontos de compatibilidade quando **as duas pessoas** deixaram a faixa visível. Se uma delas ocultou, o componente `preco` sai do cálculo do par. | **PROPOSTA** (coordenador; o dono não se opôs) — mesma lógica da D-30/D-33 |
-| R-P6. Os restaurantes sugeridos usam sempre a faixa **da própria pessoa** que está vendo; as duas pessoas do match podem ver listas diferentes. | **CONFIRMADO (D-47, Q1):** "Cada um pela própria faixa (Recomendado)" (descrição: "Ninguém descobre a faixa do outro pela lista"). Antes PROPOSTA do coordenador |
-| R-P7. A troca rápida grava a mesma faixa do Perfil (um dado só, sem "faixa do dia" separada). | PROPOSTA |
+| R-P1. A pessoa escolhe **uma ou mais** faixas entre `$`, `$$`, `$$$`, `$$$$`. | **PEDIDO do dono via amigo (texto literal)**: "Poderia dar pra escolher mais de uma opção de faixa de preço"; o coordenador escreveu ao dono "Várias faixas: dá para marcar mais de uma", sem objeção. Não foi pergunta (QA68-6). **Mínimo de 1** (faixa continua obrigatória): PROPOSTA |
+| R-P2. Troca rápida por um botão no topo do Descobrir (ex.: "Bolso hoje: $ $$"); toca e troca na hora. | CONFIRMADO (D42-01) |
+| R-P3. A faixa muda os restaurantes sugeridos **e** a compatibilidade entre pessoas. | CONFIRMADO (D42-02, multiseleção) |
+| R-P4. A faixa continua oculta no perfil por padrão; só aparece se a pessoa ligar. | CONFIRMADO (D42-03; mantém a D-26) |
+| R-P5. A faixa só soma pontos quando **as duas pessoas** deixaram a faixa visível; se uma ocultou, o componente `preco` sai do cálculo do par. | **PROPOSTA** (coordenador; o dono não se opôs). **Fecharia**, se aprovada, a parte de preço da OQ-M11-15 |
+| R-P6. Os restaurantes sugeridos usam sempre a faixa **da própria pessoa** que está vendo; as duas pessoas do match podem ver listas diferentes. | **CONFIRMADO (D47-01):** "Cada um pela própria faixa (Recomendado)" (descrição: "Ninguém descobre a faixa do outro pela lista") |
+| R-P7. A troca rápida grava a mesma faixa do Perfil (um dado só). | PROPOSTA |
 
 ### 3.2 Desenho técnico (PROPOSTA)
 
-- **Dado:** coluna nova `food_profiles.price_ranges smallint[]`, com check: não vazia quando preenchida, só valores 1–4, sem repetição, gravada ordenada (gatilho como o de `cuisines`). A coluna `price_range` fica só leitura durante a transição e sai numa migração posterior, depois do app novo (§9).
-- **Score do par (R-P5):** `sh_price_par = 'price_range' ∈ visible_fields(viewer) ∧ 'price_range' ∈ visible_fields(candidate)`. Com `sh_price_par` falso, o componente `preco` **sai do numerador e do denominador** (os outros pesos são renormalizados), para que ocultar não baixe nem suba o score e para que quem vê não consiga sondar a faixa oculta trocando a própria. Com `sh_price_par` verdadeiro: `c_preco = 1` se há faixa em comum; senão `1 - (menor distância entre as faixas) / 3`. O motivo passa a "Faixa de preço em comum" (texto PROPOSTA) e só aparece com `sh_price_par` e interseção não vazia.
-- **Restaurantes (R-P6):** em `get_match_restaurants`, o filtro de preço usa só as faixas de `auth.uid()`: `r.price_range = any(minhas_faixas)`. A faixa da outra pessoa **não entra**. Hoje ela entra (±1 das duas pessoas), e quem vê consegue deduzir a faixa oculta do par pela lista de restaurantes; esta mudança fecha essa brecha. Consequência: as duas pessoas do match podem ver listas diferentes (CONFIRMADO, D-47).
-- **Tolerância:** a regra de ±1 de hoje cai, porque a pessoa agora escolhe várias faixas (PROPOSTA). Sem restaurante na faixa: vazio com texto (§10).
-- **RPC de troca rápida:** `set_my_price_ranges(p_ranges smallint[])`, `security definer`, só `active` (bloqueio de `banned`/`suspended` como no M13-C1), valida 1–4 e não vazia. Sem limite de trocas por dia: com R-P5 e R-P6 a troca não revela dado de ninguém (PROPOSTA).
-- **Bloco `food`:** `price_range` vira lista (`price_ranges`) com a mesma regra de visibilidade da D-26.
+- **Dado (migração limpa, §9):** `food_profiles.price_ranges smallint[]` substitui `price_range` no próprio M14-B: preenche `price_ranges = array[price_range]`, troca todas as leituras e escritas e **remove `price_range`**. Check: não vazia quando preenchida, valores 1–4, sem repetição, gravada ordenada (gatilho como o de `cuisines`). Grants de coluna trocados para `price_ranges`. Sem espelho e sem caminho antigo.
+- **Score (R-P5):** `sh_price_par = 'price_range' ∈ visible_fields(viewer) ∧ 'price_range' ∈ visible_fields(candidate)` (a chave de visibilidade continua `price_range`). Falso → `preco` sai do numerador e do denominador (renormalização). Verdadeiro → `c_preco = 1` com faixa em comum; senão `1 - (menor distância entre as faixas) / 3`. Motivo "Faixa de preço em comum" (texto PROPOSTA), só com `sh_price_par` e interseção.
+- **Restaurantes (R-P6, CONFIRMADO):** `get_match_restaurants` filtra só por `r.price_range = any(price_ranges de auth.uid())`. A faixa da outra pessoa não entra. A tolerância ±1 cai (a pessoa já escolhe várias faixas; PROPOSTA).
+- **RPC de troca rápida:** `set_my_price_ranges(p_ranges smallint[])`, `security definer`, lista positiva de status (só `active`; `pending_onboarding` usa o cadastro), valida 1–4 e não vazia. Sem limite de trocas: com R-P5 e R-P6 trocar não revela dado de ninguém.
+- **Bloco `food`:** devolve `price_ranges` (lista) com a regra de visibilidade da D-26.
 
 ### 3.3 Critérios de aceite
 
 | ID | Critério | Como verificar | Estado |
 | -- | -------- | -------------- | ------ |
-| M14-01 | No cadastro e em Perfil → gostos, a faixa aceita de 1 a 4 seleções; com 0 o botão de continuar/salvar fica desativado e aparece o aviso. | RNTL nas duas telas; pgTAP: `set_my_price_ranges('{}')` e valores fora de 1–4 recusados com erro de negócio | PROPOSTA (mínimo 1) |
-| M14-02 | O topo do Descobrir tem um botão com as faixas atuais (ex.: "Bolso hoje: $ $$"); tocar abre a escolha; salvar grava e recarrega o feed sem sair da tela. | RNTL do Descobrir; teste da lib chamando a RPC uma vez | CONFIRMADO (local e efeito); texto e desenho PROPOSTA |
-| M14-03 | A faixa escolhida no botão do Descobrir é a mesma vista em Perfil → gostos (um dado só). | Teste: troca no Descobrir, abre edição, vê as mesmas faixas | PROPOSTA |
-| M14-04 | Conta nova continua com `price_range` fora de `visible_fields`; conta anterior continua sem linha. Ligar mostra todas as faixas escolhidas no perfil; desligar esconde. | pgTAP do gatilho e do bloco `food` | CONFIRMADO (D-26) |
-| M14-05 | Score: com a faixa oculta por **qualquer** das duas pessoas, mudar a própria faixa **não muda** o score nem a ordem do feed de quem vê. | pgTAP: candidato oculto; viewer troca a faixa 4 vezes; score idêntico; repetir com viewer oculto | PROPOSTA (R-P5) |
-| M14-06 | Score: com as duas visíveis, faixa em comum dá o componente `preco` cheio; sem faixa em comum, cai com a distância; o motivo "Faixa de preço em comum" aparece só com interseção. | pgTAP com pares fixos; `packages/shared/src/score.ts` espelha a regra e tem teste | PROPOSTA |
-| M14-07 | Ocultar a faixa não muda o score do par para cima nem para baixo em relação ao cálculo sem o componente (renormalização). | pgTAP: score com preço fora = soma dos outros 5 componentes renormalizada | PROPOSTA |
-| M14-08 | Restaurantes do match: a lista de cada pessoa depende só das faixas dela; trocar a faixa da outra pessoa não muda a lista de quem vê. | pgTAP: B troca faixas; lista de A idêntica | CONFIRMADO (D-47) |
-| M14-09 | Restaurante fora das faixas da pessoa não aparece; restaurante numa das faixas aparece (com as regras de restrição, raio e status de hoje). | pgTAP | PROPOSTA |
-| M14-10 | Conta `banned`/`suspended` não troca a faixa (erro neutro, como no M13-C1). | pgTAP | CONFIRMADO por extensão da D39-01 ("Bloquear tudo"); a RPC nova é PROPOSTA |
-| M14-11 | O painel do admin continua com uma faixa por restaurante; nada muda para o restaurante. | Teste do `RestaurantForm` inalterado | PROPOSTA |
+| M14-01 | No cadastro e em Perfil → gostos, a faixa aceita de 1 a 4 seleções; com 0, continuar/salvar fica desativado e aparece o aviso. | RNTL nas duas telas; pgTAP: `'{}'`, `{0}`, `{5}` e repetidos recusados | PEDIDO (multiseleção); mínimo 1 PROPOSTA |
+| M14-02 | O topo do Descobrir tem um botão com as faixas atuais (ex.: "Bolso hoje: $ $$"); tocar abre a escolha; salvar grava e recarrega o feed sem sair da tela. | RNTL do Descobrir; lib chama a RPC uma vez | CONFIRMADO (D42-01); texto e desenho PROPOSTA |
+| M14-03 | A faixa do botão do Descobrir é a mesma de Perfil → gostos. | Teste: troca no Descobrir, abre a edição, mesmas faixas | PROPOSTA |
+| M14-04 | Conta nova continua sem `price_range` em `visible_fields`; conta anterior continua sem linha. Ligar mostra todas as faixas; desligar esconde. | pgTAP do gatilho e do bloco `food` | CONFIRMADO (D42-03/D-26) |
+| M14-05 | Com a faixa oculta por **qualquer** das duas pessoas, mudar a própria faixa **não muda** o score nem a ordem do feed. | pgTAP: candidato oculto, viewer troca a faixa 4 vezes, score idêntico; repetir com viewer oculto | PROPOSTA (R-P5) |
+| M14-06 | Com as duas visíveis, faixa em comum dá `preco` cheio; sem faixa em comum, cai com a distância; "Faixa de preço em comum" só com interseção. | pgTAP com pares fixos; `packages/shared/src/score.ts` espelha e testa | PROPOSTA |
+| M14-07 | Com o preço fora do par, o score é a soma dos outros 5 componentes renormalizada. | pgTAP | PROPOSTA |
+| M14-08 | A lista de restaurantes de cada pessoa depende só das faixas dela; trocar a faixa da outra pessoa não muda a lista de quem vê. | pgTAP: B troca faixas; lista de A idêntica | CONFIRMADO (D47-01) |
+| M14-09 | Restaurante fora das faixas da pessoa não aparece; numa das faixas aparece (com raio, status e restrições da D-48). | pgTAP | PROPOSTA |
+| M14-10 | Conta `banned`/`suspended` não troca a faixa (erro neutro, como no M13-C1). | pgTAP | PROPOSTA (segue o padrão da D39-01 "Bloquear tudo", mas a RPC nova não foi perguntada; QA68-6) |
+| M14-11 | O painel do admin continua com uma faixa por restaurante. | Teste do `RestaurantForm` inalterado | PROPOSTA |
+| M14-11a | Depois da migração, toda conta tem `price_ranges = {valor antigo}`; `price_range` não existe; cadastro, reativação e `assert_active_profile_complete` usam `price_ranges`; a exportação leva `faixas_preco` (lista). | Teste de upgrade com uma conta por faixa e uma sem faixa; pgTAP; `grep price_range` em `apps/mobile/src` e `packages/shared/src` só acha a chave de visibilidade | PROPOSTA |
 
-## 4. Restrições alimentares (D-43)
+## 4. Restrições alimentares (D-43, D-47, D-48)
 
 Pedido do amigo (literal): "Acredito q teriam mais opções da uma olhada".
 
@@ -99,29 +100,32 @@ Pedido do amigo (literal): "Acredito q teriam mais opções da uma olhada".
 
 | Regra | Estado |
 | ----- | ------ |
-| R-D1. Entram os estilos "Pescetariano" e "Sem açúcar". "Sem açúcar" inclui quem evita açúcar por diabetes, sem citar a doença. | CONFIRMADO (rótulos literais das opções escolhidas e descrição da opção) |
-| R-D2. Entram as alergias "Alergia a peixe", "Alergia a soja" e "Alergia a castanhas e nozes". | CONFIRMADO (rótulos literais) |
-| R-D3. As restrições só filtram restaurantes e não são vistas por ninguém (nem pessoas, nem restaurante, nem admin como rótulo). | CONFIRMADO (regra vigente, OQ-06b; o coordenador informou que continua) |
-| R-D4. O restaurante marca essas opções no painel, para o filtro funcionar; **só dono e gerente** marcam (funcionário não); o admin continua podendo marcar. | **CONFIRMADO (D-47, Q3):** "Dono e gerente (Recomendado)". A pergunta já partia do painel do restaurante, o que confirma a PROPOSTA do coordenador. Hoje só o admin marca `dietary_options` (§2). Auditoria: PROPOSTA |
+| R-D1. Entram "Pescetariano" e "Sem açúcar"; "Sem açúcar" inclui quem evita açúcar por diabetes, sem citar a doença. | CONFIRMADO (D43-01) |
+| R-D2. Entram "Alergia a peixe", "Alergia a soja" e "Alergia a castanhas e nozes". | CONFIRMADO (D43-02) |
+| R-D3. As restrições só filtram restaurantes e não são vistas por outras pessoas nem pelo restaurante; o admin não as vê como rótulo, **fora a exportação ao titular** (M13-C1, a pedido dele e auditada; QA68-4). | CONFIRMADO (regra vigente OQ-06b, informada pelo coordenador; a exceção da exportação é fato de código e D40-02) |
+| R-D4. O restaurante marca essas opções no painel; **só dono e gerente**. | **CONFIRMADO (D47-03):** "Dono e gerente (Recomendado)" (a pergunta já partia do painel, o que confirma a PROPOSTA da D43-04). Que o admin continue marcando pelo `admin_upsert_restaurant` é **PROPOSTA** (não perguntado; QA68-6) |
+| R-D5. No match, **cada pessoa filtra os restaurantes pelas próprias restrições**; as do outro não entram. O restaurante sugerido pode não atender o par. | **CONFIRMADO (D48-01):** "Cada um filtra pelas próprias (Recomendado)" (descrição: "Igual à faixa de preço. Ninguém deduz nada do outro, mas o restaurante pode não atender o par.") |
 
 ### 4.2 Desenho técnico (PROPOSTA)
 
-- Migração de dados no catálogo (sem mudança de esquema): `pescetariano` "Pescetariano", `sem_acucar` "Sem açúcar", `alergia_peixe` "Alergia a peixe", `alergia_soja` "Alergia a soja", `alergia_castanhas` "Alergia a castanhas e nozes" (chaves PROPOSTA; rótulos CONFIRMADOS). Posições: estilos junto dos estilos (depois de `kosher`), alergias junto das alergias.
-- Tags novas no cardápio (`catalog_menu_tags`, ligadas por `dietary_restriction_key`): "Pescetariano", "Sem açúcar", "Sem peixe", "Sem soja", "Sem castanhas e nozes" (textos PROPOSTA).
-- Sem equivalência implícita (ex.: restaurante com opção vegetariana **não** conta como pescetariano): cada restaurante marca explicitamente (PROPOSTA; evita afirmar algo de saúde que o restaurante não declarou).
-- Os rótulos são declarações do restaurante; o aviso de hoje no cardápio ("Informações do restaurante. Confirme alergias com a equipe.") vale também para os novos (R-02 do D18).
+- Catálogo (só dados): `pescetariano` "Pescetariano", `sem_acucar` "Sem açúcar", `alergia_peixe` "Alergia a peixe", `alergia_soja` "Alergia a soja", `alergia_castanhas` "Alergia a castanhas e nozes" (rótulos CONFIRMADOS; chaves PROPOSTA). Estilos depois de `kosher`; alergias junto das alergias.
+- Tags novas no cardápio (`catalog_menu_tags`): "Pescetariano", "Sem açúcar", "Sem peixe", "Sem soja", "Sem castanhas e nozes" (textos PROPOSTA).
+- Sem equivalência implícita (vegetariano **não** conta como pescetariano): cada restaurante marca explicitamente.
+- **R-D5 no banco:** `get_match_restaurants` troca a união por `r.dietary_options @> restrições de auth.uid()`. Como a lista pode não atender o par, a tela do match ganha uma linha fixa, igual para todos: "Sugestões pelo seu perfil. Confirme com a outra pessoa se o lugar serve para os dois." (texto PROPOSTA). A linha não muda com as restrições do outro.
+- **Painel (R-D4):** RPC `restaurant_set_dietary_options(p_restaurant_id, p_options text[])`, `security definer`, `search_path` vazio, exige membro `dono` ou `gerente` do restaurante, conta `restaurant_operator` ativa e restaurante ativo; grava `audit_log` (ator, restaurante, antes e depois). Aviso de declaração do restaurante (R-02 do D18) mantido.
 
 ### 4.3 Critérios de aceite
 
 | ID | Critério | Como verificar | Estado |
 | -- | -------- | -------------- | ------ |
-| M14-12 | O catálogo tem as 13 opções (8 de hoje + 5 novas) com os rótulos literais da D-43; as telas de cadastro e de edição mostram as novas sem mudança de código de lista. | pgTAP do catálogo; RNTL com o catálogo carregado | CONFIRMADO (rótulos); chaves PROPOSTA |
-| M14-13 | Gravar uma restrição nova exige o consentimento `restricoes_alimentares`, como as de hoje; revogar apaga todas, inclusive as novas. | pgTAP (gatilho `erase_on_dietary_consent_revoke`) | CONFIRMADO (regra vigente) |
-| M14-14 | Nenhuma RPC devolvida a outra pessoa, ao restaurante ou ao painel admin inclui as restrições da pessoa (inclusive as novas). | pgTAP/grep: `get_profile_card`, `get_discovery_feed`, `get_restaurant_requests`, surpresas e cópia de denúncia sem `dietary_private` | CONFIRMADO (R-D3) |
-| M14-15 | O filtro de restaurantes do match funciona com as novas chaves (`dietary_options @> restrições`). | pgTAP com restaurante marcado e não marcado | CONFIRMADO (regra vigente) |
-| M14-16 | `dono` e `gerente` (`restaurant_member_role`) de um restaurante ativo, com conta `restaurant_operator` ativa, marcam e desmarcam as 13 opções **só do próprio restaurante**, por RPC `security definer` (ex.: `restaurant_set_dietary_options`), sem escrita direta na tabela; `funcionario`, membro de outro restaurante, usuário comum e conta suspensa/banida são recusados com erro neutro; o admin continua pelo `admin_upsert_restaurant`. Cada mudança grava `audit_log` (ator, restaurante, opções antes e depois). | pgTAP: dono ok, gerente ok, funcionário recusado, outro restaurante recusado, linha de auditoria criada; Vitest do painel (funcionário não vê o controle de edição) | CONFIRMADO (papéis, D-47); RPC e auditoria PROPOSTA |
-| M14-17 | Com uma restrição nova e nenhum restaurante marcado, a tela do match mostra o vazio com texto (não erro) e oferece seguir sem sugestão. | RNTL | PROPOSTA |
-| M14-18 | O painel do cardápio lista as 5 tags novas. | Vitest do `MenuBoard`; pgTAP do catálogo | PROPOSTA |
+| M14-12 | O catálogo tem 13 opções (8 + 5) com os rótulos literais; cadastro e edição mostram as novas sem lista fixa no código. | pgTAP do catálogo; RNTL | CONFIRMADO (rótulos); chaves PROPOSTA |
+| M14-13 | Gravar restrição nova exige o consentimento `restricoes_alimentares`; revogar apaga todas. | pgTAP (`erase_on_dietary_consent_revoke`) | CONFIRMADO (regra vigente) |
+| M14-14 | Nenhuma RPC lida por **outra pessoa** ou pelo **restaurante** inclui as restrições de alguém (inclusive as novas); no admin, só a exportação ao titular (M13-C1) as inclui, com registro em `audit_log`. | pgTAP/grep em `get_profile_card`, `get_discovery_feed`, `get_restaurant_requests`, surpresas e cópia de denúncia; pgTAP da exportação com auditoria | CONFIRMADO (R-D3, com a exceção de fato de código) |
+| M14-15 | O filtro do match usa só as restrições de quem vê: A com `vegano` e B sem restrição → a lista de B **não muda** quando A marca ou desmarca `vegano`; a lista de A só tem restaurantes com `vegano`. | pgTAP: B lê a lista antes e depois da mudança de A, listas idênticas | CONFIRMADO (D48-01) |
+| M14-15a | A tela do match mostra a linha fixa de sugestão pelo próprio perfil, sempre igual, com ou sem restrições de qualquer lado. | RNTL | PROPOSTA (texto) |
+| M14-16 | `dono` e `gerente` de restaurante ativo, com conta `restaurant_operator` ativa, marcam e desmarcam as 13 opções **só do próprio restaurante** pela RPC; `funcionario`, membro de outro restaurante, usuário comum e conta suspensa/banida são recusados com erro neutro; cada mudança grava `audit_log` com antes e depois. | pgTAP: dono ok, gerente ok, funcionário recusado, outro restaurante recusado, auditoria criada; Vitest (funcionário não vê o controle) | CONFIRMADO (papéis, D47-03); RPC e auditoria PROPOSTA |
+| M14-17 | Sem restaurante que atenda, a tela do match mostra o vazio com texto (não erro). | RNTL | PROPOSTA |
+| M14-18 | O painel do cardápio lista as 5 tags novas. | Vitest do `MenuBoard`; pgTAP | PROPOSTA |
 
 ## 5. Filhos (D-44, D-47)
 
@@ -131,82 +135,112 @@ Pedido do amigo (literal): "Não entendi as respostas de ter filhos achei ambíg
 
 | Regra | Estado |
 | ----- | ------ |
-| R-F1. As opções de "Planos de ter filhos" passam a ser: "Quero ter filhos", "Não quero ter filhos", "Tenho filhos e quero mais", "Tenho filhos e não quero mais", "Talvez no futuro" e "Prefiro não dizer". "Talvez no futuro" substitui "Estou aberto(a)" e "Ainda não sei" e não depende de gênero. | CONFIRMADO ("Sim, usar essas 6 (Recomendado)") |
-| R-F2. Quem tinha "Estou aberto(a)" ou "Ainda não sei" passa automaticamente para "Talvez no futuro". | CONFIRMADO ("Sim, passar automaticamente (Recomendado)") |
-| R-F3. A pergunta "Tem filhos? (sim/não)" **sai** do app e do banco; as respostas atuais são convertidas para as 6 opções. | **CONFIRMADO (D-47, Q2):** "Tirar \"Tem filhos?\" (Recomendado)" (descrição: "A pergunta nova já diz isso; as respostas atuais são convertidas"). Fecha a OQ-M14-02 |
-| R-F4. A conversão não inventa um desejo que a pessoa não declarou e não revela o que ela tinha ocultado. | PROPOSTA (PO) |
+| R-F1. As 6 opções de "Planos de ter filhos": "Quero ter filhos", "Não quero ter filhos", "Tenho filhos e quero mais", "Tenho filhos e não quero mais", "Talvez no futuro" e "Prefiro não dizer"; "Talvez no futuro" substitui "Estou aberto(a)" e "Ainda não sei" e não depende de gênero. | CONFIRMADO (D44-01) |
+| R-F2. Quem tinha "Estou aberto(a)" ou "Ainda não sei" passa automaticamente para "Talvez no futuro". | CONFIRMADO (D44-02) |
+| R-F3. "Tem filhos? (sim/não)" sai do app e do banco; as respostas atuais são convertidas. | CONFIRMADO (D47-02) |
+| R-F4. A conversão não inventa informação: quando o valor novo diz algo sobre ter filhos que a pessoa não respondeu, ou perde algo que ela respondeu, ela recebe um aviso de revisão. | PROPOSTA (QA68-3) |
+| R-F5. **Se qualquer campo de origem (`has_children` ou `children_plans`) estava oculto, o valor novo fica oculto.** | PROPOSTA (QA68-3, generaliza a regra anterior) |
 
-### 5.2 Conversão de `has_children` + `children_plans` (R-F2, R-F3)
+### 5.2 Tabela de conversão (mapeamento PROPOSTA, derivado da D47-02; o dono não viu a tabela — QA68-6)
 
-Regra aplicada uma vez, na migração, sobre os valores **originais** (antes da troca do check).
+Aplicada uma vez no M14-B, sobre os valores originais, antes de trocar o check e de remover `has_children`. A leitura usada (PROPOSTA): as opções sem "Tenho filhos" ("Quero ter filhos", "Não quero ter filhos", "Talvez no futuro") **sugerem** que a pessoa não tem filhos; por isso, sem a resposta "Tem filhos", esse valor afirmaria algo não respondido.
 
-| `has_children` | `children_plans` | Valor novo de `children_plans` | Estado e justificativa |
-| -------------- | ---------------- | ------------------------------ | ---------------------- |
-| `sim` | `quero` | `tenho_quero_mais` | Exemplo do coordenador; conversão direta, sem perda ("as respostas atuais são convertidas", D-47) |
-| `sim` | `nao_quero` | `tenho_nao_quero_mais` | Exemplo do coordenador; conversão direta, sem perda |
-| `nao` | `quero` | `quero` ("Quero ter filhos") | Conversão direta: a opção sem "Tenho filhos" já diz que não tem |
-| `nao` | `nao_quero` | `nao_quero` ("Não quero ter filhos") | Conversão direta |
-| `nao` ou nulo | `aberto` / `ainda_nao_sei` | `talvez_futuro` | CONFIRMADO (D-44, R-F2) |
-| nulo | `quero` / `nao_quero` | igual | Sem mudança |
-| `sim` | `aberto` / `ainda_nao_sei` | `talvez_futuro` + **aviso de revisão** | **PROPOSTA (ambíguo).** Nenhuma das 6 opções diz "tenho filhos e talvez mais". "Tenho filhos e quero mais" afirmaria um desejo que a pessoa não declarou (ela disse "aberto(a)"/"não sei"); "Talvez no futuro" mantém o que ela disse sobre os planos (D-44) e perde só o "tem filhos", que ela pode marcar de novo com uma das opções "Tenho filhos e …" na revisão. Errar para "não afirmar" é menos danoso num app de encontros do que atribuir um desejo |
-| `sim` | nulo | nulo + **aviso de revisão** | **PROPOSTA (ambíguo).** As duas opções com "Tenho filhos" exigem dizer se quer mais; escolher uma inventaria o plano |
-| `nao` | nulo | nulo + **aviso de revisão** | **PROPOSTA (ambíguo).** "Quero ter filhos"/"Não quero ter filhos" inventariam o plano |
-| nulo | nulo | nulo | Sem mudança |
+| `has_children` | `children_plans` | Valor novo | Revisão (`children_review`) | Justificativa |
+| -------------- | ---------------- | ---------- | --------------------------- | ------------- |
+| `sim` | `quero` | `tenho_quero_mais` | — | Exemplo do coordenador; sem perda |
+| `sim` | `nao_quero` | `tenho_nao_quero_mais` | — | Exemplo do coordenador; sem perda |
+| `nao` | `quero` | `quero` | — | Sem perda |
+| `nao` | `nao_quero` | `nao_quero` | — | Sem perda |
+| `nao` | `aberto` / `ainda_nao_sei` | `talvez_futuro` | — | D44-02; sem perda além da junção aceita |
+| nulo | `quero` / `nao_quero` | igual | `sem_resposta_filhos` | QA68-3: o valor passa a sugerir "não tem filhos", que a pessoa não respondeu |
+| nulo | `aberto` / `ainda_nao_sei` | `talvez_futuro` | `sem_resposta_filhos` | D44-02 + mesmo motivo da linha anterior |
+| `sim` | `aberto` / `ainda_nao_sei` | `talvez_futuro` | `tinha_sim` | Ambíguo: "Tenho filhos e quero mais" atribuiria um desejo não declarado; "Talvez no futuro" mantém o que ela disse dos planos, mas sugere "sem filhos" — a revisão corrige |
+| `sim` | nulo | nulo | `tinha_sim` | Ambíguo: as opções "Tenho filhos e …" exigem dizer se quer mais |
+| `nao` | nulo | nulo | `tinha_nao` | Ambíguo: "Quero"/"Não quero" inventariam o plano |
+| nulo | nulo | nulo | — | Nada a converter |
 
-**Sem perder informação durante a transição (PROPOSTA):** as 6 opções não conseguem representar os três casos ambíguos. Por isso a coluna `has_children` **não é apagada no M14-B**: deixa de ser lida pelo app, pelo cartão e pelo feed, fica só no banco (sem `grant` de escrita para `authenticated`) e só para as linhas dos casos ambíguos (nas outras ela vira nula na migração, porque a informação já está no valor novo). Quem está num caso ambíguo vê **uma vez**, no Perfil, o aviso de revisão (§13). Ao salvar os detalhes, `has_children` dessa pessoa vira nula. A coluna sai no **M14-L**, junto com `price_range`; o que sobrar dos casos ambíguos sem revisão se perde nesse momento (risco aceito, R-M14-5).
+São 15 combinações (3 valores de `has_children` × 5 de `children_plans`), todas cobertas.
 
-**Visibilidade (R-F4, PROPOSTA):** quando o valor novo vem de `has_children` (`tenho_quero_mais`, `tenho_nao_quero_mais`), `children_plans` fica oculto se **qualquer** dos dois campos estava em `hidden_fields`. Sem isso, quem tinha ocultado "Tem filhos" passaria a mostrá-lo. Nos outros casos vale a visibilidade de `children_plans`. Depois, `has_children` sai de `hidden_fields` e do check `hidden_fields_known`.
+**Sem perder informação (PROPOSTA):** `has_children` é removida no M14-B (§9). O que as 6 opções não representam fica numa coluna nova e pequena, `profile_details.children_review text check in ('sem_resposta_filhos','tinha_sim','tinha_nao')`, só nas linhas marcadas acima. Ela não é lida por ninguém além da própria pessoa (`get_my_profile_extras` devolve `children_review`), alimenta o aviso de revisão (§13) e vira nula quando a pessoa salva os detalhes ou toca "Está certo". Ela substitui a "guarda temporária" de `has_children` da versão anterior (coerente com o QA68-3, que pede revisão também para nulo + plano). Entra na exportação ao titular enquanto existir.
+
+**Visibilidade (R-F5):** `children_plans` novo fica em `hidden_fields` se `has_children` **ou** `children_plans` estava lá, em qualquer linha da tabela. Depois, `has_children` sai de `hidden_fields` e do check `hidden_fields_known`.
 
 ### 5.3 Desenho técnico (PROPOSTA)
 
-- Chaves: `quero` e `nao_quero` (mantidas, só o texto muda), `tenho_quero_mais`, `tenho_nao_quero_mais`, `talvez_futuro`, `prefiro_nao_dizer`. `aberto` e `ainda_nao_sei` saem do check.
-- `set_profile_details` **na transição (até o M14-L)**: aceita do app antigo a chave `has_children` e os valores `aberto`/`ainda_nao_sei` e converte com a mesma tabela da §5.2 (sem gravar `has_children`); o app novo não envia `has_children`. Depois do M14-L, `has_children` e os valores antigos são recusados com `invalid_option`.
-- Leituras: `profile_public_card`, cartão, feed e pré-visualização **deixam de devolver `has_children` já no M14-B**. O app antigo não quebra: ele só desenha o chip quando o valor existe e ignora chave nova de `children_plans` (`plans[v] ?? null` em `profile-extras-rules.ts`).
-- `get_my_profile_extras` devolve `needs_children_review` (booleano, só para a própria pessoa) para o aviso de revisão.
-- App novo: sai o campo "Tem filhos" do `DetailsForm`, de `FIELD_LABEL`, `HAS_CHILDREN*`, `DETAIL_FIELDS` e `detailChips`; os tipos em `packages/shared` perdem `has_children`.
-- **Exportação (M13-C1):** até o M14-L, a cópia dos dados leva `planos_filhos` (valor novo) e, se ainda existir, `filhos` (valor antigo guardado), porque é dado da pessoa; depois do M14-L, só `planos_filhos`.
-- Chips para quem vê (textos PROPOSTA): "Quer ter filhos", "Não quer ter filhos", "Tem filhos e quer mais", "Tem filhos e não quer mais", "Talvez filhos no futuro". "Prefiro não dizer" **não gera chip** (mostrar "prefere não dizer" não informa nada e expõe a escolha).
-- Cópias de denúncia já gravadas (`report_evidence`) **não** são reescritas (são evidência); o painel de moderação traduz as chaves antigas para o texto antigo.
-- Seed local: perfis fictícios nas chaves novas e sem `has_children`.
+- Chaves: `quero`, `nao_quero` (mantidas, só o texto muda), `tenho_quero_mais`, `tenho_nao_quero_mais`, `talvez_futuro`, `prefiro_nao_dizer`. `aberto`, `ainda_nao_sei` e a chave `has_children` passam a ser recusados por `set_profile_details` (`invalid_option`), em `p_details` e em `p_hidden`. Sem camada de compatibilidade (§9).
+- Leituras (`profile_public_card`, cartão, feed, pré-visualização, `get_my_profile_extras`) sem `has_children`.
+- App: sai "Tem filhos" do `DetailsForm`, de `FIELD_LABEL`, `HAS_CHILDREN*`, `DETAIL_FIELDS` e `detailChips`; os tipos em `packages/shared` perdem `has_children`; aviso de revisão no Perfil quando `children_review` não é nulo.
+- Chips para quem vê (textos PROPOSTA): "Quer ter filhos", "Não quer ter filhos", "Tem filhos e quer mais", "Tem filhos e não quer mais", "Talvez filhos no futuro". "Prefiro não dizer" **não gera chip**.
+- Exportação (M13-C1): `planos_filhos` (valor novo) e `revisao_filhos` enquanto existir; `filhos` sai.
+- `report_evidence` já gravado não é reescrito; o painel de moderação traduz as chaves antigas (`has_children`, `aberto`, `ainda_nao_sei`) para o texto antigo.
+- Seed local: perfis fictícios nas chaves novas.
 
 ### 5.4 Critérios de aceite
 
 | ID | Critério | Como verificar | Estado |
 | -- | -------- | -------------- | ------ |
-| M14-19 | A edição mostra exatamente as 6 opções da D-44, nessa ordem, escolha única, com opção de deixar em branco; **não existe** mais o campo "Tem filhos". | RNTL do `DetailsForm` | CONFIRMADO (D-44, D-47) |
-| M14-20 | Depois da migração, cada combinação da tabela da §5.2 tem o valor novo esperado; nenhuma linha tem `aberto` ou `ainda_nao_sei`. | Teste de upgrade (`supabase/tests/upgrade`) com uma linha sintética para **cada** linha da tabela (15 combinações: 3 valores de `has_children` × 5 de `children_plans`) | CONFIRMADO (casos diretos); PROPOSTA (3 casos ambíguos) |
-| M14-21 | `set_profile_details`: na transição, converte `has_children` + valores antigos pela §5.2 sem gravar `has_children`; aceita as 6 chaves novas; depois do M14-L recusa os legados com `invalid_option`. | pgTAP nos dois estados | PROPOSTA |
-| M14-22 | Nenhum texto das opções nem dos chips varia com gênero (sem "(a)"). | Teste que varre `CHILDREN_PLANS_LABEL` e os chips por `(a)`/`(o)` | CONFIRMADO (R-F1) |
-| M14-23 | Quem tinha "Tem filhos" oculto e foi convertido para `tenho_*` continua com `children_plans` oculto; ninguém passa a mostrar algo que tinha ocultado. | Teste de upgrade com `hidden_fields` contendo só `has_children` | PROPOSTA (R-F4) |
-| M14-24 | `has_children` não sai em nenhuma RPC lida por outra pessoa (cartão, feed, perfil, denúncia nova) depois do M14-B; o app antigo continua abrindo perfis sem erro. | pgTAP/grep; teste da lib antiga com payload sem a chave | CONFIRMADO (D-47); compatibilidade PROPOSTA |
-| M14-24a | Só quem está num caso ambíguo vê o aviso de revisão, uma vez; ao salvar os detalhes, o aviso some e `has_children` vira nula. | pgTAP (`needs_children_review`); RNTL do Perfil | PROPOSTA |
-| M14-24b | A exportação do admin leva `planos_filhos` novo e, na transição, `filhos` quando ainda guardado; depois do M14-L, só `planos_filhos`. | pgTAP da exportação | PROPOSTA |
-| M14-24c | `report_evidence` antigo não muda e o painel de moderação mostra as chaves antigas com o texto antigo. | Teste de upgrade (hash da evidência igual); Vitest do painel | PROPOSTA |
+| M14-19 | A edição mostra exatamente as 6 opções, nessa ordem, escolha única, com opção de deixar em branco; não existe o campo "Tem filhos". | RNTL do `DetailsForm` | CONFIRMADO (D44-01, D47-02) |
+| M14-20 | Depois da migração, cada uma das 15 combinações tem o valor novo e o `children_review` da tabela; nenhuma linha tem `aberto`/`ainda_nao_sei`; a coluna `has_children` não existe. | Teste de upgrade com uma linha sintética por combinação | Mapeamento PROPOSTA (derivado da D47-02); `aberto`/`ainda_nao_sei` → `talvez_futuro` CONFIRMADO (D44-02) |
+| M14-21 | `set_profile_details` aceita as 6 chaves e recusa `aberto`, `ainda_nao_sei` e a chave `has_children` em `p_details` e em `p_hidden`. | pgTAP | PROPOSTA |
+| M14-22 | Nenhum texto das opções nem dos chips varia com gênero. | Teste que varre os rótulos por `(a)`/`(o)` | CONFIRMADO (D44-01) |
+| M14-23 | Em **toda** linha da tabela, se `has_children` ou `children_plans` estava em `hidden_fields`, o valor novo fica oculto (ex.: `nao`+`quero` com só `has_children` oculto → `quero` oculto). | Teste de upgrade: para cada combinação com valor novo, três variantes de `hidden_fields` (só `has_children`, só `children_plans`, nenhum) | PROPOSTA (R-F5) |
+| M14-24 | Nenhuma RPC devolve `has_children`. | pgTAP/grep | CONFIRMADO (D47-02) |
+| M14-24a | Só quem tem `children_review` vê o aviso, com o texto do seu caso; salvar os detalhes ou tocar "Está certo" zera `children_review`; ninguém mais lê esse campo. | pgTAP; RNTL do Perfil | PROPOSTA |
+| M14-24b | A exportação leva `planos_filhos` novo e `revisao_filhos` quando existir; não leva `filhos`. | pgTAP da exportação | PROPOSTA |
+| M14-24c | `report_evidence` antigo não muda; o painel de moderação mostra as chaves antigas com o texto antigo. | Teste de upgrade (hash igual); Vitest | PROPOSTA |
 
 ## 6. Horários e contraste (D-45)
 
-Pedido do amigo (literal): "Layout quebrado e falta de contraste visual do fundo do app". Sem pergunta ao dono: **toda a correção é PROPOSTA** do coordenador, informada no chat.
+Pedido do amigo (literal): "Layout quebrado e falta de contraste visual do fundo do app". Sem pergunta ao dono: **toda a correção é PROPOSTA** do coordenador, informada no chat. Visual PENDENTE DE APROVAÇÃO.
 
-### 6.1 Regras (PROPOSTA)
+### 6.1 Grade de horários (PROPOSTA)
 
-- R-H1. Disponibilidade em **grade fixa**: os 7 dias nas linhas; Manhã, Tarde e Noite em **3 colunas iguais com cabeçalho**. Um componente só (`AvailabilityGrid`) usado no cadastro e na edição.
-- R-H2. Chips de opção mais visíveis **no app inteiro**: fundo dos chips e das áreas (seções) um pouco mais claro que o fundo da tela; borda mais visível; selecionado em **laranja sólido** (`brasa`) com texto `sobre-brasa`.
-- R-H3. Contraste medido em **WCAG 2.1 AA**: texto ≥ 4,5:1; borda de controle e indicador de estado ≥ 3:1 contra o que está ao lado.
-- R-H4. Tokens: usar os que já existem (`superficie-2` para o fundo do chip não selecionado sobre `superficie`; `superficie` para as áreas sobre `carvao`). Se algum par não fechar AA, cria-se token novo em `docs/BRAND/tokens.json` com o teste de igualdade do `ui/theme.ts`. A marca continua PROPOSTA (D-35), então a mudança é PENDENTE DE APROVAÇÃO visual do dono no aparelho.
+- R-H1. Grade fixa: cabeçalho + 7 linhas (dias); Manhã, Tarde e Noite em 3 colunas de largura igual (`flex: 1`), sem `flexWrap`. Um componente (`AvailabilityGrid`) no cadastro e na edição.
+- R-H1a. **Escolha para fonte grande (QA68-9a): rótulos abreviados**, não rolagem horizontal. Com `PixelRatio.getFontScale() > 1.3`, o cabeçalho mostra "M", "T", "N" e, acima da grade, a legenda "M = manhã · T = tarde · N = noite"; abaixo disso mostra "Manhã", "Tarde", "Noite". As células não têm texto, só o estado (check). Os nomes acessíveis são sempre por extenso. Motivo: rolagem horizontal esconde colunas e dificulta o TalkBack; com 3 colunas a abreviação é curta e a legenda resolve.
+- Medida de referência: 320 dp − 2 × 16 dp de margem − 44 dp do dia = 244 dp ÷ 3 ≈ 81 dp por célula (≥ 48).
 
-### 6.2 Critérios de aceite
+### 6.2 Tokens de contraste (PROPOSTA, medidos com WCAG 2.1)
+
+Alvos (QA68-9b): fundo das áreas e dos chips contra o fundo da tela **≥ 1,5:1** (distinção visual; não é exigência WCAG); borda dos controles **≥ 3:1** contra o fundo do chip e contra o fundo onde ele está (WCAG 1.4.11); selecionado contra não selecionado **≥ 3:1** entre os fundos; texto **≥ 4,5:1** (WCAG 1.4.3).
+
+Tokens propostos (os que não mudam ficam como estão):
+
+| Token | Noite | Dia | Uso |
+| ----- | ----- | --- | --- |
+| `superficie-controle` (novo) | `#3A312C` (mesmo valor de `linha`) | `#D8C7B1` | Fundo das áreas com controles (`Section` com chips) e do chip não selecionado |
+| `contorno` (alterado) | `#A09286` (era `#8A7D73`) | `#6B5D52` (era `#857467`) | Borda dos chips e campos |
+| `tinta-suave` (Dia alterado) | `#B8ADA3` (igual) | `#574B43` (era `#6B5E55`) | Dicas dentro das áreas |
+| Selecionado (fundo) | `brasa #F26B4B` | `brasa-texto #B23F24` | Chip selecionado (laranja sólido) |
+| Selecionado (texto/ícone) | `sobre-brasa #0E0C0B` | `#FFFFFF` | Texto e check do selecionado |
+
+Razões medidas pelo PO:
+
+| Par | Noite | Dia | Alvo |
+| --- | ----- | --- | ---- |
+| `superficie-controle` / `carvao` | **1,54** | **1,53** | ≥ 1,5 |
+| `tinta` / `superficie-controle` | 11,12 | 10,71 | ≥ 4,5 |
+| `tinta-suave` / `superficie-controle` | 5,76 | 5,10 | ≥ 4,5 |
+| `contorno` / `superficie-controle` | 4,20 | 3,84 | ≥ 3 |
+| `contorno` / `carvao` | 6,46 | 5,90 | ≥ 3 |
+| fundo selecionado / `superficie-controle` | 4,22 | 3,51 | ≥ 3 |
+| texto selecionado / fundo selecionado | 6,49 | 5,79 | ≥ 4,5 |
+| fundo selecionado / `carvao` | 6,49 | 5,38 | ≥ 3 |
+
+Limites conhecidos: `superficie-controle` contra `superficie` (área dentro de um cartão) dá 1,42 no Noite. Nesse caso a distinção vem da borda `contorno` (4,20); a regra é não pôr área de controles dentro de cartão. O app só roda o tema Noite; o Dia é medido porque `ui/contrast.test.ts` cobre os dois.
+
+### 6.3 Critérios de aceite
 
 | ID | Critério | Como verificar | Estado |
 | -- | -------- | -------------- | ------ |
-| M14-25 | A grade tem uma linha de cabeçalho (vazio, "Manhã", "Tarde", "Noite") e 7 linhas; as 3 colunas têm a mesma largura; nenhuma linha quebra em duas, em 320 dp de largura e com fonte do sistema em 200 %. | RNTL: estilo sem `flexWrap`, células com `flex: 1`; print no aparelho em 320 dp e 200 % | PROPOSTA |
-| M14-26 | Cada célula é um alvo de toque ≥ 48×48 dp, papel `checkbox`, `checked` correto e nome acessível "<dia por extenso>, <período>" (ex.: "Segunda, manhã"); o cabeçalho não é focável como controle. | RNTL (`getByRole('checkbox', { name })`) | PROPOSTA |
-| M14-27 | Célula marcada se distingue por mais do que cor (ícone de check ou preenchimento + check). | RNTL: ícone presente só quando marcada | PROPOSTA |
-| M14-28 | Cadastro e edição usam o mesmo componente; gravar continua por `set_availability` sem mudança no banco. | Teste de import; teste da lib inalterado | PROPOSTA |
-| M14-29 | `Chip` não selecionado: texto `tinta` ≥ 4,5:1 sobre o fundo do chip; borda ≥ 3:1 contra o fundo do chip e contra o fundo onde ele está. Selecionado: fundo `brasa` sólido, texto `sobre-brasa` (6,49:1 medido) e check. | `ui/contrast.test.ts` lendo `tokens.json`: todos os pares, temas Noite e Dia | PROPOSTA |
-| M14-30 | O estado selecionado se distingue do não selecionado com ≥ 3:1 entre os fundos (hoje 1,29:1) e pelo check. | `ui/contrast.test.ts` | PROPOSTA |
-| M14-31 | As seções com controles (`Section`) ganham fundo de área distinto do fundo da tela, com borda/divisória ≥ 3:1 quando o fundo sozinho não chegar a 3:1. | `ui/contrast.test.ts`; print antes/depois | PROPOSTA |
-| M14-32 | Nenhum par texto/fundo do app cai abaixo de AA depois da troca. | `ui/contrast.test.ts` cobre todos os pares usados; CI verde | PROPOSTA |
-| M14-33 | Evidência no aparelho: print antes/depois das telas de disponibilidade, gostos, restrições e detalhes; o dono aprova o visual. | Prints no PR | PENDENTE DE APROVAÇÃO |
+| M14-25 | A grade tem cabeçalho e 7 linhas, colunas `flex: 1`, sem `flexWrap`; **nenhuma linha da grade quebra** e cada célula tem `minHeight` e `minWidth` ≥ 48. Com escala de fonte 2,0 o cabeçalho mostra "M", "T", "N" com `numberOfLines={1}` e a legenda aparece; com 1,0 mostra os nomes por extenso sem legenda. | RNTL com `PixelRatio.getFontScale` simulado em 1,0 e 2,0; print em 320 dp com fonte 200 % | PROPOSTA |
+| M14-26 | Cada célula: papel `checkbox`, `checked` correto, nome "<dia por extenso>, <período por extenso>" (ex.: "Segunda, manhã") em qualquer escala; cabeçalho e legenda não são controles. | RNTL (`getByRole('checkbox', { name })`) | PROPOSTA |
+| M14-27 | Célula marcada tem check visível (não só cor). | RNTL | PROPOSTA |
+| M14-28 | Cadastro e edição usam o mesmo componente; `set_availability` sem mudança. | Teste de import; lib inalterada | PROPOSTA |
+| M14-29 | `tokens.json` e `ui/theme.ts` têm os tokens da §6.2; o `Chip` usa `superficie-controle`, `contorno`, fundo selecionado e texto selecionado da tabela. | Teste de igualdade `tokens.json` × `theme.ts`; RNTL do estilo | PROPOSTA |
+| M14-30 | Todos os pares da tabela de razões, nos dois temas, atingem o alvo. | `ui/contrast.test.ts` calculando cada razão | PROPOSTA |
+| M14-31 | `Section` com controles usa fundo `superficie-controle` (≥ 1,5:1 contra `carvao`); nenhuma área de controles fica dentro de cartão `superficie`. | `ui/contrast.test.ts`; revisão das telas de gostos, restrições, detalhes e disponibilidade | PROPOSTA |
+| M14-32 | Nenhum par texto/fundo do app cai abaixo de AA depois da troca. | `ui/contrast.test.ts` sobre todos os pares usados; CI verde | PROPOSTA |
+| M14-33 | Prints antes/depois de disponibilidade, gostos, restrições e detalhes no aparelho; o dono aprova o visual. | Prints no PR | PENDENTE DE APROVAÇÃO |
 
 ## 7. Identidade gastronômica com ícone por tipo (D-46)
 
@@ -216,101 +250,106 @@ Pedido do amigo (literal): "Imagino q ainda esteja bem genérico isso mas acho u
 
 | Regra | Estado |
 | ----- | ------ |
-| R-I1. Cada tipo (arquétipo) ganha um ícone próprio: "Um símbolo para cada um: explorador, boêmio, romântico..." | CONFIRMADO ("Ícone próprio por tipo (Recomendado)") |
-| R-I2. Os ícones são desenhos originais, ao lado do rótulo; o texto e as regras não mudam (`FOOD_IDENTITY_RULES_VERSION` continua 1). | Escopo informado pelo coordenador; desenho PROPOSTA |
-| R-I3. Os desenhos ficam PENDENTES DE APROVAÇÃO do dono. Não copiar ícones de terceiros nem do Tinder (CLAUDE.md, regra 10). | PENDENTE DE APROVAÇÃO |
+| R-I1. Cada tipo ganha um ícone próprio: "Um símbolo para cada um: explorador, boêmio, romântico..." | CONFIRMADO (D46-01) |
+| R-I2. Desenhos originais ao lado do rótulo; texto e regras não mudam (`FOOD_IDENTITY_RULES_VERSION` continua 1). | PROPOSTA (escopo informado pelo coordenador) |
+| R-I3. Desenhos PENDENTES DE APROVAÇÃO do dono; nada de ícones de terceiros nem do Tinder (CLAUDE.md, regra 10). | PENDENTE DE APROVAÇÃO |
 
 ### 7.2 Desenho (PROPOSTA)
 
-- Componente `ArchetypeIcon` em `react-native-svg`, no estilo das ilustrações da marca (D35-05: círculos, meias-luas e pílulas da paleta), 20–24 dp, substitui o `sparkles` atual.
-- Ideias por tipo (PROPOSTA, para o dono escolher): A1 explorador — bússola com garfo no ponteiro; A2 boêmio — dois copos brindando; A3 apreciador — cloche (tampa de prato); A4 romântico — vela entre duas taças; A5 diurno — sol nascendo atrás de uma xícara; A6 certeiro — alvo com garfo no centro; A7 versátil — prato dividido em porções.
-- Onde: perfil aberto do Descobrir, pré-visualização, perfil próprio e cartão do Descobrir (no cartão, junto do texto do rótulo).
+- `ArchetypeIcon` em `react-native-svg`, no estilo das ilustrações da marca (D35-05), 16–24 dp; substitui `sparkles` no `FoodIdentitySection` e `sparkles-outline` no `CandidateCard`.
+- Ideias por tipo: A1 explorador — bússola com garfo no ponteiro; A2 boêmio — dois copos brindando; A3 apreciador — cloche; A4 romântico — vela entre duas taças; A5 diurno — sol atrás de uma xícara; A6 certeiro — alvo com garfo no centro; A7 versátil — prato dividido em porções.
 
 ### 7.3 Critérios de aceite
 
 | ID | Critério | Como verificar | Estado |
 | -- | -------- | -------------- | ------ |
-| M14-34 | Os 7 arquétipos têm 7 ícones diferentes; cada rótulo mostra o ícone do seu tipo; sem rótulo, sem ícone. | RNTL com um resultado de cada `A1..A7`; teste de que o mapa cobre `FOOD_IDENTITY_ARCHETYPES` | CONFIRMADO (R-I1) |
-| M14-35 | O ícone é decorativo: não entra no nome acessível; a string `a11y` do M13 (M13-A1) e o `summary` do cartão ficam idênticos. | RNTL (`importantForAccessibility="no"`; asserts do M13 sem mudança) | PROPOSTA |
-| M14-36 | Nenhuma regra, texto ou explicação muda; `FOOD_IDENTITY_RULES_VERSION === 1`; testes de `food-identity.test.ts` sem alteração. | CI | Escopo do coordenador (R-I2) |
-| M14-37 | Ícone com contraste ≥ 3:1 contra `superficie` e `superficie-2` (Noite e Dia) e contra o pior caso do cartão (M13-A3), mesmo sendo decorativo. | `ui/contrast.test.ts` | PROPOSTA |
-| M14-38 | Com fonte em 200 % o rótulo continua quebrando linha ao lado do ícone, sem corte (M13-A2). | Print no aparelho | PROPOSTA |
-| M14-39 | Os SVG são originais, versionados no repositório, sem pacote de ícones de terceiros novo. | Revisão do Gatekeeper; `THIRD-PARTY-NOTICES.md` sem entrada nova | PROPOSTA |
+| M14-34 | Os 7 arquétipos têm 7 ícones diferentes; o rótulo mostra o ícone do seu tipo **no `FoodIdentitySection` e no `CandidateCard` (`card-food-identity`)**; sem rótulo, sem ícone. | RNTL nos dois componentes com `A1..A7`; o mapa cobre `FOOD_IDENTITY_ARCHETYPES` | CONFIRMADO (D46-01) |
+| M14-35 | O ícone é decorativo; a string `a11y` (M13-A1) e o `summary` do cartão ficam idênticos. | RNTL; asserts do M13 sem mudança | PROPOSTA |
+| M14-36 | Nenhuma regra, texto ou explicação muda; `FOOD_IDENTITY_RULES_VERSION === 1`; `food-identity.test.ts` sem alteração. | CI | PROPOSTA (R-I2) |
+| M14-37 | Ícone ≥ 3:1 contra `superficie`, `superficie-2` (Noite e Dia) e o pior caso do cartão (M13-A3). | `ui/contrast.test.ts` | PROPOSTA |
+| M14-38 | Fonte 200 %: o rótulo quebra linha ao lado do ícone, sem corte (M13-A2). | Print | PROPOSTA |
+| M14-39 | SVG originais versionados no repositório, sem pacote novo. | Gatekeeper; `THIRD-PARTY-NOTICES.md` sem entrada nova | PROPOSTA |
 
 ## 8. Privacidade e LGPD
 
 | Item | Regra | Estado |
 | ---- | ----- | ------ |
-| L-M14-1 | Restrições alimentares são **dado sensível** (podem revelar religião ou saúde, LGPD art. 5º II e art. 11). "Sem açúcar" pode revelar diabetes e "Pescetariano" pode revelar religião: mesmas garantias das de hoje (consentimento específico, só o dono lê, revogar apaga, nunca para escolher pessoas, nunca para o restaurante). O rótulo "Sem açúcar" não cita a doença (D-43). | CONFIRMADO (regra vigente + D-43) |
-| L-M14-2 | **Risco já existente (HIPÓTESE, para o Security):** o filtro do match usa a **união** das restrições das duas pessoas; quem vê pode inferir que o par tem alguma restrição pela lista de restaurantes. Não muda no M14 (R-D3 mantém a regra), mas fica registrado para a revisão do Security antes do beta. | HIPÓTESE |
-| L-M14-3 | Marcar opções no painel é dado **do restaurante**, não da pessoa: o restaurante continua sem receber restrições de qualquer usuário. | CONFIRMADO (R-D3) |
-| L-M14-4 | A faixa de preço **não pode vazar**: (a) oculta não aparece no bloco `food`, no cartão nem na cópia de denúncia; (b) oculta por qualquer um dos dois não pesa no score (R-P5), fechando a sondagem do score para o preço (parte da OQ-M11-15); (c) restaurantes usam só a faixa de quem vê (R-P6), fechando a dedução pela lista; (d) a faixa nunca vai ao restaurante nem a notificações. | (a) CONFIRMADO (D-26/R-P4); (b) PROPOSTA; (c) CONFIRMADO (D-47); (d) PROPOSTA |
-| L-M14-5 | A faixa não é dado sensível pela LGPD, mas o comentário do dono "Pode parecer julgamento de renda" (descrição da opção) pede cuidado: nenhum texto do app fala em renda ou salário. | PROPOSTA |
-| L-M14-6 | Política de privacidade e ficha de segurança de dados: atualizar a lista de exemplos de restrições, "faixa de preço" no plural e a regra R-P5/R-P6 (tabela de dados, seção de visibilidade e item 2 de dados sensíveis da política; L-40, L-05). | PROPOSTA (texto), revisão jurídica externa antes do beta (OQ-09) |
-| L-M14-7 | Planos de filhos não são dado sensível, mas continuam com "Mostrar no perfil"; "Prefiro não dizer" não aparece para ninguém; a conversão não torna visível o que estava oculto (R-F4); `has_children` só fica guardado nos casos ambíguos até a revisão ou o M14-L (minimização, art. 6º III). | PROPOSTA |
-| L-M14-8 | Marcar opções alimentares é ação restrita a dono e gerente, com auditoria; o restaurante continua sem ver restrições de qualquer pessoa. | CONFIRMADO (papéis, D-47); auditoria PROPOSTA |
+| L-M14-1 | Restrições são **dado sensível** (art. 5º II e 11). "Sem açúcar" pode revelar diabetes e "Pescetariano" religião: mesmas garantias de hoje (consentimento específico, só o dono lê, revogar apaga, nunca para escolher pessoas, nunca para o restaurante; admin só pela exportação ao titular, auditada). "Sem açúcar" não cita a doença. | CONFIRMADO (regra vigente, D-43, fato de código) |
+| L-M14-2 | A dedução das restrições do par pela lista de restaurantes era **fato de código** (união das restrições, §2). **Fechada pela D-48:** cada um filtra pelas próprias (R-D5, M14-15), no M14-B, antes de o catálogo crescer. | CONFIRMADO (D48-01) |
+| L-M14-3 | O restaurante marca dados **dele**, não da pessoa; continua sem receber restrições de qualquer usuário. Só dono e gerente marcam, com auditoria. | CONFIRMADO (R-D3, D47-03); auditoria PROPOSTA |
+| L-M14-4 | A faixa de preço **não pode vazar**: (a) oculta não aparece no bloco `food`, no cartão nem na cópia de denúncia; (b) oculta por qualquer lado não pesa no score; (c) restaurantes usam só a faixa de quem vê; (d) a faixa nunca vai ao restaurante nem a notificações. | (a) CONFIRMADO (D-26/D42-03); (b) PROPOSTA (R-P5); (c) CONFIRMADO (D47-01); (d) PROPOSTA |
+| L-M14-5 | A descrição da opção "Compatibilidade" diz "Pode parecer julgamento de renda": nenhum texto do app fala em renda ou salário. | PROPOSTA |
+| L-M14-6 | Política de privacidade e ficha de segurança de dados: exemplos de restrições, "faixas de preço", R-P5/R-P6/R-D5, fim do "Tem filhos" (tabela de dados, seção de visibilidade e item 2 de dados sensíveis; L-40, L-05). | PROPOSTA (texto); revisão jurídica externa antes do beta (OQ-09) |
+| L-M14-7 | Planos de filhos não são dado sensível; continuam com "Mostrar no perfil"; "Prefiro não dizer" não aparece; a conversão não torna visível o que estava oculto (R-F5); `children_review` é mínimo (art. 6º III), só a pessoa lê e some na revisão. | PROPOSTA |
 
 ## 9. Migração de dados (PROPOSTA)
 
-1. **Faixa:** adicionar `price_ranges`, preencher `price_ranges = array[price_range]` para toda linha com `price_range` não nulo; `complete_onboarding`, `admin_reinstate_account`, `assert_active_profile_complete`, score, bloco `food`, exportação e `get_match_restaurants` passam a ler `price_ranges`. `price_range` continua existindo (e espelhado por gatilho a partir do menor valor de `price_ranges`, só para o app antigo) até o app novo estar no aparelho de todos do beta; a remoção é uma migração separada, depois. Teste de upgrade com contas de cada faixa e sem faixa.
-2. **Restrições:** só `insert` no catálogo e em `catalog_menu_tags`; nenhuma linha de pessoa muda.
-3. **Filhos:** na mesma migração, conversão de `has_children` + `children_plans` pela tabela da §5.2 (inclui `aberto`/`ainda_nao_sei` → `talvez_futuro`), regra de visibilidade R-F4, `has_children` nula fora dos casos ambíguos, troca dos checks e de `hidden_fields_known`. Juntar "aberto" e "ainda não sei" é irreversível (aceito pela D-44); `has_children` dos casos ambíguos sai no M14-L.
-4. **Seed local** (`supabase/seed.sql`): perfis fictícios com `price_ranges` e `children_plans` nas chaves novas; restaurantes fictícios marcando algumas opções novas.
+**Premissa (coordenador, QA68-1/2):** não existe build publicado em loja nem fora do Expo Go; o beta (D-01) não foi lançado; o Expo Go sempre carrega o bundle atual junto com o banco do mesmo PC. Logo, **não há "app antigo"** a manter compatível: banco e app mudam juntos. Sem espelho, sem camada de compatibilidade e sem M14-L.
+
+**Risco (R-M14-6):** se surgir um build de loja ou interno (EAS) antes do M14-B ir ao ar, esta seção **tem de ser revista** (compatibilidade nos dois sentidos para `price_range` e para `has_children`, como apontado no QA68-1/2). O M14-B e o M14-A sobem **juntos** em qualquer ambiente hospedado.
+
+1. **Faixa:** `price_ranges = array[price_range]` onde não nulo; troca de leituras, escritas, grants, checks de cadastro, score, bloco `food`, exportação e `get_match_restaurants`; `drop column price_range`. Teste de upgrade com contas de cada faixa e sem faixa (M14-11a).
+2. **Restrições:** `insert` no catálogo e em `catalog_menu_tags`; troca do filtro do par (D-48). Nenhuma linha de pessoa muda.
+3. **Filhos:** conversão da §5.2 com `children_review` e R-F5; troca do check de `children_plans` e de `hidden_fields_known`; `drop column has_children`; `v_opts` sem `has_children`. Juntar "aberto" e "ainda não sei" é irreversível (aceito pela D-44).
+4. **Seed local** atualizado (perfis e restaurantes fictícios).
 5. Migrações novas (Z-10): nenhuma migração mergeada é editada.
 
 ## 10. Acessibilidade (PROPOSTA)
 
-- Botão "Bolso hoje" (M14-02): papel `button`, nome acessível com as faixas por extenso (ex.: "Faixa de preço de hoje: econômico e moderado. Toque para trocar"), alvo ≥ 48 dp; a folha de escolha usa chips `checkbox`; ao salvar, anuncia "Faixa de preço atualizada" (`announceForAccessibility`); sem animação com "Remover animações".
-- Cifrões nunca são lidos como "dólar": o leitor de tela recebe o nome por extenso (como `priceText` hoje).
-- Grade de horários: M14-25 a M14-27.
-- Chips e contraste: M14-29 a M14-32; temas Noite e Dia testados.
-- Ícones da identidade: M14-35, M14-37, M14-38.
-- Evidência no aparelho com TalkBack e fonte 200 % para Descobrir (botão), grade, restrições e filhos.
+- Botão "Bolso hoje" (M14-02): papel `button`, nome "Faixa de preço de hoje: econômico e moderado. Toque para trocar", alvo ≥ 48 dp; folha com chips `checkbox`; ao salvar, anuncia "Faixa de preço atualizada"; sem animação com "Remover animações".
+- Cifrões nunca são lidos como "dólar" (nome por extenso, como `priceText`).
+- Grade: M14-25 a M14-27 (abreviação com legenda e nomes acessíveis por extenso).
+- Chips e contraste: M14-29 a M14-32, temas Noite e Dia.
+- Ícones: M14-35, M14-37, M14-38.
+- Aviso de revisão de filhos: texto comum focável (sem papel de alerta, para não interromper o leitor de tela), com botões "Revisar" e "Está certo" (≥ 48 dp).
+- Evidência no aparelho com TalkBack e fonte 200 % no Descobrir, grade, restrições e filhos.
 
-## 11. OPEN QUESTIONS (fechadas pela D-47, 2026-12-25)
+## 11. OPEN QUESTIONS (todas fechadas)
 
-- **OQ-M14-01 — FECHADA:** "Cada um pela própria faixa (Recomendado)" (descrição: "Ninguém descobre a faixa do outro pela lista"). R-P6 CONFIRMADO; a troca rápida fica só no Descobrir (opção (c) não escolhida).
-- **OQ-M14-02 — FECHADA:** "Tirar \"Tem filhos?\" (Recomendado)" (descrição: "A pergunta nova já diz isso; as respostas atuais são convertidas"). Conversão na §5.2 (casos ambíguos PROPOSTA).
-- **OQ-M14-03 — FECHADA:** "Dono e gerente (Recomendado)". M14-P liberado (M14-16).
+- **OQ-M14-01 — FECHADA pela D47-01:** "Cada um pela própria faixa (Recomendado)". A troca rápida fica só no Descobrir.
+- **OQ-M14-02 — FECHADA pela D47-02:** "Tirar \"Tem filhos?\" (Recomendado)". Conversão na §5.2 (mapeamento PROPOSTA).
+- **OQ-M14-03 — FECHADA pela D47-03:** "Dono e gerente (Recomendado)". M14-P liberado.
+- **QA68-5 (restrições do par) — FECHADA pela D48-01:** "Cada um filtra pelas próprias (Recomendado)".
 
-Nenhuma OPEN QUESTION nova. Ficam PROPOSTA (não perguntadas): R-P5 (faixa só conta no score com as duas visíveis), os 3 casos ambíguos da conversão de filhos e o aviso de revisão, a auditoria do painel e os textos da §13.
+Nenhuma OPEN QUESTION nova. Continuam PROPOSTA (não perguntadas): R-P1 mínimo 1, R-P5, mapeamento e revisão de filhos, R-F5, auditoria e admin no painel, a correção de UI e os tokens da D-45, a premissa de distribuição do §9, os ícones e os textos da §13.
 
 ## 12. Divisão em PRs (PROPOSTA)
 
 | PR | Branch (sugestão) | Conteúdo | Critérios | Depende de |
 | -- | ----------------- | -------- | --------- | ---------- |
-| **M14-B banco** | `feat/m14b-banco` | Migração: `price_ranges` + backfill + espelho; `set_my_price_ranges`; `compute_score` (R-P5, renormalização, motivo); `get_match_restaurants` (R-P6); bloco `food`; `complete_onboarding`/`admin_reinstate_account`/`assert_active_profile_complete`; exportação; 5 restrições + 5 tags; filhos: conversão da §5.2, R-F4, `has_children` fora das leituras, compatibilidade em `set_profile_details`, `needs_children_review`; seed; pgTAP e teste de upgrade; `packages/shared` (tipos e `score.ts`) | M14-01 (banco), 04–10, 12–15, 20–21, 23–24c | — |
-| **M14-A app** | `feat/m14a-app` | Faixa múltipla no cadastro e na edição; botão "Bolso hoje" no Descobrir; 6 opções de filhos, sem o campo "Tem filhos", e aviso de revisão; `AvailabilityGrid`; `Chip`/`Section`/tokens (contraste); `ArchetypeIcon`; testes RNTL e `ui/contrast.test.ts`; política/ficha (texto) | M14-01..03, 17, 19, 22, 24a, 25–39 | M14-B mergeado (o app novo lê `price_ranges` e as chaves novas) |
-| **M14-P painel** | `feat/m14p-painel` | Dono e gerente marcam as opções alimentares do restaurante (D-47) por RPC própria com auditoria; funcionário sem o controle; tags novas no `MenuBoard`; moderação traduz chaves antigas de filhos; textos de faixa do admin inalterados | M14-11, 16, 18, 24c | M14-B (liberado pela D-47) |
-| **M14-L limpeza** (depois) | `chore/m14l-tirar-legados` | Remove `price_range` e o espelho; remove `has_children` e a compatibilidade de `set_profile_details` (M14-21) | — | App novo no aparelho de todo o beta |
+| **M14-B banco** | `feat/m14b-banco` | Migração: `price_ranges` (backfill + remoção de `price_range`); `set_my_price_ranges`; `compute_score` (R-P5, renormalização, motivo); `get_match_restaurants` (R-P6 e R-D5); bloco `food`; cadastro/reativação/`assert_active_profile_complete`; exportação; 5 restrições + 5 tags; filhos (§5.2, R-F5, `children_review`, remoção de `has_children`, checks e `v_opts`); seed; pgTAP e teste de upgrade; `packages/shared` (tipos e `score.ts`) | M14-01 (banco), 04–11a, 12–15, 20–21, 23–24b | — |
+| **M14-A app** | `feat/m14a-app` | Faixa múltipla no cadastro e na edição; botão "Bolso hoje"; linha fixa no match; 6 opções de filhos sem "Tem filhos" e aviso de revisão; `AvailabilityGrid`; tokens da §6.2, `Chip` e `Section`; `ArchetypeIcon` no perfil e no cartão; RNTL e `ui/contrast.test.ts`; política/ficha (texto) | M14-01..03, 15a, 17, 19, 22, 24a, 25–39 | Sobe junto com o M14-B (§9) |
+| **M14-P painel** | `feat/m14p-painel` | `restaurant_set_dietary_options` (dono e gerente, auditoria) e tela no painel; funcionário sem o controle; tags novas no `MenuBoard`; moderação traduz chaves antigas de filhos | M14-11, 16, 18, 24c | M14-B (liberado pela D47-03) |
 
-Se o Gatekeeper preferir PRs menores, o M14-A pode se dividir em **M14-A1** (faixa, filhos e restrições) e **M14-A2** (grade, contraste e ícones; não depende do banco e pode sair antes). Cada PR: QA + Gatekeeper independentes, CI verde, merge só com autorização humana.
+Se o Gatekeeper preferir PRs menores, o M14-A pode se dividir em **M14-A1** (faixa, filhos, restrições; junto com o M14-B) e **M14-A2** (grade, tokens e ícones; não depende do banco e pode sair antes). O M14-L da versão anterior **deixa de existir** (§9). Cada PR: QA + Gatekeeper independentes, CI verde, merge só com autorização humana.
 
 ## 13. Textos novos de UI (todos PROPOSTA, não vistos pelo dono)
 
 | Onde | Texto |
 | ---- | ----- |
-| Botão do Descobrir | "Bolso hoje: $ $$" (formato mostrado como exemplo na descrição da opção; a montagem para outras faixas é PROPOSTA) |
+| Botão do Descobrir | "Bolso hoje: $ $$" (formato do exemplo da descrição da opção D42-01; a montagem para outras faixas é PROPOSTA) |
 | Folha da troca rápida | Título "Quanto quer gastar hoje?"; dica "Escolha uma ou mais faixas. Vale para os restaurantes sugeridos."; botão "Salvar" |
 | Edição de gostos | Rótulo "Faixas de preço"; dica "Escolha uma ou mais."; aviso com 0: "Escolha pelo menos uma faixa." |
 | Motivo do score | "Faixa de preço em comum" |
-| Perfil com a faixa visível | "$ · econômico, $$ · moderado" (lista com o formato de `priceText`) |
+| Perfil com a faixa visível | "$ · econômico, $$ · moderado" |
 | Anúncio ao salvar | "Faixa de preço atualizada" |
-| Vazio do match sem restaurante | "Nenhum restaurante combina com as escolhas de vocês por enquanto. Vocês podem combinar o lugar pela conversa." |
+| Linha fixa no match (D-48) | "Sugestões pelo seu perfil. Confirme com a outra pessoa se o lugar serve para os dois." |
+| Vazio do match sem restaurante | "Nenhum restaurante combina com as suas escolhas por enquanto. Vocês podem combinar o lugar pela conversa." |
 | Chips de filhos para quem vê | "Quer ter filhos", "Não quer ter filhos", "Tem filhos e quer mais", "Tem filhos e não quer mais", "Talvez filhos no futuro" |
-| Aviso de revisão (casos ambíguos de filhos) | "Atualizamos as opções sobre filhos. Confira a sua resposta em Detalhes." com botão "Revisar" |
+| Aviso de revisão (filhos) | `tinha_sim`: "Atualizamos as opções sobre filhos. Você tinha marcado que tem filhos: escolha a opção que combina com você." · `tinha_nao`: "Atualizamos as opções sobre filhos. Você tinha marcado que não tem filhos: escolha seus planos, se quiser." · `sem_resposta_filhos`: "Atualizamos as opções sobre filhos. Confira se a sua resposta continua certa." Botões "Revisar" e "Está certo" |
 | Tags do cardápio | "Pescetariano", "Sem açúcar", "Sem peixe", "Sem soja", "Sem castanhas e nozes" |
-| Grade de horários | Cabeçalho "Manhã", "Tarde", "Noite" (textos de hoje); nome acessível "Segunda, manhã" |
-| Painel (dono e gerente, D-47) | "Opções alimentares do restaurante"; "Marque só o que a cozinha garante. Quem tem alergia confia nesta informação." |
+| Grade de horários | Cabeçalho "Manhã", "Tarde", "Noite" ou "M", "T", "N" com a legenda "M = manhã · T = tarde · N = noite"; nome acessível "Segunda, manhã" |
+| Painel (dono e gerente, D47-03) | "Opções alimentares do restaurante"; "Marque só o que a cozinha garante. Quem tem alergia confia nesta informação." |
 
 ## 14. Riscos
 
-- **R-M14-1:** restaurantes sem as opções novas marcadas deixam vazia a sugestão para quem usa uma restrição nova (M14-17). Mitigação: o admin marca os restaurantes do piloto antes de liberar o app novo (PROPOSTA).
-- **R-M14-2:** renormalizar o score muda a ordem do feed para todos os pares em que a faixa está oculta (a maioria, porque nasce oculta). HIPÓTESE: efeito pequeno (peso 10 de 100); medir no beta.
-- **R-M14-3:** faixa declarada pelo restaurante (uma só) pode não refletir o cardápio; fora do escopo.
+- **R-M14-1:** restaurantes sem as opções novas marcadas deixam vazia a sugestão para quem usa uma restrição nova. Mitigação: dono/gerente ou admin marcam os restaurantes do piloto antes de liberar o app novo.
+- **R-M14-2:** a renormalização muda a ordem do feed para pares com a faixa oculta (a maioria). HIPÓTESE: efeito pequeno (peso 10 de 100); medir no beta.
+- **R-M14-3:** a faixa única do restaurante pode não refletir o cardápio; fora do escopo.
 - **R-M14-4:** o pedido veio de **um** amigo; o beta fechado é a validação (D-02).
-- **R-M14-5:** nos 3 casos ambíguos de filhos, quem não revisar até o M14-L perde o "tem/não tem filhos" antigo. Mitigação: aviso de revisão; no beta fechado o número de contas é pequeno (HIPÓTESE).
+- **R-M14-5:** com a D-48, o restaurante sugerido pode não atender o par (dito na descrição da opção). Mitigação: linha fixa no match (M14-15a) e conversa.
+- **R-M14-6:** a premissa do §9 (sem app antigo) deixa de valer se surgir build de loja ou EAS antes do M14-B; nesse caso, rever a migração antes do merge.
 
 ## 15. Fora do escopo
 
-Faixa por dia ou agenda de faixas; filtro de pessoas por faixa; faixa no rótulo da identidade (D37-04 continua); restrições para escolher pessoas; tema Dia em tempo de execução; trocar regras ou textos da identidade; ícones animados.
+Faixa por dia ou agenda de faixas; filtro de pessoas por faixa; faixa no rótulo da identidade (D37-04); restrições para escolher pessoas; tema Dia em tempo de execução; mudar regras ou textos da identidade; ícones animados.
