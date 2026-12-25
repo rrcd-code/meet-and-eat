@@ -17,8 +17,14 @@ export interface ChipProps {
   icon?: IconName;
 }
 
+/**
+ * Chip de opção (D-17; contraste revisto no M14-A2, D-45). Não selecionado: fundo
+ * `superficie-controle`, borda `contorno` e texto `tinta`. Selecionado: fundo `selecionado`
+ * (laranja sólido), texto e check `sobre-selecionado`;
+ * o check garante que o estado não depende só da cor. Pares medidos em `ui/contrast.test.ts`.
+ */
 export function Chip({ label, selected, onPress, disabled, single, emoji, icon }: ChipProps) {
-  const fg = selected ? colors.primary : colors.text;
+  const fg = selected ? colors.chipSelectedText : colors.text;
   return (
     <Pressable
       accessibilityRole={single ? 'radio' : 'checkbox'}
@@ -45,7 +51,9 @@ export function Chip({ label, selected, onPress, disabled, single, emoji, icon }
       ) : null}
       {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
       <Text style={[styles.text, selected && styles.textSelected]}>{label}</Text>
-      {selected ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : null}
+      {selected ? (
+        <Ionicons name="checkmark" size={16} color={colors.chipSelectedText} testID="chip-check" />
+      ) : null}
     </Pressable>
   );
 }
@@ -65,12 +73,12 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     borderWidth: 1.5,
     borderColor: colors.controlBorder,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.chipBg,
   },
-  selected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  selected: { backgroundColor: colors.chipSelectedBg, borderColor: colors.chipSelectedBg },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.8 },
   emoji: { fontSize: 18 },
   text: { ...type.label, color: colors.text },
-  textSelected: { color: colors.primary },
+  textSelected: { color: colors.chipSelectedText },
 });

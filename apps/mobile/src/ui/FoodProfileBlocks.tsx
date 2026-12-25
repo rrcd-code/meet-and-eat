@@ -49,7 +49,9 @@ function ItemTag({ item, emoji }: { item: FoodCatalogItem; emoji?: string }) {
     >
       {emoji ? <Text style={styles.emoji}>{emoji}</Text> : null}
       <Text style={[styles.tagText, item.common && styles.tagTextCommon]}>{item.label}</Text>
-      {item.common ? <Ionicons name="checkmark-circle" size={16} color={colors.success} /> : null}
+      {item.common ? (
+        <Ionicons name="checkmark-circle" size={16} color={colors.chipSelectedText} />
+      ) : null}
     </View>
   );
 }
@@ -114,7 +116,7 @@ export function foodBlocks(food: ProfileFood, preview: boolean): ReactNode[] {
         accessible={false}
         importantForAccessibility="no"
       >
-        <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+        <Ionicons name="checkmark-circle" size={14} color={colors.chipSelectedBg} />
         <Text style={styles.legendText}>Em comum com você</Text>
       </View>,
     );
@@ -182,14 +184,20 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
+    // M14-A2 (D-45): borda visível (contorno ≥3:1 contra superficie-2 e contra o bloco superficie)
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
   },
-  // "em comum": borda brasa e texto tinta (docs/BRAND, componentes do app)
-  tagCommon: { backgroundColor: colors.primarySoft, borderColor: colors.brand, borderWidth: 1.5 },
+  // "em comum" (M14-A2, QA69-6): fundo selecionado sólido, texto e check sobre-selecionado;
+  // distingue-se da tag normal pela luminância (4,22:1 contra superficie-controle) e pelo check
+  tagCommon: {
+    backgroundColor: colors.chipSelectedBg,
+    borderColor: colors.chipSelectedBg,
+    borderWidth: 1.5,
+  },
   emoji: { fontSize: 18 },
   tagText: { ...type.label, color: colors.text },
-  tagTextCommon: { color: colors.text },
+  tagTextCommon: { color: colors.chipSelectedText },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
   body: { ...type.body, color: colors.text, flexShrink: 1 },
   muted: { ...type.small, color: colors.muted },
