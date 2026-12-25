@@ -132,6 +132,8 @@ export default function ProfileScreen() {
   const [extras, setExtras] = useState<MyProfileExtras | null>(null);
   const [card, setCard] = useState<PublicCard | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const previewLoading = useRef(false);
   const [identity, setIdentity] = useState<OwnIdentityState>({ status: 'loading' });
   const identityReq = useRef(0);
   const [retrying, setRetrying] = useState(false);
@@ -197,15 +199,29 @@ export default function ProfileScreen() {
     }, [loadIdentity]),
   );
 
-  /** "Ver como os outros me veem": o card público do servidor, igual ao que os outros recebem. */
+  /**
+   * "Ver como os outros me veem": abre o perfil completo (ProfileDetail) montado com o card público
+   * do servidor (get_profile_card), o mesmo que os outros recebem — campo oculto e conteúdo em
+   * análise nem chegam. Os contadores de análise são relidos junto, para o aviso não ficar velho.
+   */
   async function openPreview() {
-    if (!summary) return;
+    if (!summary || previewLoading.current) return;
+    previewLoading.current = true;
+    setOpening(true);
     setPreviewError(null);
     try {
-      setCard(await loadProfileCard(summary.profileId));
+      const [c, e] = await Promise.all([
+        loadProfileCard(summary.profileId),
+        loadMyExtras().catch(() => null), // sem os contadores a pré-visualização abre igual
+      ]);
+      setCard(c);
+      if (e) setExtras(e);
       setPreviewing(true);
     } catch {
       setPreviewError('Não foi possível abrir a pré-visualização. Tente novamente.');
+    } finally {
+      previewLoading.current = false;
+      setOpening(false);
     }
   }
 
@@ -239,6 +255,8 @@ export default function ProfileScreen() {
             title="Ver como os outros me veem"
             variant="secondary"
             icon="eye-outline"
+            accessibilityHint="Abre seu perfil completo do jeito que as outras pessoas veem"
+            loading={opening}
             onPress={() => void openPreview()}
           />
           {previewError ? <ErrorText>{previewError}</ErrorText> : null}

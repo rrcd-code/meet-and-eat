@@ -57,11 +57,14 @@ export interface ProfileDetailProps {
   likedMeTargetLabel?: string | null;
 }
 
+/** Título do aviso da pré-visualização do próprio perfil. */
+export const PREVIEW_TITLE = 'É assim que os outros veem seu perfil.';
+
 /** Aviso da pré-visualização: com o bloco food (M11-C2) o que aparece segue o "Mostrar no perfil". */
-function previewText(hasFood: boolean): string {
+export function previewText(hasFood: boolean): string {
   return hasFood
-    ? 'Assim as pessoas veem seu perfil. Cozinhas, estilo e preço aparecem conforme "O que aparece no perfil". Horários em comum dependem de quem vê, e restaurantes favoritos em comum só aparecem depois do match.'
-    : 'Assim as pessoas veem seu perfil. Cozinhas, estilo, favoritos e horários aparecem só quando houver algo em comum com quem vê, junto com a compatibilidade.';
+    ? 'Cozinhas, estilo e preço aparecem conforme "O que aparece no perfil". Compatibilidade, distância e horários em comum dependem de quem vê, e restaurantes favoritos em comum só aparecem depois do match.'
+    : 'Cozinhas, estilo, favoritos e horários aparecem só quando houver algo em comum com quem vê, junto com a compatibilidade.';
 }
 
 interface PendingLike {
@@ -364,6 +367,8 @@ export function ProfileDetail({
   promptNodes.forEach((r) => content.push(r));
 
   const showActions = !preview && !!onPass && !!onLike;
+  const previewBody = `${previewText(!!candidate.food)}${previewHint ? ` ${previewHint}` : ''}`;
+  const previewNoteLabel = `${PREVIEW_TITLE} ${previewBody}`;
 
   return (
     <Modal
@@ -385,11 +390,18 @@ export function ProfileDetail({
         </View>
         <ScrollView contentContainerStyle={styles.scroll}>
           {preview ? (
-            <View style={styles.previewNote}>
+            // um elemento só para o leitor de tela: título + explicação + aviso de análise
+            <View
+              style={styles.previewNote}
+              accessible
+              accessibilityLabel={previewNoteLabel}
+              testID="preview-note"
+            >
               <Ionicons name="eye-outline" size={18} color={colors.text} />
-              <Text style={styles.whyText}>
-                {`${previewText(!!candidate.food)}${previewHint ? ` ${previewHint}` : ''}`}
-              </Text>
+              <View style={styles.previewNoteText}>
+                <Text style={styles.previewTitle}>{PREVIEW_TITLE}</Text>
+                <Text style={styles.whyText}>{previewBody}</Text>
+              </View>
             </View>
           ) : null}
           <PhotoCarousel
@@ -525,6 +537,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     backgroundColor: colors.primarySoft,
   },
+  previewNoteText: { flex: 1, gap: spacing.xs },
+  previewTitle: { ...type.bodyStrong, color: colors.text },
   block: {
     padding: spacing.md,
     gap: spacing.smd,

@@ -155,11 +155,11 @@ describe('Perfil próprio (UX-3)', () => {
     await fireEvent.press(screen.getByRole('button', { name: /^O que aparece no perfil\./ }));
     expect(mockPush).toHaveBeenCalledWith('/edit/food-visibility');
     await fireEvent.press(screen.getByRole('button', { name: 'Ver como os outros me veem' }));
-    expect(await screen.findByText(/Assim as pessoas veem seu perfil/)).toBeTruthy();
+    expect(await screen.findByText(/É assim que os outros veem seu perfil/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Curtir' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Denunciar/ })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Fechar perfil' }));
-    expect(screen.queryByText(/Assim as pessoas veem/)).toBeNull();
+    expect(screen.queryByText(/É assim que os outros veem/)).toBeNull();
   });
 
   it('D-34: "Sobre você" e "Mais sobre você" viram um atalho só, para a tela única', async () => {
@@ -190,7 +190,7 @@ describe('Perfil próprio (UX-3)', () => {
     await screen.findByText('Pessoa Teste, 29');
     await waitFor(() => expect(loadMyExtras).toHaveBeenCalled());
     await fireEvent.press(screen.getByRole('button', { name: 'Ver como os outros me veem' }));
-    expect(await screen.findByText(/Assim as pessoas veem seu perfil/)).toBeTruthy();
+    expect(await screen.findByText(/É assim que os outros veem seu perfil/)).toBeTruthy();
     expect(screen.queryByText('Bio sintética em análise')).toBeNull();
     expect(screen.queryByText('Sobre mim')).toBeNull();
   });
