@@ -130,7 +130,8 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <View style={styles.section}>
+    // testID: a auditoria de contraste por render (ui/contrast-render.test) acha as áreas por ele
+    <View style={styles.section} testID="section-area">
       <Text style={styles.label}>{label}</Text>
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       {children}
@@ -219,6 +220,9 @@ const styles = StyleSheet.create({
     ...type.small,
     color: colors.text,
     backgroundColor: colors.primarySoft,
+    // M14-A2 (QA69-5): borda para a caixa não sumir dentro de uma Section (fundo a 1,10:1)
+    borderWidth: 1,
+    borderColor: colors.controlDivider,
     padding: spacing.sm + 4,
     borderRadius: radii.md,
     overflow: 'hidden',

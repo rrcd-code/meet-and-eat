@@ -109,30 +109,45 @@ const tok = (name: string, theme: 'dark' | 'light'): string => {
 };
 const AREA = 1.5;
 
-describe('M14-29 — tokens da §6.2 e papéis do app', () => {
+const THEMES = [
+  ['Noite', 'dark'],
+  ['Dia', 'light'],
+] as const;
+
+describe('M14-29 — tokens da §6.2 (main 6c08fb6) e papéis do app', () => {
   it.each([
     ['superficie-controle', '#3A312C', '#D8C7B1'],
     ['contorno', '#A09286', '#6B5D52'],
-    ['tinta-suave', '#B8ADA3', '#574B43'],
-    ['selecionado', '#F26B4B', '#B23F24'],
+    ['divisor-controle', '#8A7D73', '#786759'],
+    ['selecionado', '#F26B4B', '#8E301B'],
     ['sobre-selecionado', '#0E0C0B', '#FFFFFF'],
+    ['tinta-suave', '#B8ADA3', '#574B43'],
+    ['erro', '#FF7A7A', '#8F1A12'],
+    ['brasa-texto', '#F58A6F', '#8E301B'],
+    ['mare', '#3CC2B3', '#135A54'],
+    ['dende-texto', '#F5A524', '#6B4300'],
   ])('%s = %s (Noite) / %s (Dia)', (name, dark, light) => {
     expect(tok(name, 'dark')).toBe(dark);
     expect(tok(name, 'light')).toBe(light);
   });
 
-  it('fundo selecionado = brasa no Noite e brasa-texto no Dia', () => {
+  it('selecionado = brasa no Noite; dende-texto = dende no Noite', () => {
     expect(tok('selecionado', 'dark')).toBe(tok('brasa', 'dark'));
-    expect(tok('selecionado', 'light')).toBe(tok('brasa-texto', 'light'));
+    expect(tok('dende-texto', 'dark')).toBe(tok('dende', 'dark'));
   });
 
   it.each([
     ['fundo da área (Section)', colors.areaBg, 'superficie-controle'],
-    ['fundo do chip/campo/célula', colors.chipBg, 'superficie-controle'],
+    ['fundo do chip/campo/célula/opção', colors.chipBg, 'superficie-controle'],
     ['borda do chip/campo/célula', colors.controlBorder, 'contorno'],
+    ['divisória/borda de opção e aviso na área', colors.controlDivider, 'divisor-controle'],
     ['fundo do selecionado', colors.chipSelectedBg, 'selecionado'],
     ['texto/check do selecionado', colors.chipSelectedText, 'sobre-selecionado'],
     ['dica da área', colors.muted, 'tinta-suave'],
+    ['link e rótulo dos botões ghost/secundário', colors.link, 'brasa-texto'],
+    ['erro', colors.error, 'erro'],
+    ['sucesso/maré', colors.success, 'mare'],
+    ['dendê em texto', colors.accentInk, 'dende-texto'],
     ['ícone da identidade (traço)', colors.text, 'tinta'],
     ['ícone da identidade (destaque)', colors.brand, 'brasa'],
   ])('%s usa %s (tema Noite)', (_n, value, name) => {
@@ -140,18 +155,19 @@ describe('M14-29 — tokens da §6.2 e papéis do app', () => {
   });
 });
 
-describe.each([
-  ['Noite', 'dark'],
-  ['Dia', 'light'],
-] as const)('M14-30 — tabela de razões da §6.2 — tema %s', (_label, theme) => {
+describe.each(THEMES)('M14-30 — tabela de razões da §6.2 — tema %s', (_label, theme) => {
   const t = (name: string) => tok(name, theme);
-
   it.each([
     ['superficie-controle', 'carvao', AREA],
     ['tinta', 'superficie-controle', TEXT_AA],
     ['tinta-suave', 'superficie-controle', TEXT_AA],
+    ['erro', 'superficie-controle', TEXT_AA],
+    ['brasa-texto', 'superficie-controle', TEXT_AA],
+    ['mare', 'superficie-controle', TEXT_AA],
+    ['dende-texto', 'superficie-controle', TEXT_AA],
     ['contorno', 'superficie-controle', NON_TEXT],
     ['contorno', 'carvao', NON_TEXT],
+    ['divisor-controle', 'superficie-controle', NON_TEXT],
     ['selecionado', 'superficie-controle', NON_TEXT],
     ['sobre-selecionado', 'selecionado', TEXT_AA],
     ['selecionado', 'carvao', NON_TEXT],
@@ -159,25 +175,56 @@ describe.each([
     expect(ratio(t(fg), t(bg))).toBeGreaterThanOrEqual(target);
   });
 
-  // M14-32: demais pares de texto e borda que passam a existir com os tokens novos
-  it.each([
-    ['tinta-suave', 'carvao', TEXT_AA],
-    ['tinta-suave', 'superficie', TEXT_AA],
-    ['tinta-suave', 'superficie-2', TEXT_AA],
-    ['contorno', 'superficie', NON_TEXT],
-    ['contorno', 'superficie-2', NON_TEXT],
-    // M14-37: ícone da identidade (decorativo, mesmo assim ≥3:1)
-    ['tinta', 'superficie', NON_TEXT],
-    ['tinta', 'superficie-2', NON_TEXT],
-    ['brasa', 'superficie', NON_TEXT],
-    ['brasa', 'superficie-2', NON_TEXT],
-  ] as const)('%s / %s ≥ %s:1', (fg, bg, target) => {
-    expect(ratio(t(fg), t(bg))).toBeGreaterThanOrEqual(target);
-  });
-
   it('limite conhecido: área de controles dentro de cartão superficie fica < 1,5 (por isso é proibida)', () => {
     expect(ratio(t('superficie-controle'), t('superficie'))).toBeLessThan(AREA);
     expect(ratio(t('contorno'), t('superficie-controle'))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});
+
+/**
+ * M14-32 / QA69-7 — varredura sistemática: todo token de texto × todo fundo, nos dois temas.
+ * Texto semântico só é usado sobre estes fundos; um par novo entra aqui antes de ir para a tela.
+ */
+const TEXT_TOKENS = ['tinta', 'tinta-suave', 'erro', 'brasa-texto', 'mare', 'dende-texto'] as const;
+const BACKGROUNDS = ['carvao', 'superficie', 'superficie-2', 'superficie-controle'] as const;
+/** Bordas e ícones de estado de controle × fundos onde os controles ficam. */
+const CONTROL_STROKES = ['contorno', 'selecionado'] as const;
+
+describe.each(THEMES)('M14-32 — todo texto × todo fundo — tema %s', (_label, theme) => {
+  const pairs = TEXT_TOKENS.flatMap((fg) => BACKGROUNDS.map((bg) => [fg, bg] as const));
+  it.each(pairs)('%s / %s ≥ 4,5:1', (fg, bg) => {
+    expect(ratio(tok(fg, theme), tok(bg, theme))).toBeGreaterThanOrEqual(TEXT_AA);
+  });
+
+  const strokes = CONTROL_STROKES.flatMap((fg) => BACKGROUNDS.map((bg) => [fg, bg] as const));
+  it.each(strokes)('%s / %s ≥ 3:1 (borda ou estado de controle)', (fg, bg) => {
+    expect(ratio(tok(fg, theme), tok(bg, theme))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
+  it.each(BACKGROUNDS)('sobre-selecionado / selecionado vale em qualquer fundo (%s)', () => {
+    expect(
+      ratio(tok('sobre-selecionado', theme), tok('selecionado', theme)),
+    ).toBeGreaterThanOrEqual(TEXT_AA);
+  });
+
+  // M14-37: ícone da identidade (decorativo, mesmo assim ≥3:1)
+  it.each([
+    ['tinta', 'superficie'],
+    ['tinta', 'superficie-2'],
+    ['brasa', 'superficie'],
+    ['brasa', 'superficie-2'],
+  ] as const)('ícone: %s / %s ≥ 3:1', (fg, bg) => {
+    expect(ratio(tok(fg, theme), tok(bg, theme))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});
+
+describe('M14-A2 (QA69-6) — estados distintos também por luminância (tema Noite)', () => {
+  it('tag "em comum" (selecionado sólido) × tag normal (superficie-2) ≥ 3:1', () => {
+    expect(ratio(colors.chipSelectedBg, colors.surface2)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+  it('linha do tempo: passo pendente (divisor-controle) não tem a mesma luminância de brasa', () => {
+    expect(ratio(colors.controlDivider, colors.primary)).toBeGreaterThan(1.2);
+    expect(ratio(colors.controlDivider, colors.surface)).toBeGreaterThanOrEqual(NON_TEXT);
   });
 });
 

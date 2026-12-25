@@ -37,8 +37,9 @@ export interface ButtonProps {
 
 const LABEL_COLOR: Record<ButtonVariant, string> = {
   primary: colors.primaryText,
-  secondary: colors.primary,
-  ghost: colors.primary,
+  // M14-A2 (QA69-1): rótulo em brasa-texto (link), ≥4,5:1 também sobre superficie-controle
+  secondary: colors.link,
+  ghost: colors.link,
   danger: colors.error,
 };
 

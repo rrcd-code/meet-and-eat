@@ -523,10 +523,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  daySelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  // M14-A2 (QA69-3): mesmo selecionado do Chip
+  daySelected: { backgroundColor: colors.chipSelectedBg, borderColor: colors.chipSelectedBg },
   dayTop: { ...type.smallStrong, color: colors.text },
   dayBottom: { ...type.caption, color: colors.muted },
-  dayTextSelected: { color: colors.primaryText },
+  dayTextSelected: { color: colors.chipSelectedText },
   summary: { gap: spacing.sm },
   summaryText: { ...type.smallStrong, color: colors.text, textAlign: 'center' },
   tips: {

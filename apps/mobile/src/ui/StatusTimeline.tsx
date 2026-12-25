@@ -7,7 +7,8 @@ import { colors, radii, spacing, type } from './theme';
 const ICON: Record<TimelineStatus, { name: IconName; color: string }> = {
   done: { name: 'checkmark-circle', color: colors.success },
   current: { name: 'ellipse', color: colors.primary },
-  todo: { name: 'ellipse-outline', color: colors.controlBorder },
+  // M14-A2 (QA69-6): divisor-controle (o contorno de antes) para não ter a mesma luminância de brasa
+  todo: { name: 'ellipse-outline', color: colors.controlDivider },
   failed: { name: 'close-circle', color: colors.error },
 };
 

@@ -26,6 +26,8 @@ export interface BrandColors {
   linha: string;
   /** Contorno de controles (campos, chips): ≥3:1 sobre carvao, superficies e superficie-controle. */
   contorno: string;
+  /** Divisórias e bordas de opções/avisos dentro das áreas de controles (≥3:1 contra superficie-controle). */
+  divisorControle: string;
   /** Texto principal e o símbolo. */
   tinta: string;
   /** Texto secundário (legendas, metadados). */
@@ -34,8 +36,10 @@ export interface BrandColors {
   brasa: string;
   /** Links e textos curtos em brasa sobre `superficie`. */
   brasaTexto: string;
-  /** Acento quente: surpresa, destaques, selos. Nunca para erro. */
+  /** Acento quente: surpresa, destaques, selos (preenchimento). Nunca para erro. */
   dende: string;
+  /** Dendê em texto (≥4,5:1 sobre as superfícies e superficie-controle). */
+  dendeTexto: string;
   /** Acento frio: compatibilidade, confirmações. */
   mare: string;
   /** Somente erro e ação destrutiva, sempre com ícone e texto. */
@@ -56,11 +60,13 @@ export const themes: { noite: BrandColors; dia: BrandColors } = {
     superficieControle: '#3A312C',
     linha: '#3A312C',
     contorno: '#A09286',
+    divisorControle: '#8A7D73',
     tinta: '#F6EFE6',
     tintaSuave: '#B8ADA3',
     brasa: '#F26B4B',
     brasaTexto: '#F58A6F',
     dende: '#F5A524',
+    dendeTexto: '#F5A524',
     mare: '#3CC2B3',
     erro: '#FF7A7A',
     sobreBrasa: '#0E0C0B',
@@ -74,15 +80,17 @@ export const themes: { noite: BrandColors; dia: BrandColors } = {
     superficieControle: '#D8C7B1',
     linha: '#D6C8B8',
     contorno: '#6B5D52',
+    divisorControle: '#786759',
     tinta: '#1E1714',
     tintaSuave: '#574B43',
     brasa: '#C4472A',
-    brasaTexto: '#B23F24',
+    brasaTexto: '#8E301B',
     dende: '#8A5700',
-    mare: '#1B766E',
-    erro: '#B42318',
+    dendeTexto: '#6B4300',
+    mare: '#135A54',
+    erro: '#8F1A12',
     sobreBrasa: '#FFFFFF',
-    selecionado: '#B23F24',
+    selecionado: '#8E301B',
     sobreSelecionado: '#FFFFFF',
   },
 };
@@ -132,6 +140,8 @@ export const colors = {
   /** Acento dendê; texto por cima sempre `accentText`. */
   accent: palette.dende,
   accentText: palette.carvao,
+  /** Dendê em texto (M14-A2). */
+  accentInk: palette.dendeTexto,
   /** Maré: compatibilidade e confirmação. */
   success: palette.mare,
   successText: palette.carvao,
@@ -149,6 +159,8 @@ export const colors = {
   border: palette.linha,
   /** Contorno de controles (campos, chips): ≥3:1 contra `carvao`, `superficie` e `superficie-2`. */
   controlBorder: palette.contorno,
+  /** Divisórias/bordas de opções e avisos dentro das áreas de controles (M14-A2). */
+  controlDivider: palette.divisorControle,
   skeleton: palette.superficie2,
   /** M14-A2 (D-45): fundo das áreas com controles (`Section`): `superficie-controle`, ≥1,5:1 contra `background`. */
   areaBg: palette.superficieControle,
