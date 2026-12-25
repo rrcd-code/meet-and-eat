@@ -159,9 +159,9 @@ describe('Retomada — passo 5, disponibilidade', () => {
     });
     await render(<AvailabilityScreen />);
     expect(await screen.findByRole('radio', { name: '20 km' })).toBeSelected();
-    const noites = screen.getAllByRole('checkbox', { name: 'Noite' });
-    expect(noites[1]).toBeChecked();
-    expect(noites[0]).not.toBeChecked();
+    // M14-A2 (M14-26): a célula da grade tem nome "<dia>, <período>" em vez de só "Noite"
+    expect(screen.getByRole('checkbox', { name: 'Segunda, noite' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Domingo, noite' })).not.toBeChecked();
     await fireEvent.press(screen.getByRole('button', { name: 'Concluir' }));
     await waitFor(() =>
       expect(m.saveAvailability).toHaveBeenCalledWith([{ weekday: 1, period: 'noite' }], 20),

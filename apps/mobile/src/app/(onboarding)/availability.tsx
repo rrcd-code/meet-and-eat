@@ -1,18 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 import { completeOnboarding, loadSavedAvailability, saveAvailability } from '@/lib/onboarding';
 import { errorMessage } from '@/lib/profile-extras-rules';
 import { useSavedDraft } from '@/lib/use-saved-draft';
-import {
-  describeMissing,
-  PERIOD_LABEL,
-  RADIUS_OPTIONS,
-  slotKey,
-  toggleSlot,
-  WEEKDAY_SHORT,
-  type Period,
-  type Slot,
-} from '@/lib/onboarding-rules';
+import { describeMissing, RADIUS_OPTIONS, type Slot } from '@/lib/onboarding-rules';
 import { useSession } from '@/providers/session';
 import {
   Body,
@@ -29,9 +19,7 @@ import { onboardingStep } from '@/lib/onboarding-rules';
 import { stepBack } from '@/ui/stepBack';
 import { VisibilityNotice } from '@/ui/VisibilityNotice';
 import { SIGNUP_SLOTS_NOTICE } from '@/lib/profile-food-rules';
-import { colors, spacing, type } from '@/ui/theme';
-
-const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
+import { AvailabilityGrid } from '@/ui/AvailabilityGrid';
 
 export default function AvailabilityScreen() {
   const { refreshAccount } = useSession();
@@ -44,7 +32,6 @@ export default function AvailabilityScreen() {
     if (saved.radiusKm !== null && (RADIUS_OPTIONS as readonly number[]).includes(saved.radiusKm))
       setRadius(saved.radiusKm);
   });
-  const keys = new Set(slots.map(slotKey));
 
   async function handleFinish() {
     setError(null);
@@ -89,19 +76,9 @@ export default function AvailabilityScreen() {
       {draft.error ? <Notice>{draft.error}</Notice> : null}
       {draft.loading ? null : (
         <>
-          {WEEKDAY_SHORT.map((day, weekday) => (
-            <View key={day} style={styles.row}>
-              <Text style={styles.day}>{day}</Text>
-              {PERIODS.map((period) => (
-                <Chip
-                  key={period}
-                  label={PERIOD_LABEL[period]}
-                  selected={keys.has(slotKey({ weekday, period }))}
-                  onPress={() => setSlots(toggleSlot(slots, { weekday, period }))}
-                />
-              ))}
-            </View>
-          ))}
+          <Section label="Quando você topa um encontro">
+            <AvailabilityGrid slots={slots} onChange={setSlots} />
+          </Section>
           <Section label="Distância máxima para encontros">
             <ChipGroup>
               {RADIUS_OPTIONS.map((r) => (
@@ -121,8 +98,3 @@ export default function AvailabilityScreen() {
     </ScrollScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  day: { width: 44, ...type.label, color: colors.text },
-});

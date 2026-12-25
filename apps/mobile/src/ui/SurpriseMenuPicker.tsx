@@ -150,11 +150,13 @@ function Option(props: {
       <Ionicons
         name={props.selected ? 'radio-button-on' : 'radio-button-off'}
         size={20}
-        color={props.selected ? colors.primary : colors.muted}
+        color={props.selected ? colors.chipSelectedText : colors.muted}
       />
       <View style={styles.texts}>
-        <Text style={styles.name}>{props.label}</Text>
-        {props.price ? <Text style={styles.price}>{props.price}</Text> : null}
+        <Text style={[styles.name, props.selected && styles.textSelected]}>{props.label}</Text>
+        {props.price ? (
+          <Text style={[styles.price, props.selected && styles.textSelected]}>{props.price}</Text>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -175,10 +177,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radii.md,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    // M14-A2 (QA69-4): fica dentro de uma Section; `linha` sumia (1,00:1) contra superficie-controle
+    borderColor: colors.controlDivider,
+    backgroundColor: colors.chipBg,
   },
-  optionSelected: { borderColor: colors.primary },
+  // selecionado em laranja sólido, como o Chip (≥3:1 contra o não selecionado)
+  optionSelected: { borderColor: colors.chipSelectedBg, backgroundColor: colors.chipSelectedBg },
+  textSelected: { color: colors.chipSelectedText },
   pressed: { opacity: 0.85 },
   texts: { flex: 1, gap: spacing.xxs },
   name: { ...type.bodyStrong, color: colors.text },

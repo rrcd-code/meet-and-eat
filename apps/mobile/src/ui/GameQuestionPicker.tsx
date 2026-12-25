@@ -52,7 +52,7 @@ function QuestionOption({
       <Ionicons
         name={selected ? 'radio-button-on' : 'radio-button-off'}
         size={20}
-        color={selected ? colors.primary : colors.muted}
+        color={selected ? colors.chipSelectedText : colors.muted}
       />
     </Pressable>
   );
@@ -184,10 +184,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderWidth: 1.5,
     borderColor: colors.controlBorder,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.chipBg,
   },
-  optionOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  // M14-A2 (D-45): selecionado em brasa sólido, como o Chip (≥3:1 contra o não selecionado)
+  optionOn: { borderColor: colors.chipSelectedBg, backgroundColor: colors.chipSelectedBg },
   optionPressed: { opacity: 0.8 },
   optionText: { ...type.body, color: colors.text, flex: 1 },
-  optionTextOn: { color: colors.primary },
+  optionTextOn: { color: colors.chipSelectedText },
 });

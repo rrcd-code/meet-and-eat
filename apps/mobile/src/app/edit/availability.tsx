@@ -1,24 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 import { loadSavedAvailability, saveAvailability } from '@/lib/onboarding';
-import {
-  PERIOD_LABEL,
-  RADIUS_OPTIONS,
-  slotKey,
-  toggleSlot,
-  WEEKDAY_SHORT,
-  type Period,
-  type Slot,
-} from '@/lib/onboarding-rules';
+import { RADIUS_OPTIONS, slotKey, type Slot } from '@/lib/onboarding-rules';
+import { AvailabilityGrid } from '@/ui/AvailabilityGrid';
 import { Body, Chip, ChipGroup, ErrorText, Notice, Section } from '@/ui/components';
 import { EditScreen } from '@/ui/EditScreen';
 import { LoadError } from '@/ui/LoadError';
 import { SkeletonGroup } from '@/ui/Skeleton';
-import { colors, spacing, type } from '@/ui/theme';
 import { useEditForm } from '@/ui/useEditForm';
 
-const PERIODS: Period[] = ['manha', 'tarde', 'noite'];
 const DEFAULT_RADIUS = 10;
 
 const validRadius = (km: number | null) =>
@@ -33,7 +24,6 @@ export default function EditAvailabilityScreen() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
   const [error, setError] = useState<string | null>(null);
-  const keys = new Set(slots.map(slotKey));
   const form = useEditForm({
     load: loadSavedAvailability,
     apply: (saved) => {
@@ -89,19 +79,7 @@ export default function EditAvailabilityScreen() {
           </Section>
           <Section label="Quando você topa um encontro">
             <Body>Marque dias e períodos. Isso conta na compatibilidade.</Body>
-            {WEEKDAY_SHORT.map((day, weekday) => (
-              <View key={day} style={styles.row}>
-                <Text style={styles.day}>{day}</Text>
-                {PERIODS.map((period) => (
-                  <Chip
-                    key={period}
-                    label={PERIOD_LABEL[period]}
-                    selected={keys.has(slotKey({ weekday, period }))}
-                    onPress={() => setSlots(toggleSlot(slots, { weekday, period }))}
-                  />
-                ))}
-              </View>
-            ))}
+            <AvailabilityGrid slots={slots} onChange={setSlots} />
           </Section>
           {slots.length === 0 ? <Notice>Marque pelo menos um horário para salvar.</Notice> : null}
         </>
@@ -110,8 +88,3 @@ export default function EditAvailabilityScreen() {
     </EditScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  day: { width: 44, ...type.label, color: colors.text },
-});
