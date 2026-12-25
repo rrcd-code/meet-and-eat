@@ -43,8 +43,16 @@ export type Sign =
   | 'capricornio'
   | 'aquario'
   | 'peixes';
-export type HasChildren = 'sim' | 'nao';
-export type ChildrenPlans = 'quero' | 'nao_quero' | 'aberto' | 'ainda_nao_sei';
+/** M14 (D44-01, D47-02): 6 opções; "Tem filhos?" saiu do app e do banco. */
+export type ChildrenPlans =
+  | 'quero'
+  | 'nao_quero'
+  | 'tenho_quero_mais'
+  | 'tenho_nao_quero_mais'
+  | 'talvez_futuro'
+  | 'prefiro_nao_dizer';
+/** M14-B §5.2: o que a conversão não representou; só a própria pessoa lê (get_my_profile_extras). */
+export type ChildrenReview = 'sem_resposta_filhos' | 'tinha_sim' | 'tinha_nao';
 export type Education = 'medio' | 'tecnico' | 'superior_cursando' | 'superior' | 'pos_graduacao';
 
 export interface ProfileDetails {
@@ -53,7 +61,6 @@ export interface ProfileDetails {
   exercise?: Frequency | null;
   height_cm?: number | null;
   sign?: Sign | null;
-  has_children?: HasChildren | null;
   children_plans?: ChildrenPlans | null;
   profession?: string | null;
   education?: Education | null;
@@ -68,7 +75,6 @@ export const DETAIL_FIELDS: DetailField[] = [
   'exercise',
   'height_cm',
   'sign',
-  'has_children',
   'children_plans',
   'profession',
   'education',
@@ -80,7 +86,6 @@ export const FIELD_LABEL: Record<DetailField, string> = {
   exercise: 'Atividade física',
   height_cm: 'Altura',
   sign: 'Signo',
-  has_children: 'Tem filhos',
   children_plans: 'Planos de ter filhos',
   profession: 'Profissão',
   education: 'Escolaridade',
@@ -122,16 +127,60 @@ export const SIGN_LABEL: Record<Sign, string> = {
   peixes: 'Peixes',
 };
 
-export const HAS_CHILDREN: HasChildren[] = ['sim', 'nao'];
-export const HAS_CHILDREN_LABEL: Record<HasChildren, string> = { sim: 'Sim', nao: 'Não' };
-
-export const CHILDREN_PLANS: ChildrenPlans[] = ['quero', 'nao_quero', 'aberto', 'ainda_nao_sei'];
+/** Ordem da D44-01 (M14-19): escolha única; deixar em branco é outra opção do formulário. */
+export const CHILDREN_PLANS: ChildrenPlans[] = [
+  'quero',
+  'nao_quero',
+  'tenho_quero_mais',
+  'tenho_nao_quero_mais',
+  'talvez_futuro',
+  'prefiro_nao_dizer',
+];
+/** Rótulos literais da D44-01 (CONFIRMADO), sem variação de gênero (M14-22). */
 export const CHILDREN_PLANS_LABEL: Record<ChildrenPlans, string> = {
-  quero: 'Quero ter',
-  nao_quero: 'Não quero ter',
-  aberto: 'Estou aberto(a)',
-  ainda_nao_sei: 'Ainda não sei',
+  quero: 'Quero ter filhos',
+  nao_quero: 'Não quero ter filhos',
+  tenho_quero_mais: 'Tenho filhos e quero mais',
+  tenho_nao_quero_mais: 'Tenho filhos e não quero mais',
+  talvez_futuro: 'Talvez no futuro',
+  prefiro_nao_dizer: 'Prefiro não dizer',
 };
+/** Chips para quem vê (§13, PROPOSTA). "Prefiro não dizer" não gera chip. */
+export const CHILDREN_PLANS_CHIP: Record<ChildrenPlans, string | null> = {
+  quero: 'Quer ter filhos',
+  nao_quero: 'Não quer ter filhos',
+  tenho_quero_mais: 'Tem filhos e quer mais',
+  tenho_nao_quero_mais: 'Tem filhos e não quer mais',
+  talvez_futuro: 'Talvez filhos no futuro',
+  prefiro_nao_dizer: null,
+};
+/** Opção de deixar o campo de filhos em branco (M14-19; texto PROPOSTA, fora da §13). */
+export const CHILDREN_BLANK_LABEL = 'Deixar em branco';
+
+export function isChildrenReview(v: unknown): v is ChildrenReview {
+  return v === 'sem_resposta_filhos' || v === 'tinha_sim' || v === 'tinha_nao';
+}
+
+/** Aviso de revisão no Perfil (§13, PROPOSTA). */
+export const CHILDREN_REVIEW_TEXT: Record<ChildrenReview, string> = {
+  tinha_sim:
+    'Atualizamos as opções sobre filhos. Você tinha marcado que tem filhos: escolha a opção que combina com você.',
+  tinha_nao:
+    'Atualizamos as opções sobre filhos. Você tinha marcado que não tem filhos: escolha seus planos, se quiser.',
+  sem_resposta_filhos:
+    'Atualizamos as opções sobre filhos. Confira se a sua resposta continua certa.',
+};
+/**
+ * QA68-S4 / D-50 (texto PROPOSTA, fora da §13): com `tinha_sim` (QA68-R4) ou `sem_resposta_filhos` (D-50,
+ * CONFIRMADO pelo dono: "Esconder até a pessoa confirmar") o plano fica oculto para terceiros até a
+ * confirmação, mesmo com "Mostrar no perfil" ligado.
+ */
+export function childrenHiddenUntilConfirm(review: ChildrenReview | null | undefined): boolean {
+  return review === 'tinha_sim' || review === 'sem_resposta_filhos';
+}
+export const CHILDREN_HIDDEN_UNTIL_CONFIRM =
+  'Até você confirmar, seus planos sobre filhos não aparecem para outras pessoas.';
+export const CHILDREN_REVIEW_ACTIONS = { review: 'Revisar', confirm: 'Está certo' } as const;
 
 export const EDUCATIONS: Education[] = [
   'medio',
@@ -213,19 +262,9 @@ export function detailChips(details: ProfileDetails | null | undefined): {
       case 'sign':
         label = SIGN_LABEL[v as Sign] ?? null;
         break;
-      case 'has_children':
-        label = v === 'sim' ? 'Tem filhos' : v === 'nao' ? 'Não tem filhos' : null;
+      case 'children_plans':
+        label = CHILDREN_PLANS_CHIP[v as ChildrenPlans] ?? null;
         break;
-      case 'children_plans': {
-        const plans: Record<ChildrenPlans, string> = {
-          quero: 'Quer ter filhos',
-          nao_quero: 'Não quer ter filhos',
-          aberto: 'Aberto(a) a ter filhos',
-          ainda_nao_sei: 'Ainda não sabe sobre filhos',
-        };
-        label = plans[v as ChildrenPlans] ?? null;
-        break;
-      }
       case 'profession':
         label = String(v);
         break;
@@ -261,7 +300,6 @@ export function detailIcon(
       return 'resize-outline';
     case 'sign':
       return 'moon-outline';
-    case 'has_children':
     case 'children_plans':
       return 'people-outline';
     case 'profession':

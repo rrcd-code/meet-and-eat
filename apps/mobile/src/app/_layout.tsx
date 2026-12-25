@@ -77,6 +77,7 @@ function RootNavigator() {
         <Stack.Screen name="edit/prompts" />
         <Stack.Screen name="edit/details" />
         <Stack.Screen name="edit/food-visibility" />
+        <Stack.Screen name="edit/children" />
       </Stack.Protected>
     </Stack>
   );

@@ -28,7 +28,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
     mockedSaved.mockReset().mockResolvedValue({
       cuisines: [],
       outingStyles: [],
-      priceRange: null,
+      priceRanges: [],
       intent: null,
     });
     mockedLoad.mockImplementation(async (table) =>
@@ -49,7 +49,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
     await fireEvent.press(screen.getByLabelText('Japonesa'));
     await fireEvent.press(screen.getByLabelText('Nordestina'));
     await fireEvent.press(screen.getByLabelText('Boteco descontraído'));
-    await fireEvent.press(screen.getByLabelText('$$ Moderado'));
+    await fireEvent.press(screen.getByLabelText('Moderado, faixa 2 de 4'));
     await fireEvent.press(screen.getByLabelText('Namoro sério'));
     expect(next).toBeDisabled();
     await fireEvent.press(screen.getByLabelText('Italiana'));
@@ -59,7 +59,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
       expect(mockedSave).toHaveBeenCalledWith({
         cuisines: ['japonesa', 'nordestina', 'italiana'],
         outingStyles: ['boteco'],
-        priceRange: 2,
+        priceRanges: [2],
         intent: 'namoro_serio',
       }),
     );
@@ -76,7 +76,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
       resolve({
         cuisines: ['japonesa', 'nordestina', 'italiana'],
         outingStyles: ['boteco'],
-        priceRange: 3,
+        priceRanges: [3],
         intent: 'casual',
       }),
     );
@@ -89,7 +89,7 @@ describe('Onboarding — passo 2 (US-06)', () => {
       expect(mockedSave).toHaveBeenCalledWith({
         cuisines: ['japonesa', 'nordestina', 'italiana'],
         outingStyles: ['boteco'],
-        priceRange: 3,
+        priceRanges: [3],
         intent: 'casual',
       }),
     );

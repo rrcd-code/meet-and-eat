@@ -4,8 +4,19 @@ import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { activeConsents, grantConsents, loadSavedBasics } from '@/lib/onboarding';
 import { GENDER_LABEL, SEEKING_LABEL, toggleWithLimit, type Gender } from '@/lib/onboarding-rules';
 import { loadMyBio, saveAbout, saveBio } from '@/lib/profile';
-import { loadMyExtras, saveDetails, type MyProfileExtras } from '@/lib/profile-extras';
-import { bioText, bioValid, errorMessage } from '@/lib/profile-extras-rules';
+import {
+  confirmChildrenPlans,
+  loadMyExtras,
+  saveDetails,
+  type MyProfileExtras,
+} from '@/lib/profile-extras';
+import {
+  bioText,
+  bioValid,
+  errorMessage,
+  type ChildrenPlans,
+  type ChildrenReview,
+} from '@/lib/profile-extras-rules';
 import { BioField } from '@/ui/BioField';
 import { Body, Chip, ChipGroup, ErrorText, Field, Notice, Section } from '@/ui/components';
 import {
@@ -42,6 +53,9 @@ export default function EditAboutScreen() {
   const [bioInReview, setBioInReview] = useState(false);
   const [draft, setDraft] = useState<DetailsDraft>(emptyDraft);
   const [professionInReview, setProfessionInReview] = useState(false);
+  /** M14-B: revisão de filhos pendente e o valor carregado (D49-05: mudar o campo também confirma). */
+  const [childrenReview, setChildrenReview] = useState<ChildrenReview | null>(null);
+  const [loadedChildren, setLoadedChildren] = useState<ChildrenPlans | null>(null);
   const [consented, setConsented] = useState(false);
   const [authorize, setAuthorize] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +111,8 @@ export default function EditAboutScreen() {
     const d = draftFromDetails(extras.details, extras.hidden_fields);
     setDraft(d);
     setProfessionInReview(extras.profession_hidden_by_moderation);
+    setChildrenReview(extras.children_review);
+    setLoadedChildren(extras.details.children_plans ?? null);
     setLoadedDetails(JSON.stringify(detailsPayload(d)));
     setExtrasState('ok');
   }
@@ -146,6 +162,14 @@ export default function EditAboutScreen() {
         if (detailsChanged()) {
           await saveDetails(payload.details, payload.hidden);
           setLoadedDetails(JSON.stringify(payload));
+        }
+        // D49-05 / QA68-S3: set_profile_details não zera a revisão; mudar o campo de filhos aqui conta como
+        // confirmação, então o app chama confirm_children_plans com o valor salvo
+        const children = payload.details.children_plans ?? null;
+        if (extrasState === 'ok' && childrenReview !== null && children !== loadedChildren) {
+          await confirmChildrenPlans(children);
+          setChildrenReview(null);
+          setLoadedChildren(children);
         }
       });
       if (!saved) return;
@@ -241,6 +265,7 @@ export default function EditAboutScreen() {
               draft={draft}
               onChange={setDraft}
               professionInReview={professionInReview}
+              childrenReview={childrenReview}
             />
           ) : extrasState === 'loading' ? (
             <SkeletonGroup accessibilityLabel="Carregando os detalhes" />

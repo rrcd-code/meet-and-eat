@@ -1,3 +1,4 @@
+import type { PriceRange } from '@meet-and-eat/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -5,11 +6,11 @@ import {
   INTENT_LABEL,
   MAX_CUISINES,
   MIN_CUISINES,
-  PRICE_LABEL,
   toggleWithLimit,
   type Intent,
 } from '@/lib/onboarding-rules';
 import { loadCatalog, loadSavedFood, saveFood, type CatalogItem } from '@/lib/onboarding';
+import { PRICE_EDIT_TEXT } from '@/lib/price-range-rules';
 import { useSavedDraft } from '@/lib/use-saved-draft';
 import {
   Body,
@@ -23,26 +24,26 @@ import {
   StepHeader,
 } from '@/ui/components';
 import { onboardingStep } from '@/lib/onboarding-rules';
+import { PriceRangeChips } from '@/ui/PriceRangeChips';
 import { stepBack } from '@/ui/stepBack';
 import { VisibilityNotice } from '@/ui/VisibilityNotice';
 import { SIGNUP_VISIBILITY_NOTICE } from '@/lib/profile-food-rules';
 
 const INTENTS: Intent[] = ['namoro_serio', 'casual', 'amizade', 'ainda_descobrindo'];
-const PRICES = [1, 2, 3, 4] as const;
 
 export default function FoodScreen() {
   const [cuisineOptions, setCuisineOptions] = useState<CatalogItem[]>([]);
   const [styleOptions, setStyleOptions] = useState<CatalogItem[]>([]);
   const [cuisines, setCuisines] = useState<string[]>([]);
   const [styles, setStyles] = useState<string[]>([]);
-  const [price, setPrice] = useState<number | null>(null);
+  const [prices, setPrices] = useState<PriceRange[]>([]);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const draft = useSavedDraft(loadSavedFood, (saved) => {
     setCuisines(saved.cuisines);
     setStyles(saved.outingStyles);
-    setPrice(saved.priceRange);
+    setPrices(saved.priceRanges);
     setIntent(saved.intent);
   });
 
@@ -55,14 +56,14 @@ export default function FoodScreen() {
       .catch(() => setError('Não foi possível carregar as opções.'));
   }, []);
 
-  const ready = foodComplete({ cuisines, outingStyles: styles, priceRange: price, intent });
+  const ready = foodComplete({ cuisines, outingStyles: styles, priceRanges: prices, intent });
 
   async function handleNext() {
-    if (price === null || intent === null) return;
+    if (prices.length === 0 || intent === null) return;
     setError(null);
     setBusy(true);
     try {
-      await saveFood({ cuisines, outingStyles: styles, priceRange: price, intent });
+      await saveFood({ cuisines, outingStyles: styles, priceRanges: prices, intent });
       router.push('/dietary');
     } catch {
       setError('Não foi possível salvar. Tente novamente.');
@@ -116,18 +117,8 @@ export default function FoodScreen() {
               ))}
             </ChipGroup>
           </Section>
-          <Section label="Faixa de preço preferida">
-            <ChipGroup>
-              {PRICES.map((p) => (
-                <Chip
-                  key={p}
-                  label={PRICE_LABEL[p]}
-                  single
-                  selected={price === p}
-                  onPress={() => setPrice(p)}
-                />
-              ))}
-            </ChipGroup>
+          <Section label={PRICE_EDIT_TEXT.label} hint={PRICE_EDIT_TEXT.hint}>
+            <PriceRangeChips value={prices} onChange={setPrices} />
           </Section>
           <Section
             label="O que você procura"

@@ -97,14 +97,16 @@ export function basicsComplete(input: {
 export function foodComplete(input: {
   cuisines: readonly string[];
   outingStyles: readonly string[];
-  priceRange: number | null;
+  /** M14 (R-P1): de 1 a 4 faixas. */
+  priceRanges: readonly number[];
   intent: Intent | null;
 }): boolean {
   return (
     input.cuisines.length >= MIN_CUISINES &&
     input.cuisines.length <= MAX_CUISINES &&
     input.outingStyles.length >= 1 &&
-    input.priceRange !== null &&
+    input.priceRanges.length >= 1 &&
+    input.priceRanges.length <= 4 &&
     input.intent !== null
   );
 }

@@ -12,7 +12,10 @@ import {
   type Candidate,
   type LikeTarget,
 } from '@/lib/discovery';
+import type { PriceRange } from '@meet-and-eat/shared';
 import type { Intent } from '@/lib/onboarding-rules';
+import { priceButtonA11y, priceButtonText } from '@/lib/price-range-rules';
+import { loadMyPriceState } from '@/lib/price-ranges';
 import { loadLikeQuota, loadMyExtras } from '@/lib/profile-extras';
 import {
   canUseIntentFilter,
@@ -30,23 +33,27 @@ import {
   type ActOutcome,
   type LikeQuota,
 } from '@/lib/profile-extras-rules';
-import { IconButton } from '@/ui/Button';
+import { Button, IconButton } from '@/ui/Button';
 import { CandidateCard } from '@/ui/CandidateCard';
 import { ErrorText, PrimaryButton, ScrollScreen } from '@/ui/components';
 import { EmptyState } from '@/ui/EmptyState';
 import { IntentFilterSheet } from '@/ui/IntentFilterSheet';
 import { Logo } from '@/ui/Logo';
+import { PriceRangeSheet } from '@/ui/PriceRangeSheet';
 import { ProfileDetail } from '@/ui/ProfileDetail';
 import { SkeletonGroup } from '@/ui/Skeleton';
 import { SwipeDeck, type SwipeDeckHandle, type SwipeDirection } from '@/ui/SwipeDeck';
 import { colors, radii, spacing, type as typography } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
-function BrandBar({ right }: { right?: ReactNode }) {
+function BrandBar({ right, below }: { right?: ReactNode; below?: ReactNode }) {
   return (
-    <View style={styles.brandBar}>
-      <Logo size={32} />
-      {right ?? null}
+    <View style={styles.brandBarWrap}>
+      <View style={styles.brandBar}>
+        <Logo size={32} />
+        {right ?? null}
+      </View>
+      {below ? <View style={styles.toolbar}>{below}</View> : null}
     </View>
   );
 }
@@ -98,6 +105,23 @@ export default function DiscoverScreen() {
   const [intentFilter, setIntentFilter] = useState<Intent[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
   const filterOn = canUseIntentFilter(myIntent) && intentFilter.length > 0;
+  /** M14-02 (D-42, D49-02): faixa do perfil e troca rápida no topo; null = ainda não carregou. */
+  const [prices, setPrices] = useState<PriceRange[] | null>(null);
+  const [priceVisible, setPriceVisible] = useState<boolean | null>(null);
+  const [priceOpen, setPriceOpen] = useState(false);
+
+  const loadPrice = useCallback(() => {
+    loadMyPriceState()
+      .then((p) => {
+        setPrices(p.ranges);
+        setPriceVisible(p.visible);
+      })
+      .catch(() => undefined); // sem a faixa, o botão não aparece; o Descobrir segue funcionando
+  }, []);
+
+  useEffect(() => {
+    loadPrice();
+  }, [loadPrice]);
 
   useEffect(() => {
     let active = true;
@@ -179,7 +203,8 @@ export default function DiscoverScreen() {
         .then((f) => setFeed(f))
         .catch(() => undefined);
       refreshQuota(); // a cota pode ter zerado à meia-noite (America/Recife)
-    }, [refreshQuota]),
+      loadPrice(); // a faixa ou a visibilidade podem ter mudado em Perfil (M14-03)
+    }, [refreshQuota, loadPrice]),
   );
 
   function refresh() {
@@ -313,6 +338,36 @@ export default function DiscoverScreen() {
     />
   ) : null;
 
+  const priceButton =
+    prices && prices.length > 0 ? (
+      <Button
+        title={priceButtonText(prices)}
+        variant="secondary"
+        icon="wallet-outline"
+        accessibilityLabel={priceButtonA11y(prices)}
+        onPress={() => setPriceOpen(true)}
+        testID="price-quick-switch"
+      />
+    ) : null;
+
+  const priceSheet = prices ? (
+    <PriceRangeSheet
+      visible={priceOpen}
+      value={prices}
+      priceVisible={priceVisible}
+      onClose={() => setPriceOpen(false)}
+      onSaved={(next) => {
+        setPrices(next);
+        setPriceOpen(false);
+        refresh(); // o score e a ordem do feed podem mudar (R-P3, R-P5)
+      }}
+      onOpenVisibility={() => {
+        setPriceOpen(false);
+        router.push('/edit/food-visibility');
+      }}
+    />
+  ) : null;
+
   const filterSheet = (
     <IntentFilterSheet
       visible={filterOpen}
@@ -356,7 +411,7 @@ export default function DiscoverScreen() {
 
   if (!current) {
     return (
-      <ScrollScreen header={<BrandBar right={filterButton} />}>
+      <ScrollScreen header={<BrandBar right={filterButton} below={priceButton} />}>
         {error ? (
           <>
             <ErrorText>{error}</ErrorText>
@@ -394,6 +449,7 @@ export default function DiscoverScreen() {
         ) : null}
         {profileDetail}
         {filterSheet}
+        {priceSheet}
       </ScrollScreen>
     );
   }
@@ -411,7 +467,7 @@ export default function DiscoverScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <BrandBar right={filterButton} />
+      <BrandBar right={filterButton} below={priceButton} />
       <View style={styles.deckArea}>
         <SwipeDeck
           ref={deck}
@@ -477,12 +533,19 @@ export default function DiscoverScreen() {
       </View>
       {profileDetail}
       {filterSheet}
+      {priceSheet}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  brandBarWrap: { backgroundColor: colors.background },
+  toolbar: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
   brandBar: {
     flexDirection: 'row',
     alignItems: 'center',

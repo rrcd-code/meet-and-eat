@@ -4,7 +4,14 @@
  */
 import type { Intent } from './onboarding-rules';
 import type { ProfileCardBio, ProfileFood } from '@meet-and-eat/shared';
-import type { DetailField, LikeQuota, ProfileDetails } from './profile-extras-rules';
+import {
+  isChildrenReview,
+  type ChildrenPlans,
+  type ChildrenReview,
+  type DetailField,
+  type LikeQuota,
+  type ProfileDetails,
+} from './profile-extras-rules';
 import { supabase } from './supabase';
 
 function check<T>(res: { data: T; error: unknown }): T {
@@ -34,6 +41,8 @@ export interface MyProfileExtras {
   intent: Intent | null;
   intent_confirm_needed: boolean;
   details: ProfileDetails;
+  /** M14-B: aviso de revisão de filhos; null = sem aviso. Só a própria pessoa recebe. */
+  children_review: ChildrenReview | null;
   hidden_fields: DetailField[];
   profession_hidden_by_moderation: boolean;
   bio_hidden_by_moderation: boolean;
@@ -76,6 +85,9 @@ export async function loadMyExtras(): Promise<MyProfileExtras> {
     intent: raw?.intent ?? null,
     intent_confirm_needed: !!raw?.intent_confirm_needed,
     details: raw?.details ?? {},
+    children_review: isChildrenReview(raw?.children_review)
+      ? (raw?.children_review as ChildrenReview)
+      : null,
     hidden_fields: raw?.hidden_fields ?? [],
     profession_hidden_by_moderation: !!raw?.profession_hidden_by_moderation,
     bio_hidden_by_moderation: !!raw?.bio_hidden_by_moderation,
@@ -83,6 +95,15 @@ export async function loadMyExtras(): Promise<MyProfileExtras> {
     intent_filter: raw?.intent_filter ?? [],
     like_quota: raw?.like_quota ?? { limit: 25, used: 0, remaining: 25, resets_at: '' },
   };
+}
+
+/**
+ * Confirma o campo de filhos (M14-24a, D49-05): grava o valor (o atual, um novo ou nulo = em branco) e zera
+ * `children_review` numa só transação. É a única escrita do "Está certo" e do "Revisar"; o Detalhes comum
+ * também chama quando o campo muda com revisão pendente (QA68-S3).
+ */
+export async function confirmChildrenPlans(value: ChildrenPlans | null): Promise<void> {
+  check(await supabase.rpc('confirm_children_plans', { p_value: value }));
 }
 
 export async function loadPromptCatalog(): Promise<PromptOption[]> {

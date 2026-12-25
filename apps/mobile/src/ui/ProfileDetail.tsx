@@ -331,7 +331,9 @@ export function ProfileDetail({
             {blocks.commonStyle ? (
               <Tag label={`Estilo: ${blocks.commonStyle}`} icon="wine-outline" />
             ) : null}
-            {blocks.samePrice ? <Tag label="Mesma faixa de preço" icon="wallet-outline" /> : null}
+            {blocks.samePrice ? (
+              <Tag label="Faixa de preço em comum" icon="wallet-outline" />
+            ) : null}
           </View>
         </Block>,
       );

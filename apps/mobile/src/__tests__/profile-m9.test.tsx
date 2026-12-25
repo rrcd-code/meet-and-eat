@@ -71,6 +71,7 @@ const base = (over: Partial<MyProfileExtras> = {}): MyProfileExtras => ({
   intent: 'namoro_serio',
   intent_confirm_needed: false,
   details: {},
+  children_review: null,
   hidden_fields: [],
   profession_hidden_by_moderation: false,
   bio_hidden_by_moderation: false,

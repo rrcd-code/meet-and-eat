@@ -36,7 +36,7 @@ jest.mock('@/lib/supabase', () => {
 const food = {
   cuisines: ['japonesa', 'nordestina', 'italiana'],
   outingStyles: ['boteco'],
-  priceRange: 2,
+  priceRanges: [2 as const],
   intent: 'casual' as const,
 };
 
@@ -50,7 +50,7 @@ describe('gravação do onboarding sem upsert', () => {
     await saveFood(food);
     expect(mockCalls.map((c) => c.op)).toEqual(['update', 'insert']);
     expect(mockCalls[0]?.payload).not.toHaveProperty('profile_id');
-    expect(mockCalls[1]?.payload).toMatchObject({ profile_id: 'u1', price_range: 2 });
+    expect(mockCalls[1]?.payload).toMatchObject({ profile_id: 'u1', price_ranges: [2] });
   });
 
   it('só atualiza quando o perfil gastronômico já existe', async () => {

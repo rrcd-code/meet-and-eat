@@ -14,7 +14,7 @@ import {
 } from '@meet-and-eat/shared';
 
 export const PRICE_SYMBOL: Record<1 | 2 | 3 | 4, string> = { 1: '$', 2: '$$', 3: '$$$', 4: '$$$$' };
-const PRICE_NAME: Record<1 | 2 | 3 | 4, string> = {
+export const PRICE_NAME: Record<1 | 2 | 3 | 4, string> = {
   1: 'econômico',
   2: 'moderado',
   3: 'caprichado',
@@ -29,9 +29,15 @@ export function priceText(p: 1 | 2 | 3 | 4): { text: string; a11y: string } {
   };
 }
 
+/** "a", "a e b", "a, b e c" (lista em pt-BR para o leitor de tela). */
+export function joinPt(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+}
+
 /**
- * M14-B (compilação com o bloco `price_ranges`): uma faixa = `priceText`; várias = "$ · econômico, $$ · moderado"
- * (§13 do M14). Texto final e leitor de tela da lista ficam para o M14-A.
+ * M14 §13: uma faixa = `priceText`; várias = "$ · econômico, $$ · moderado". O leitor de tela recebe os
+ * nomes por extenso, nunca os cifrões (§10): "Faixas de preço: econômico e moderado".
  */
 export function priceListText(
   list: readonly (1 | 2 | 3 | 4)[],
@@ -41,7 +47,7 @@ export function priceListText(
   if (list.length === 1) return priceText(first);
   return {
     text: list.map((p) => priceText(p).text).join(', '),
-    a11y: `Faixas de preço: ${list.map((p) => PRICE_NAME[p]).join(' e ')}`,
+    a11y: `Faixas de preço: ${joinPt(list.map((p) => PRICE_NAME[p]))}`,
   };
 }
 
@@ -124,7 +130,8 @@ export const FOOD_FIELD_INFO: Record<FoodVisibilityField, { title: string; hint:
   },
   price_range: {
     title: 'Faixa de preço',
-    hint: 'Começa desligada. Pode dar pistas sobre renda: ligue só se quiser.',
+    // L-M14-5 (PROPOSTA): nenhum texto do app fala em renda ou salário
+    hint: 'Começa desligada: ligue só se quiser. Ela só conta na compatibilidade com quem também mostra a faixa.',
   },
   common_slots: {
     title: 'Horários em comum',

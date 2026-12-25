@@ -46,7 +46,7 @@ describe('deriveProfileBlocks (só o que o feed expõe)', () => {
     expect(b.commonSlot).toBe('sábado à tarde');
     expect(b.commonFavorite).toBe(false);
     const f = deriveProfileBlocks(
-      ['Vocês têm restaurante favorito em comum', 'Mesma faixa de preço'],
+      ['Vocês têm restaurante favorito em comum', 'Faixa de preço em comum'],
       false,
     );
     expect(f.commonFavorite).toBe(true);
@@ -114,9 +114,9 @@ describe('ProfileDetail', () => {
   it('ações: fechar, curtir, passar e denunciar', async () => {
     const h = { onClose: jest.fn(), onLike: jest.fn(), onPass: jest.fn(), onReport: jest.fn() };
     await render(
-      <ProfileDetail candidate={{ ...base, reasons: ['Mesma faixa de preço'] }} {...h} />,
+      <ProfileDetail candidate={{ ...base, reasons: ['Faixa de preço em comum'] }} {...h} />,
     );
-    expect(screen.getByLabelText('Mesma faixa de preço')).toBeTruthy();
+    expect(screen.getByLabelText('Faixa de preço em comum')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Curtir' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Passar' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Denunciar Bia' }));

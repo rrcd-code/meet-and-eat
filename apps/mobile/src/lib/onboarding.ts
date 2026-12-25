@@ -1,4 +1,6 @@
+import type { PriceRange } from '@meet-and-eat/shared';
 import { readPhotoBytes } from './photo-bytes';
+import { normalizeRanges } from './price-range-rules';
 import { supabase } from './supabase';
 import {
   CONSENT_VERSION,
@@ -181,14 +183,15 @@ export async function signedPhotoUrl(path: string): Promise<string | null> {
 export async function saveFood(input: {
   cuisines: string[];
   outingStyles: string[];
-  priceRange: number;
+  /** M14 (R-P1): 1 a 4 faixas; o gatilho do servidor ordena e recusa vazia ou repetida. */
+  priceRanges: PriceRange[];
   intent: Intent;
 }): Promise<void> {
   const profileId = await uid();
   await saveOwnRow('food_profiles', profileId, {
     cuisines: input.cuisines,
     outing_styles: input.outingStyles,
-    price_range: input.priceRange,
+    price_ranges: normalizeRanges(input.priceRanges),
     relationship_intent: input.intent,
   });
 }
@@ -266,7 +269,8 @@ export async function loadSavedBasics(): Promise<SavedBasics> {
 export interface SavedFood {
   cuisines: string[];
   outingStyles: string[];
-  priceRange: number | null;
+  /** Vazia = ainda não escolheu (cadastro em andamento). */
+  priceRanges: PriceRange[];
   intent: Intent | null;
 }
 
@@ -275,19 +279,19 @@ export async function loadSavedFood(): Promise<SavedFood> {
   const row = check(
     await supabase
       .from('food_profiles')
-      .select('cuisines, outing_styles, price_range, relationship_intent')
+      .select('cuisines, outing_styles, price_ranges, relationship_intent')
       .eq('profile_id', profileId)
       .maybeSingle(),
   ) as {
     cuisines: string[] | null;
     outing_styles: string[] | null;
-    price_range: number | null;
+    price_ranges: number[] | null;
     relationship_intent: Intent | null;
   } | null;
   return {
     cuisines: row?.cuisines ?? [],
     outingStyles: row?.outing_styles ?? [],
-    priceRange: row?.price_range ?? null,
+    priceRanges: normalizeRanges(row?.price_ranges),
     intent: row?.relationship_intent ?? null,
   };
 }

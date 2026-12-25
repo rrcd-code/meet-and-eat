@@ -1,5 +1,8 @@
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import {
+  CHILDREN_BLANK_LABEL,
+  CHILDREN_HIDDEN_UNTIL_CONFIRM,
+  childrenHiddenUntilConfirm,
   CHILDREN_PLANS,
   CHILDREN_PLANS_LABEL,
   EDUCATION_LABEL,
@@ -7,8 +10,6 @@ import {
   FIELD_LABEL,
   FREQUENCIES,
   FREQUENCY_LABEL,
-  HAS_CHILDREN,
-  HAS_CHILDREN_LABEL,
   HEIGHT_MAX,
   HEIGHT_MIN,
   heightValid,
@@ -19,6 +20,8 @@ import {
   professionValid,
   SIGN_LABEL,
   SIGNS,
+  type ChildrenPlans,
+  type ChildrenReview,
   type DetailField,
   type ProfileDetails,
 } from '@/lib/profile-extras-rules';
@@ -42,7 +45,6 @@ const CHOICES: Record<ChoiceField, { options: readonly string[]; labels: Record<
     smoking: { options: FREQUENCIES, labels: FREQUENCY_LABEL },
     exercise: { options: FREQUENCIES, labels: FREQUENCY_LABEL },
     sign: { options: SIGNS, labels: SIGN_LABEL },
-    has_children: { options: HAS_CHILDREN, labels: HAS_CHILDREN_LABEL },
     children_plans: { options: CHILDREN_PLANS, labels: CHILDREN_PLANS_LABEL },
     education: { options: EDUCATIONS, labels: EDUCATION_LABEL },
   };
@@ -54,7 +56,6 @@ export function draftFromDetails(d: ProfileDetails, hidden: DetailField[]): Deta
       smoking: d.smoking ?? null,
       exercise: d.exercise ?? null,
       sign: d.sign ?? null,
-      has_children: d.has_children ?? null,
       children_plans: d.children_plans ?? null,
       education: d.education ?? null,
     },
@@ -62,6 +63,42 @@ export function draftFromDetails(d: ProfileDetails, hidden: DetailField[]): Deta
     profession: d.profession ?? '',
     hidden: [...hidden].sort(),
   };
+}
+
+/**
+ * Campo "Planos de ter filhos" (M14-19): as 6 opções da D44-01, nessa ordem, escolha única, e a opção de
+ * deixar em branco. "Prefiro não dizer" é uma resposta (chave `prefiro_nao_dizer`), não o campo vazio.
+ */
+export function ChildrenPlansChips({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: ChildrenPlans | null;
+  onChange: (v: ChildrenPlans | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <ChipGroup>
+      {CHILDREN_PLANS.map((o) => (
+        <Chip
+          key={o}
+          label={CHILDREN_PLANS_LABEL[o]}
+          single
+          selected={value === o}
+          disabled={disabled}
+          onPress={() => onChange(o)}
+        />
+      ))}
+      <Chip
+        label={CHILDREN_BLANK_LABEL}
+        single
+        selected={value === null}
+        disabled={disabled}
+        onPress={() => onChange(null)}
+      />
+    </ChipGroup>
+  );
 }
 
 export function emptyDraft(): DetailsDraft {
@@ -145,10 +182,13 @@ export function DetailsForm({
   draft,
   onChange,
   professionInReview,
+  childrenReview,
 }: {
   draft: DetailsDraft;
   onChange: (d: DetailsDraft) => void;
   professionInReview?: boolean;
+  /** M14-B: revisão de filhos pendente; com `tinha_sim` ou `sem_resposta_filhos` o plano está oculto para os outros (QA68-S4, D-50). */
+  childrenReview?: ChildrenReview | null;
 }) {
   const errors = draftErrors(draft);
 
@@ -219,8 +259,18 @@ export function DetailsForm({
         <VisibilityToggle field="height_cm" draft={draft} onChange={onChange} />
       </View>
       {choiceSection('sign')}
-      {choiceSection('has_children')}
-      {choiceSection('children_plans')}
+      <Section label={FIELD_LABEL.children_plans}>
+        <ChildrenPlansChips
+          value={(draft.choices.children_plans as ChildrenPlans | null | undefined) ?? null}
+          onChange={(v) => setChoice('children_plans', v)}
+        />
+        {childrenHiddenUntilConfirm(childrenReview) ? (
+          <Text style={styles.hint} testID="children-hidden-until-confirm">
+            {CHILDREN_HIDDEN_UNTIL_CONFIRM}
+          </Text>
+        ) : null}
+        <VisibilityToggle field="children_plans" draft={draft} onChange={onChange} />
+      </Section>
 
       <Text accessibilityRole="header" style={styles.group}>
         Trabalho e estudo
@@ -261,4 +311,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   toggleText: { ...type.small, color: colors.muted },
+  hint: { ...type.small, color: colors.muted },
 });
