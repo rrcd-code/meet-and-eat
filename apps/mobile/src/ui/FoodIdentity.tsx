@@ -8,6 +8,7 @@ import {
   WHY_BUTTON_LABEL,
   type FoodIdentityViewer,
 } from '@/lib/food-identity-text';
+import { ArchetypeIcon } from './ArchetypeIcon';
 import { colors, radii, spacing, touch, type } from './theme';
 
 /**
@@ -36,7 +37,8 @@ export function FoodIdentitySection({
         accessibilityLabel={a11y}
         testID="food-identity-label"
       >
-        <Ionicons name="sparkles" size={18} color={colors.primary} />
+        {/* M14-A2 (D-46): ícone do arquétipo, decorativo; o nome acessível continua sendo `a11y` */}
+        <ArchetypeIcon archetype={result.archetype} size={22} />
         <Text style={styles.label}>{visual}</Text>
       </View>
       <Pressable

@@ -518,14 +518,16 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderWidth: 1.5,
     borderColor: colors.controlBorder,
-    backgroundColor: colors.surface,
+    // M14-A2: fundo de controle (superficie-controle) com borda contorno
+    backgroundColor: colors.chipBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  daySelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  // M14-A2 (QA69-3): mesmo selecionado do Chip
+  daySelected: { backgroundColor: colors.chipSelectedBg, borderColor: colors.chipSelectedBg },
   dayTop: { ...type.smallStrong, color: colors.text },
   dayBottom: { ...type.caption, color: colors.muted },
-  dayTextSelected: { color: colors.primaryText },
+  dayTextSelected: { color: colors.chipSelectedText },
   summary: { gap: spacing.sm },
   summaryText: { ...type.smallStrong, color: colors.text, textAlign: 'center' },
   tips: {
