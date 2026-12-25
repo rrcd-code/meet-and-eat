@@ -87,8 +87,10 @@ export function previewCandidate(
     profile_id: s.profileId,
     display_name: s.displayName,
     age: s.age ?? 0,
-    // bio em análise/oculta não sai para os outros: a pré-visualização também não mostra (D-34)
-    bio: bioHiddenByModeration ? null : bioText(s.bio), // o feed mostra a bio; sem bio, o bloco "Sobre mim" some
+    // M11-B: a bio vem do card do servidor (já moderada: em análise ou oculta = null), igual ao
+    // que os outros recebem; servidor sem a chave `bio` cai na gravada. Marcada em análise, não
+    // aparece em nenhum caso (D-34). Sem bio, o bloco "Sobre mim" some.
+    bio: bioHiddenByModeration ? null : card && 'bio' in card ? bioText(card.bio) : bioText(s.bio),
     distance_km: null,
     score: 0,
     reasons: [],
