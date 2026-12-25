@@ -499,7 +499,7 @@ describe('Perfil aberto e pré-visualização (§3.7 itens 2 e 3, §3.8, M13-A1/
   it('M13-08/M13-10: favoritos, preço e horários no bloco não mudam o rótulo', async () => {
     const f: ProfileFood = {
       ...food(row(1)[1], row(1)[2]),
-      price_range: 4,
+      price_ranges: [4],
       common_slots: [{ weekday: 5, period: 'noite' }],
       common_favorites: [
         { restaurant_id: 'r-1', name: 'Cozinha Fictícia', neighborhood: 'Bairro Teste' },

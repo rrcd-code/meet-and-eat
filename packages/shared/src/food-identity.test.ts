@@ -467,7 +467,7 @@ describe('foodIdentity — entradas que não contam (M13-04, M13-08, M13-10)', (
     const base = food(['japonesa', 'nordestina', 'italiana'], ['boteco']);
     const extra = {
       ...base,
-      price_range: 4,
+      price_ranges: [4],
       common_slots: [{ weekday: 5, period: 'noite' }],
       common_favorites: [{ restaurant_id: 'r', name: 'R', neighborhood: 'B' }],
       gender: 'x',

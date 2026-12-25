@@ -22,8 +22,8 @@ insert into auth.users (id, email) values
   ('c1600000-0000-4000-8000-000000000010', 'm11b-g@example.test'),
   ('c1600000-0000-4000-8000-000000000011', 'm11b-h@example.test');
 update public.profiles set status = 'active', display_name = 'Pessoa B1' where id::text like 'c1600000%';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{japonesa}', '{boteco}', 2, 'namoro_serio' from public.profiles where id::text like 'c1600000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{japonesa}', '{boteco}', '{2}', 'namoro_serio' from public.profiles where id::text like 'c1600000%';
 insert into public.matches (id, user_a, user_b, status)
 select ('c1640000-0000-4000-8000-0000000000' || right(p.id::text, 2))::uuid, 'c1600000-0000-4000-8000-00000000000a', p.id, 'active'
 from public.profiles p where p.id::text like 'c1600000%' and p.id not in

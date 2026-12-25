@@ -77,3 +77,5 @@ jobs:
         run: bash supabase/tests/upgrade/m11b_upgrade.sh
       - name: Upgrade com dados pré-M13-C1 (conta suspensa/banida, D-39/D-40/D-41)
         run: bash supabase/tests/upgrade/m13c1_upgrade.sh
+      - name: Upgrade com dados pré-M14-B (faixas múltiplas, 15 combinações de filhos x 4 ocultos, D-42..D-49)
+        run: bash supabase/tests/upgrade/m14b_upgrade.sh

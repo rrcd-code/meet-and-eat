@@ -42,8 +42,8 @@ select throws_ok($$ select public.complete_onboarding() $$, '22023', null, 'onbo
 -- perfil gastronômico
 select throws_ok($$ insert into public.food_profiles (profile_id, cuisines) values ('10000000-0000-4000-8000-00000000000a', '{inventada}') $$,
   '22023', null, 'culinária fora do catálogo é recusada');
-select lives_ok($$ insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-  values ('10000000-0000-4000-8000-00000000000a', '{japonesa,nordestina,frutos_do_mar,japonesa}', '{boteco}', 2, 'namoro_serio') $$,
+select lives_ok($$ insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+  values ('10000000-0000-4000-8000-00000000000a', '{japonesa,nordestina,frutos_do_mar,japonesa}', '{boteco}', '{2}', 'namoro_serio') $$,
   'usuário cria o próprio perfil gastronômico');
 select results_eq($$ select cuisines::text from public.food_profiles $$, $$ values ('{frutos_do_mar,japonesa,nordestina}') $$,
   'culinárias repetidas são normalizadas');

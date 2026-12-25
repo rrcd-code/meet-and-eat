@@ -41,10 +41,10 @@ update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat
   gender = 'homem', seeking = '{mulher}' where profile_id::text like 'c1100000%';
 update public.profile_private set gender = 'mulher', seeking = '{homem}'
   where profile_id in ('c1100000-0000-4000-8000-00000000000a', 'c1100000-0000-4000-8000-00000000000f');
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{frutos_do_mar,japonesa}', '{boteco,brunch}', 3, 'namoro_serio'
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{frutos_do_mar,japonesa}', '{boteco,brunch}', '{3}', 'namoro_serio'
 from public.profiles where id::text like 'c1100000%';
-update public.food_profiles set cuisines = '{japonesa,nordestina}', outing_styles = '{boteco}', price_range = 2
+update public.food_profiles set cuisines = '{japonesa,nordestina}', outing_styles = '{boteco}', price_ranges = '{2}'
   where profile_id = 'c1100000-0000-4000-8000-00000000000a';
 update public.food_profiles set relationship_intent = 'amizade' where profile_id = 'c1100000-0000-4000-8000-00000000000f';
 -- restrições alimentares de B (sensível): nunca podem aparecer no bloco
@@ -147,7 +147,7 @@ select is((select v->'cuisines' from ref where k = 'b1'),
 select is((select v->'outing_styles' from ref where k = 'b1'),
   '[{"key":"boteco","label":"Boteco descontraído","common":true},{"key":"brunch","label":"Brunch","common":false}]'::jsonb,
   'US-83: estilos de saída com "em comum"');
-select is((select (v->>'price_range')::int from ref where k = 'b1'), 3, 'faixa de preço aparece depois que o dono liga');
+select is((select v->'price_ranges' from ref where k = 'b1'), '[3]'::jsonb, 'faixa de preço aparece depois que o dono liga (M14-B: lista)');
 select ok((select not (v ? 'common_slots') and not (v ? 'common_favorites') from ref where k = 'b1'),
   'agenda e favoritos desligados pelo dono: chaves ausentes');
 select ok((select v::text !~ 'vegano|restri|homem|mulher|gender|seeking|lat|lng' from ref where k = 'b1'),
@@ -166,7 +166,7 @@ select is((select v->'common_slots' from ref where k = 'b2'), '[{"weekday":5,"pe
   'US-84: só a interseção da agenda (B tem 3 horários, 1 em comum)');
 select ok((select not (v ? 'common_favorites') from ref where k = 'b2'),
   'US-85 / D-26: sem match, nenhum favorito (nem a chave), mesmo com o campo ligado');
-select ok((select not (v ? 'price_range') and not (v ? 'outing_styles') from ref where k = 'b2'),
+select ok((select not (v ? 'price_ranges') and not (v ? 'price_range') and not (v ? 'outing_styles') from ref where k = 'b2'),
   'campos desligados somem (revogação na próxima leitura)');
 select ok((select (select food from public.get_discovery_feed(50) where profile_id = 'c1100000-0000-4000-8000-00000000000b')
   = v from ref where k = 'b2'), 'feed acompanha a mudança na mesma leitura');
@@ -184,7 +184,7 @@ select ok((select v::text !~ 'Zeta|Ceta|c1200000-0000-4000-8000-000000000006|c12
 select is((select jsonb_array_length(v->'common_slots') from ref where k = 'c1'), 3,
   'agenda em comum limitada a 3 períodos (5 em comum)');
 select ok((select v::text !~ '"manha"' from ref where k = 'c1'), 'horário só do outro (dom. de manhã) não aparece');
-select ok((select (v->>'price_range')::int = 3 from ref where k = 'c1'), 'preço ligado por C aparece');
+select ok((select v->'price_ranges' = '[3]'::jsonb from ref where k = 'c1'), 'preço ligado por C aparece');
 -- o lado de C: os favoritos em comum são os mesmos dos dois lados
 select ok((public.get_profile_card('c1100000-0000-4000-8000-00000000000c')->'food') ? 'common_favorites', 'controle: C ainda mostra favoritos a A');
 select set_config('request.jwt.claims', '{"sub":"c1100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
@@ -288,7 +288,7 @@ update public.profile_food_visibility set visible_fields = '{common_favorites,co
   where profile_id = 'c1100000-0000-4000-8000-00000000000c';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c1100000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
-select ok((select f ? 'common_slots' and f ? 'common_favorites' and not (f ? 'price_range')
+select ok((select f ? 'common_slots' and f ? 'common_favorites' and not (f ? 'price_ranges')
            from (select public.get_profile_card('c1100000-0000-4000-8000-00000000000c')->'food' f) s),
   'D-29: com o padrão da conta nova e match ativo, agenda e favoritos em comum aparecem; preço não');
 reset role;
@@ -297,8 +297,8 @@ update public.profiles set status = 'active', display_name = 'Pessoa M11' where 
 insert into public.consents (profile_id, type, version) values ('c1100000-0000-4000-8000-000000000012', 'genero_preferencia', 'v1');
 update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat_rounded = -8.12, lng_rounded = -34.90,
   gender = 'homem', seeking = '{mulher}' where profile_id = 'c1100000-0000-4000-8000-000000000012';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-  values ('c1100000-0000-4000-8000-000000000012', '{japonesa}', '{boteco}', 4, 'namoro_serio');
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+  values ('c1100000-0000-4000-8000-000000000012', '{japonesa}', '{boteco}', '{4}', 'namoro_serio');
 insert into public.availability (profile_id, weekday, period) values ('c1100000-0000-4000-8000-000000000012', 5, 'noite');
 insert into public.favorite_restaurants (profile_id, restaurant_id)
   values ('c1100000-0000-4000-8000-000000000012', 'c1200000-0000-4000-8000-000000000001');

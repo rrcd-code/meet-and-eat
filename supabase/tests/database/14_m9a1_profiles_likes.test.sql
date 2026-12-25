@@ -65,8 +65,8 @@ update public.profile_private set gender = 'mulher', seeking = '{homem}' where p
 update public.profile_private set seeking = '{homem}' where profile_id = 'a1000000-0000-4000-8000-000000000072';
 update public.profile_private set lat_rounded = -7.10, lng_rounded = -34.84
   where profile_id in ('a1000000-0000-4000-8000-000000000012', 'a1000000-0000-4000-8000-000000000013', 'a1000000-0000-4000-8000-000000000014') or profile_id::text like 'a2000000%';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'namoro_serio'
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', '{2}', 'namoro_serio'
 from public.profiles where id::text like 'a_000000%' and id <> 'a1000000-0000-4000-8000-000000000010';
 update public.food_profiles set relationship_intent = 'casual' where profile_id = 'a1000000-0000-4000-8000-00000000000c';
 update public.food_profiles set relationship_intent = 'ainda_descobrindo' where profile_id = 'a1000000-0000-4000-8000-00000000000d';
@@ -102,8 +102,8 @@ select results_eq($$ select intent_confirm_needed from public.food_profiles $$, 
 select lives_ok($$ update public.food_profiles set relationship_intent = 'casual' where profile_id = (select auth.uid()) $$, 'volta para casual');
 reset role;
 select is((private.compute_score('a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000b')->>'score')::int, 100, 'score: mesma intenção = 1 (perfis idênticos → 100)');
-select is((private.compute_score('a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000d')->>'score')::int, 93, 'score: ainda_descobrindo × namoro_serio = 0,5 (paridade com o shared)');
-select is((private.compute_score('a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000c')->>'score')::int, 85, 'score: namoro_serio × casual = 0');
+select is((private.compute_score('a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000d')->>'score')::int, 92, 'score: ainda_descobrindo × namoro_serio = 0,5 (paridade com o shared; M14-B R-P5: faixa oculta sai, 82,5/90)');
+select is((private.compute_score('a1000000-0000-4000-8000-00000000000a', 'a1000000-0000-4000-8000-00000000000c')->>'score')::int, 83, 'score: namoro_serio × casual = 0 (M14-B R-P5: 75/90)');
 select is((private.compute_score('a1000000-0000-4000-8000-00000000000f', 'a1000000-0000-4000-8000-000000000007')->>'score')::int, 100, 'score: amizade × amizade = 1');
 -- ---------------------------------------------------------------- respostas no perfil (US-52)
 set local role authenticated;
@@ -167,7 +167,7 @@ select lives_ok($$ select public.delete_profile_prompt((select id from public.pr
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 select lives_ok($$ select public.set_profile_details('{"drinking":"as_vezes","smoking":"nunca","exercise":"frequente",
-  "height_cm":180,"sign":"leao","has_children":"nao","children_plans":"aberto","profession":"Cozinheiro","education":"superior"}',
+  "height_cm":180,"sign":"leao","children_plans":"talvez_futuro","profession":"Cozinheiro","education":"superior"}',
   array['height_cm']) $$, 'B preenche os detalhes e oculta a altura');
 select throws_ok($$ select public.set_profile_details('{"drinking":"diario"}') $$, 'P0001', 'invalid_option', 'bebida fora da lista');
 select throws_ok($$ select public.set_profile_details('{"religion":"x"}') $$, 'P0001', 'invalid_option', 'campo desconhecido (sem religião)');

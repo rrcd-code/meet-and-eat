@@ -24,8 +24,8 @@ insert into auth.users (id, email) values
 update public.profiles set status = 'active', display_name = 'Pessoa P1' where id::text like 'c1500000%';
 update public.profiles set platform_role = 'restaurant_operator' where id = 'c1500000-0000-4000-8000-000000000001';
 update public.profiles set platform_role = 'admin' where id = 'c1500000-0000-4000-8000-000000000009';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{japonesa}', '{boteco}', 2, 'namoro_serio' from public.profiles where id::text like 'c1500000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{japonesa}', '{boteco}', '{2}', 'namoro_serio' from public.profiles where id::text like 'c1500000%';
 update public.food_profiles set relationship_intent = 'amizade' where profile_id = 'c1500000-0000-4000-8000-00000000000f';
 insert into public.matches (id, user_a, user_b, status) values
   ('c1540000-0000-4000-8000-00000000000b', 'c1500000-0000-4000-8000-00000000000a', 'c1500000-0000-4000-8000-00000000000b', 'active'),

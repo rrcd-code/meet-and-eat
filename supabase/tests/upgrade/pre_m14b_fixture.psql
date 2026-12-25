@@ -1,0 +1,64 @@
+-- Dados pré-M14-B (100% sintéticos) para o teste de upgrade do M14-B: banco migrado até 20261224000000 (M13-C1).
+-- Faixa: contas 101..104 com price_range 1..4 (ativas) e 105 sem faixa (em cadastro).
+-- Filhos: contas 1..60 = as 15 combinações de has_children (sim, nao, nulo) × children_plans (quero, nao_quero,
+-- aberto, ainda_nao_sei, nulo), cada uma em 4 variantes de hidden_fields: só has_children, só children_plans, os
+-- dois, nenhum. Toda variante também oculta height_cm (tem de continuar oculto). Esperado em upgrade_m14b.esperado
+-- (tabela da §5.2 do M14-MELHORIAS). Uma cópia de denúncia antiga com has_children (M14-24c).
+-- Rodado por supabase/tests/upgrade/m14b_upgrade.sh antes de aplicar o M14-B.
+\set ON_ERROR_STOP 1
+begin;
+
+create schema upgrade_m14b;
+create table upgrade_m14b.esperado (hc text, cp text, novo text, revisao text);
+insert into upgrade_m14b.esperado values
+  ('sim', 'quero', 'tenho_quero_mais', null), ('sim', 'nao_quero', 'tenho_nao_quero_mais', null),
+  ('sim', 'aberto', 'talvez_futuro', 'tinha_sim'), ('sim', 'ainda_nao_sei', 'talvez_futuro', 'tinha_sim'),
+  ('sim', null, null, 'tinha_sim'),
+  ('nao', 'quero', 'quero', null), ('nao', 'nao_quero', 'nao_quero', null),
+  ('nao', 'aberto', 'talvez_futuro', null), ('nao', 'ainda_nao_sei', 'talvez_futuro', null),
+  ('nao', null, null, 'tinha_nao'),
+  (null, 'quero', 'quero', 'sem_resposta_filhos'), (null, 'nao_quero', 'nao_quero', 'sem_resposta_filhos'),
+  (null, 'aberto', 'talvez_futuro', 'sem_resposta_filhos'), (null, 'ainda_nao_sei', 'talvez_futuro', 'sem_resposta_filhos'),
+  (null, null, null, null);
+create table upgrade_m14b.linha (id uuid primary key, hc text, cp text, variante text, hidden text[]);
+insert into upgrade_m14b.linha
+select ('e1b00000-0000-4000-8000-' || lpad(row_number() over (order by e.hc nulls last, e.cp nulls last, v.variante)::text, 12, '0'))::uuid,
+  e.hc, e.cp, v.variante, v.hidden
+from upgrade_m14b.esperado e cross join (values
+  ('1_so_has_children', '{has_children,height_cm}'::text[]), ('2_so_children_plans', '{children_plans,height_cm}'::text[]),
+  ('3_os_dois', '{children_plans,has_children,height_cm}'::text[]), ('4_nenhum', '{height_cm}'::text[])) v (variante, hidden);
+create table upgrade_m14b.antes (id uuid primary key, updated_at timestamptz);
+create table upgrade_m14b.evidencia (id bigint primary key, hash text);
+
+insert into auth.users (id, email) select id, 'm14bu-' || right(id::text, 3) || '@example.test' from upgrade_m14b.linha;
+insert into auth.users (id, email)
+select ('e1b00000-0000-4000-8000-000000000' || n)::uuid, 'm14bu-' || n || '@example.test' from generate_series(101, 105) n;
+
+insert into public.profile_details (profile_id, has_children, children_plans, hidden_fields, drinking)
+select id, hc, cp, hidden, 'as_vezes' from upgrade_m14b.linha;
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
+select ('e1b00000-0000-4000-8000-000000000' || n)::uuid, '{japonesa,nordestina,pizza}', '{boteco}',
+  case when n < 105 then n - 100 end, 'casual'
+from generate_series(101, 105) n;
+update public.profile_food_visibility set visible_fields = '{cuisines,price_range}'
+  where profile_id = 'e1b00000-0000-4000-8000-000000000102';
+-- updated_at de antes: a migração (outra transação, outro now()) não pode mexer nele
+-- ativa depois de preencher (a checagem de perfil ativo só vale nas escritas seguintes)
+update public.profiles set status = 'active', display_name = 'Pessoa M14B' where id::text like 'e1b00000%';
+update public.profiles set status = 'pending_onboarding' where id = 'e1b00000-0000-4000-8000-000000000105';
+insert into upgrade_m14b.antes
+select profile_id, updated_at from public.profile_details where profile_id::text like 'e1b00000%'
+union all select profile_id, updated_at from public.food_profiles where profile_id::text like 'e1b00000%';
+
+-- cópia de denúncia antiga (cartão com as chaves de antes): não é reescrita (M14-24c)
+insert into public.reports (id, reporter_id, reported_id, context, category, description) values
+  ('e1b10000-0000-4000-8000-000000000001', 'e1b00000-0000-4000-8000-000000000101', 'e1b00000-0000-4000-8000-000000000001',
+   'card', (select (enum_range(null::public.report_category))[1]), 'Denúncia sintética');
+insert into public.report_evidence (report_id, snapshot, kind) values
+  ('e1b10000-0000-4000-8000-000000000001',
+   '{"details": {"has_children": "sim", "children_plans": "aberto"}, "food": {"price_range": 2}}', 'perfil');
+insert into upgrade_m14b.evidencia
+select id, md5(snapshot::text || kind || created_at::text) from public.report_evidence
+where report_id = 'e1b10000-0000-4000-8000-000000000001';
+
+commit;

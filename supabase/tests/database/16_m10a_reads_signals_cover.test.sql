@@ -18,8 +18,8 @@ insert into auth.users (id, email) values
 update public.profiles set status = 'active', display_name = 'Pessoa M10' where id::text like 'c1000000%';
 update public.profiles set platform_role = 'restaurant_operator' where id in ('c1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000003', 'c1000000-0000-4000-8000-000000000004');
 update public.profiles set platform_role = 'admin' where id = 'c1000000-0000-4000-8000-000000000009';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent, intent_confirm_needed)
-values ('c1000000-0000-4000-8000-00000000000a', '{nordestina}', '{jantar_romantico}', 2, 'ainda_descobrindo', true);
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent, intent_confirm_needed)
+values ('c1000000-0000-4000-8000-00000000000a', '{nordestina}', '{jantar_romantico}', '{2}', 'ainda_descobrindo', true);
 insert into public.matches (user_a, user_b) values
   (least('c1000000-0000-4000-8000-00000000000a'::uuid, 'c1000000-0000-4000-8000-00000000000b'::uuid), greatest('c1000000-0000-4000-8000-00000000000a'::uuid, 'c1000000-0000-4000-8000-00000000000b'::uuid)),
   (least('c1000000-0000-4000-8000-00000000000a'::uuid, 'c1000000-0000-4000-8000-00000000000c'::uuid), greatest('c1000000-0000-4000-8000-00000000000a'::uuid, 'c1000000-0000-4000-8000-00000000000c'::uuid));

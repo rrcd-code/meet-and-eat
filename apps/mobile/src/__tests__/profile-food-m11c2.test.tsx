@@ -70,7 +70,7 @@ const FULL: ProfileFood = {
     { key: 'boteco', label: 'Boteco descontraído', common: true },
     { key: 'jantar', label: 'Jantar tranquilo', common: false },
   ],
-  price_range: 2,
+  price_ranges: [2],
   common_slots: [
     { weekday: 5, period: 'noite' },
     { weekday: 6, period: 'tarde' },
@@ -211,7 +211,7 @@ describe('Perfil detalhado — combinações de visibilidade (US-83..US-86)', ()
   });
 
   it('só preço ligado: bloco "Jeito de sair" só com a faixa', async () => {
-    await render(<ProfileDetail candidate={withFood({ price_range: 4 })} onClose={jest.fn()} />);
+    await render(<ProfileDetail candidate={withFood({ price_ranges: [4] })} onClose={jest.fn()} />);
     expect(screen.getByTestId('food-price')).toBeTruthy();
     expect(screen.getByText('$$$$ · especial')).toBeTruthy();
   });
@@ -310,8 +310,11 @@ describe('Dados: RPC e leitura da visibilidade', () => {
   });
 
   it('loadProfileCard repassa o bloco food (e não inventa quando o servidor é antigo)', async () => {
-    rpc.mockResolvedValueOnce({ data: { profile_id: 'p', food: { price_range: 1 } }, error: null });
-    expect((await loadProfileCard('p')).food).toEqual({ price_range: 1 });
+    rpc.mockResolvedValueOnce({
+      data: { profile_id: 'p', food: { price_ranges: [1] } },
+      error: null,
+    });
+    expect((await loadProfileCard('p')).food).toEqual({ price_ranges: [1] });
     rpc.mockResolvedValueOnce({ data: { profile_id: 'p' }, error: null });
     expect('food' in (await loadProfileCard('p'))).toBe(false);
   });

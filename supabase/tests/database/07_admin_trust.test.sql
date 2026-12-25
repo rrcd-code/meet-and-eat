@@ -42,9 +42,9 @@ update public.profile_private set birth_date = '1995-01-01', gender = 'homem', s
 update public.profile_private set birth_date = '1996-01-01', gender = 'mulher', seeking = '{homem}',
   lat_rounded = -8.12, lng_rounded = -34.90, radius_km = 10
   where profile_id = '90000000-0000-4000-8000-000000000010';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
-  ('90000000-0000-4000-8000-00000000000b', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'casual'),
-  ('90000000-0000-4000-8000-000000000010', '{japonesa,nordestina,pizza}', '{boteco}', 2, 'casual');
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent) values
+  ('90000000-0000-4000-8000-00000000000b', '{japonesa,nordestina,pizza}', '{boteco}', '{2}', 'casual'),
+  ('90000000-0000-4000-8000-000000000010', '{japonesa,nordestina,pizza}', '{boteco}', '{2}', 'casual');
 insert into public.availability (profile_id, weekday, period) values
   ('90000000-0000-4000-8000-00000000000b', 5, 'noite'), ('90000000-0000-4000-8000-000000000010', 5, 'noite');
 insert into storage.objects (bucket_id, name) values

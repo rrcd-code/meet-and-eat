@@ -13,11 +13,28 @@ begin
     raise exception 'upgrade M11-C3: dados ou visibilidade alterados pela migração';
   end if;
 
+  -- M14-B (R-P5, D-49): o preço só entra no score quando as duas pessoas mostram a faixa. O score de antes sempre
+  -- somava o preço; para comparar, liga a faixa das três contas só nesta leitura (com faixa única a fórmula é a mesma
+  -- de antes) e desfaz em seguida. Os motivos continuam conferidos com a visibilidade original.
+  create table upgrade_m11c3.com_preco (profile_id uuid primary key, score int);
+  grant select, insert on upgrade_m11c3.com_preco to authenticated;
+  create table upgrade_m11c3.vis_original as select * from public.profile_food_visibility where profile_id::text like '9c000000%';
+  insert into public.profile_food_visibility (profile_id, visible_fields)
+  select id, '{price_range}' from public.profiles where id::text like '9c000000%'
+  on conflict (profile_id) do update set visible_fields = array_append(public.profile_food_visibility.visible_fields, 'price_range');
+  perform set_config('request.jwt.claims', '{"sub":"9c000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  insert into upgrade_m11c3.com_preco select profile_id, score from public.get_discovery_feed(50);
+  execute 'reset role';
+  delete from public.profile_food_visibility where profile_id::text like '9c000000%';
+  insert into public.profile_food_visibility select * from upgrade_m11c3.vis_original;
+
   perform set_config('request.jwt.claims', '{"sub":"9c000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
   execute 'set local role authenticated';
   -- conta antiga: os motivos que vinham de campos ocultos somem, o selo também; o score é o mesmo (M11C3-02)
-  select f.reasons, f.has_common_slot, f.score = a.score as same_score into r
+  select f.reasons, f.has_common_slot, p.score = a.score as same_score into r
     from public.get_discovery_feed(50) f join upgrade_m11c3.antes a using (profile_id)
+    join upgrade_m11c3.com_preco p using (profile_id)
     where f.profile_id = '9c000000-0000-4000-8000-000000000003';
   if r.reasons::text ~ 'curtem|estilo|Ambos livres|preço|favorito' or r.has_common_slot or not r.same_score then
     raise exception 'upgrade M11-C3: conta antiga ainda gera motivo de campo oculto %', r;
@@ -25,8 +42,9 @@ begin
   -- conta nova (cozinhas, estilos e agenda visíveis): o motivo de favorito sai (D-33) e o de cozinhas entra no lugar;
   -- o score é o mesmo (a cozinha em comum já levava o componente gastronômico ao teto)
   select f.reasons = '["Vocês dois curtem Japonesa", "Mesmo estilo de saída: boteco descontraído", "Ambos livres sexta à noite"]'::jsonb
-         and f.has_common_slot and f.score = a.score as same into r
+         and f.has_common_slot and p.score = a.score as same into r
     from public.get_discovery_feed(50) f join upgrade_m11c3.antes a using (profile_id)
+    join upgrade_m11c3.com_preco p using (profile_id)
     where f.profile_id = '9c000000-0000-4000-8000-000000000002';
   if not r.same then
     raise exception 'upgrade M11-C3: conta nova com motivos inesperados';
