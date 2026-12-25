@@ -77,6 +77,8 @@ insert into public.restaurants (id, name, neighborhood, address, cuisines, price
    '{vegano,sem_acucar}', 'active'),
   ('e1420000-0000-4000-8000-000000000003', 'M14B Quatro', 'Boa Viagem', 'Rua de Teste, 3', '{pizza}', 4, '{}', 'active'),
   ('e1420000-0000-4000-8000-000000000004', 'M14B Um', 'Boa Viagem', 'Rua de Teste, 4', '{pizza}', 1, '{}', 'active');
+-- o CI roda o seed antes dos testes: só os restaurantes deste arquivo ficam ativos (a lista do match tem limite 3)
+update public.restaurants set status = 'inactive' where id::text not like 'e1420000%' and status = 'active';
 update public.profiles set status = 'suspended' where id = 'e1400000-0000-4000-8000-000000000003';
 update public.profiles set status = 'banned' where id = 'e1400000-0000-4000-8000-000000000004';
 create temp table sc (k text primary key, v int, r jsonb);
