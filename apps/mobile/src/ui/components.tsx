@@ -115,6 +115,11 @@ export function StepHeader({
   );
 }
 
+/**
+ * Área com rótulo e controles. M14-A2 (D-45): fundo `superficie-controle` (≥1,5:1 contra o
+ * `carvao`), para a área se destacar da tela; os controles dentro dela têm o mesmo fundo e se
+ * distinguem pela borda `contorno` (≥3:1). Não use dentro de um cartão `superficie` (1,42:1).
+ */
 export function Section({
   label,
   hint,
@@ -228,7 +233,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     ...type.body,
     color: colors.text,
-    backgroundColor: colors.surface,
+    // M14-A2: o campo usa o fundo de controle (superficie-controle) com borda contorno
+    backgroundColor: colors.chipBg,
   },
   // foco: cor primária (5,42:1) e traço mais grosso — muda forma e cor
   inputFocused: { borderColor: colors.primary, borderWidth: 2.5 },
@@ -243,6 +249,11 @@ const styles = StyleSheet.create({
   stepHeader: { gap: spacing.sm },
   stepTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min },
   stepCount: { ...type.caption, color: colors.primary },
-  section: { gap: spacing.sm },
+  section: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.areaBg,
+  },
   hint: { ...type.caption, color: colors.muted },
 });

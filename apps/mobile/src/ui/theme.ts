@@ -15,11 +15,16 @@ export interface BrandColors {
   carvao: string;
   /** Cartões, folhas e blocos do perfil sobre `carvao`. */
   superficie: string;
-  /** Campos, chips neutros e blocos aninhados dentro de `superficie`. */
+  /** Campos e blocos aninhados dentro de `superficie`. */
   superficie2: string;
+  /**
+   * Fundo das áreas com controles (`Section`) e do chip não selecionado: ≥1,5:1 contra `carvao`
+   * (M14-A2, D-45). Nunca dentro de um cartão `superficie` (1,42:1).
+   */
+  superficieControle: string;
   /** Divisórias e bordas finas (nunca a única pista de estado). */
   linha: string;
-  /** Contorno de controles (campos, chips): ≥3:1 sobre carvao, superficie e superficie-2. */
+  /** Contorno de controles (campos, chips): ≥3:1 sobre carvao, superficies e superficie-controle. */
   contorno: string;
   /** Texto principal e o símbolo. */
   tinta: string;
@@ -37,6 +42,10 @@ export interface BrandColors {
   erro: string;
   /** Texto e ícones sobre fundo `brasa`. */
   sobreBrasa: string;
+  /** Fundo do chip/célula selecionado (brasa no Noite, brasa-texto no Dia; M14-A2). */
+  selecionado: string;
+  /** Texto e check sobre `selecionado`. */
+  sobreSelecionado: string;
 }
 
 export const themes: { noite: BrandColors; dia: BrandColors } = {
@@ -44,8 +53,9 @@ export const themes: { noite: BrandColors; dia: BrandColors } = {
     carvao: '#0E0C0B',
     superficie: '#1A1614',
     superficie2: '#241E1B',
+    superficieControle: '#3A312C',
     linha: '#3A312C',
-    contorno: '#8A7D73',
+    contorno: '#A09286',
     tinta: '#F6EFE6',
     tintaSuave: '#B8ADA3',
     brasa: '#F26B4B',
@@ -54,21 +64,26 @@ export const themes: { noite: BrandColors; dia: BrandColors } = {
     mare: '#3CC2B3',
     erro: '#FF7A7A',
     sobreBrasa: '#0E0C0B',
+    selecionado: '#F26B4B',
+    sobreSelecionado: '#0E0C0B',
   },
   dia: {
     carvao: '#FBF6EF',
     superficie: '#F4ECE1',
     superficie2: '#EADFD1',
+    superficieControle: '#D8C7B1',
     linha: '#D6C8B8',
-    contorno: '#857467',
+    contorno: '#6B5D52',
     tinta: '#1E1714',
-    tintaSuave: '#6B5E55',
+    tintaSuave: '#574B43',
     brasa: '#C4472A',
     brasaTexto: '#B23F24',
     dende: '#8A5700',
     mare: '#1B766E',
     erro: '#B42318',
     sobreBrasa: '#FFFFFF',
+    selecionado: '#B23F24',
+    sobreSelecionado: '#FFFFFF',
   },
 };
 
@@ -106,7 +121,10 @@ export const colors = {
   primary: palette.brasa,
   /** Texto/ícone sobre `primary`. */
   primaryText: palette.sobreBrasa,
-  /** Fundo de chip selecionado: brasa a 18% sobre `superficie`. */
+  /**
+   * Brasa a 18% sobre `superficie`: avisos e destaques suaves ("em comum", banners). Não serve mais
+   * para chip selecionado (1,29:1 contra o não selecionado, M14-30); o chip usa `chipSelectedBg`.
+   */
   primarySoft: mix(palette.brasa, palette.superficie, 0.18),
   /** Links e textos curtos em brasa. */
   link: palette.brasaTexto,
@@ -132,6 +150,14 @@ export const colors = {
   /** Contorno de controles (campos, chips): ≥3:1 contra `carvao`, `superficie` e `superficie-2`. */
   controlBorder: palette.contorno,
   skeleton: palette.superficie2,
+  /** M14-A2 (D-45): fundo das áreas com controles (`Section`): `superficie-controle`, ≥1,5:1 contra `background`. */
+  areaBg: palette.superficieControle,
+  /** Chip/célula/campo não selecionado: `superficie-controle`; sobre a área, distingue-se pela borda `controlBorder`. */
+  chipBg: palette.superficieControle,
+  /** Chip/célula selecionado: `selecionado` sólido (≥3:1 contra `chipBg`, M14-30). */
+  chipSelectedBg: palette.selecionado,
+  /** Texto e check do chip selecionado: `sobre-selecionado` (6,49:1 no tema Noite). */
+  chipSelectedText: palette.sobreSelecionado,
   /** Película sobre foto e fundo de folhas modais. */
   overlay: withAlpha(palette.carvao, 0.72),
 } as const;

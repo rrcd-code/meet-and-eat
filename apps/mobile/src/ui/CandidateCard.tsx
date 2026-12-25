@@ -17,6 +17,7 @@ import { reasonIcon } from '@/lib/profile-blocks';
 import { formatFoodIdentity } from '@/lib/food-identity-text';
 import { cardCuisineLine } from '@/lib/profile-food-rules';
 import { INTENT_ICON, isIntent } from '@/lib/profile-extras-rules';
+import { ArchetypeIcon } from './ArchetypeIcon';
 import { PlatePlaceholder } from './Illustrations';
 import { LikedMeBanner, likedMeSummary } from './LikedMeBanner';
 import { ScoreBadge } from './ScoreBadge';
@@ -262,11 +263,17 @@ export function CandidateCard({
                   </Text>
                 </View>
               ) : null}
-              {identityText ? (
+              {identity && identityText ? (
                 // M13-A2: sem numberOfLines (quebra linha com fonte grande); sem foco próprio:
                 // o cartão é um nó acessível único e o texto a11y entra no summary
                 <View style={styles.metaRow} testID="card-food-identity">
-                  <Ionicons name="sparkles-outline" size={16} color={palette.tinta} />
+                  {/* M14-A2 (D-46): ícone do arquétipo em tinta (mesma cor do texto sobre a foto) */}
+                  <ArchetypeIcon
+                    archetype={identity.archetype}
+                    size={18}
+                    color={palette.tinta}
+                    accent={palette.tinta}
+                  />
                   <Text style={[styles.meta, styles.identity]}>{identityText}</Text>
                 </View>
               ) : null}

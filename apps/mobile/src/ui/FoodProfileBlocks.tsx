@@ -182,8 +182,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
+    // M14-A2 (D-45): borda visível (contorno ≥3:1 contra superficie-2 e contra o bloco superficie)
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
   },
   // "em comum": borda brasa e texto tinta (docs/BRAND, componentes do app)
   tagCommon: { backgroundColor: colors.primarySoft, borderColor: colors.brand, borderWidth: 1.5 },

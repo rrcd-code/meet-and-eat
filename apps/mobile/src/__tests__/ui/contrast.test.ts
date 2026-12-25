@@ -1,4 +1,6 @@
-import { colors, mix, themes, type BrandColors } from '@/ui/theme';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { colors, mix, palette, themes, type BrandColors } from '@/ui/theme';
 
 /** Luminância relativa e razão de contraste (WCAG 2.1). */
 function luminance(hex: string): number {
@@ -29,7 +31,13 @@ describe('Contraste dos pares usados no app — tema Noite (M12-A, D-35)', () =>
     ['botão secundário/ghost em brasa no fundo', colors.primary, colors.background],
     ['brasa como texto no cartão', colors.primary, colors.surface],
     ['link (brasa-texto) no cartão', colors.link, colors.surface],
-    ['chip selecionado (brasa sobre brasa 18%)', colors.primary, colors.primarySoft],
+    ['destaque em brasa sobre brasa 18% (avisos)', colors.primary, colors.primarySoft],
+    [
+      'chip selecionado (sobre-brasa em brasa sólido, M14-A2)',
+      colors.chipSelectedText,
+      colors.chipSelectedBg,
+    ],
+    ['chip não selecionado (tinta em superficie-2, M14-A2)', colors.text, colors.chipBg],
     ['chip "em comum" (tinta sobre brasa 18%)', colors.text, colors.primarySoft],
     ['selo de afinidade (maré sobre maré 20%)', colors.success, colors.successSoft],
     ['texto sobre maré', colors.successText, colors.success],
@@ -78,7 +86,114 @@ describe.each(Object.entries(themes))('Pares da marca — tema %s', (_id, t: Bra
     ['contorno/carvao', t.contorno, t.carvao],
     ['contorno/superficie', t.contorno, t.superficie],
     ['contorno/superficie-2', t.contorno, t.superficie2],
+    ['contorno/superficie-controle', t.contorno, t.superficieControle],
   ])('%s ≥ 3:1 (elemento não textual)', (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// M14-A2 (D-45 §6.2, D-46 M14-37): tokens de contraste lendo docs/BRAND/tokens.json nos temas
+// Noite (dark) e Dia (light). Critérios M14-29 a M14-32 e M14-37. Alvos (QA68-9b): área/fundo
+// ≥1,5 (distinção visual, não WCAG); borda de controle ≥3 (1.4.11); selecionado × não
+// selecionado ≥3; texto ≥4,5 (1.4.3).
+// ---------------------------------------------------------------------------------------------
+type TokenFile = { color: { tokens: { name: string; value: { dark: string; light: string } }[] } };
+const tokenFile = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../../../docs/BRAND/tokens.json'), 'utf8'),
+) as TokenFile;
+const tok = (name: string, theme: 'dark' | 'light'): string => {
+  const t = tokenFile.color.tokens.find((x) => x.name === name);
+  if (!t) throw new Error(`token ${name} ausente em tokens.json`);
+  return t.value[theme];
+};
+const AREA = 1.5;
+
+describe('M14-29 — tokens da §6.2 e papéis do app', () => {
+  it.each([
+    ['superficie-controle', '#3A312C', '#D8C7B1'],
+    ['contorno', '#A09286', '#6B5D52'],
+    ['tinta-suave', '#B8ADA3', '#574B43'],
+    ['selecionado', '#F26B4B', '#B23F24'],
+    ['sobre-selecionado', '#0E0C0B', '#FFFFFF'],
+  ])('%s = %s (Noite) / %s (Dia)', (name, dark, light) => {
+    expect(tok(name, 'dark')).toBe(dark);
+    expect(tok(name, 'light')).toBe(light);
+  });
+
+  it('fundo selecionado = brasa no Noite e brasa-texto no Dia', () => {
+    expect(tok('selecionado', 'dark')).toBe(tok('brasa', 'dark'));
+    expect(tok('selecionado', 'light')).toBe(tok('brasa-texto', 'light'));
+  });
+
+  it.each([
+    ['fundo da área (Section)', colors.areaBg, 'superficie-controle'],
+    ['fundo do chip/campo/célula', colors.chipBg, 'superficie-controle'],
+    ['borda do chip/campo/célula', colors.controlBorder, 'contorno'],
+    ['fundo do selecionado', colors.chipSelectedBg, 'selecionado'],
+    ['texto/check do selecionado', colors.chipSelectedText, 'sobre-selecionado'],
+    ['dica da área', colors.muted, 'tinta-suave'],
+    ['ícone da identidade (traço)', colors.text, 'tinta'],
+    ['ícone da identidade (destaque)', colors.brand, 'brasa'],
+  ])('%s usa %s (tema Noite)', (_n, value, name) => {
+    expect(value).toBe(tok(name, 'dark'));
+  });
+});
+
+describe.each([
+  ['Noite', 'dark'],
+  ['Dia', 'light'],
+] as const)('M14-30 — tabela de razões da §6.2 — tema %s', (_label, theme) => {
+  const t = (name: string) => tok(name, theme);
+
+  it.each([
+    ['superficie-controle', 'carvao', AREA],
+    ['tinta', 'superficie-controle', TEXT_AA],
+    ['tinta-suave', 'superficie-controle', TEXT_AA],
+    ['contorno', 'superficie-controle', NON_TEXT],
+    ['contorno', 'carvao', NON_TEXT],
+    ['selecionado', 'superficie-controle', NON_TEXT],
+    ['sobre-selecionado', 'selecionado', TEXT_AA],
+    ['selecionado', 'carvao', NON_TEXT],
+  ] as const)('%s / %s ≥ %s:1', (fg, bg, target) => {
+    expect(ratio(t(fg), t(bg))).toBeGreaterThanOrEqual(target);
+  });
+
+  // M14-32: demais pares de texto e borda que passam a existir com os tokens novos
+  it.each([
+    ['tinta-suave', 'carvao', TEXT_AA],
+    ['tinta-suave', 'superficie', TEXT_AA],
+    ['tinta-suave', 'superficie-2', TEXT_AA],
+    ['contorno', 'superficie', NON_TEXT],
+    ['contorno', 'superficie-2', NON_TEXT],
+    // M14-37: ícone da identidade (decorativo, mesmo assim ≥3:1)
+    ['tinta', 'superficie', NON_TEXT],
+    ['tinta', 'superficie-2', NON_TEXT],
+    ['brasa', 'superficie', NON_TEXT],
+    ['brasa', 'superficie-2', NON_TEXT],
+  ] as const)('%s / %s ≥ %s:1', (fg, bg, target) => {
+    expect(ratio(t(fg), t(bg))).toBeGreaterThanOrEqual(target);
+  });
+
+  it('limite conhecido: área de controles dentro de cartão superficie fica < 1,5 (por isso é proibida)', () => {
+    expect(ratio(t('superficie-controle'), t('superficie'))).toBeLessThan(AREA);
+    expect(ratio(t('contorno'), t('superficie-controle'))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});
+
+describe('M14-A2 — valores medidos citados no PR (tema Noite)', () => {
+  it('texto do chip selecionado ≈ 6,49:1', () => {
+    expect(ratio(colors.chipSelectedText, colors.chipSelectedBg)).toBeCloseTo(6.49, 2);
+  });
+  it('selecionado contra não selecionado: era 1,29:1 (brasa 18% × superficie), agora ≈ 4,22:1', () => {
+    expect(ratio(colors.primarySoft, colors.surface)).toBeLessThan(1.5);
+    expect(ratio(colors.chipSelectedBg, colors.chipBg)).toBeCloseTo(4.22, 2);
+  });
+  it('área contra a tela: era ~1,09:1 (superficie), agora ≈ 1,54:1', () => {
+    expect(ratio(colors.surface, colors.background)).toBeLessThan(1.1);
+    expect(ratio(colors.areaBg, colors.background)).toBeCloseTo(1.54, 2);
+  });
+  it('ícone do cartão em tinta sobre o pior caso da película da foto ≥ 3:1', () => {
+    expect(ratio(palette.tinta, mix('#0E0C0B', '#FFFFFF', 0.72))).toBeGreaterThanOrEqual(NON_TEXT);
   });
 });

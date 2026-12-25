@@ -517,9 +517,9 @@ describe('Edição: disponibilidade e raio (destino do "Ampliar raio")', () => {
     });
     await render(<EditAvailabilityScreen />);
     await screen.findByLabelText('20 km');
-    // sexta (índice 5) à noite: o 6º grupo de "Noite"
+    // sexta (índice 5) à noite; M14-A2 (M14-26): nome da célula da grade "Sexta, noite"
     await act(async () => {
-      fireEvent.press(screen.getAllByLabelText('Noite')[5]!);
+      fireEvent.press(screen.getByRole('checkbox', { name: 'Sexta, noite' }));
     });
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
     expect(screen.getByText('Marque pelo menos um horário para salvar.')).toBeTruthy();

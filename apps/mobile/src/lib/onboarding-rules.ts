@@ -41,6 +41,22 @@ export const PERIOD_LABEL: Record<Period, string> = {
 };
 export const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
 
+/** Nome do dia por extenso, no mesmo índice de `WEEKDAY_SHORT` (nome acessível da grade, M14-26). */
+export const WEEKDAY_LONG = [
+  'Domingo',
+  'Segunda',
+  'Terça',
+  'Quarta',
+  'Quinta',
+  'Sexta',
+  'Sábado',
+] as const;
+
+/** Nome acessível de uma célula da grade de horários: "Segunda, manhã" (M14-26). */
+export function slotA11yLabel({ weekday, period }: Slot): string {
+  return `${WEEKDAY_LONG[weekday]}, ${PERIOD_LABEL[period].toLowerCase()}`;
+}
+
 /** Liga/desliga um item respeitando um limite máximo (não adiciona além do limite). */
 export function toggleWithLimit<T>(list: readonly T[], item: T, max: number): T[] {
   if (list.includes(item)) return list.filter((x) => x !== item);
