@@ -1,0 +1,110 @@
+-- Verificações depois de aplicar o M14-B sobre pre_m14b_fixture.psql (falha com exceção se algo não bater).
+\set ON_ERROR_STOP 1
+begin;
+do $$
+declare
+  r record;
+  n int;
+begin
+  -- colunas antigas removidas (D-49 Q4: build antigo recebe erro, não grava pela metade)
+  if exists (select 1 from information_schema.columns where table_schema = 'public'
+             and ((table_name = 'food_profiles' and column_name = 'price_range')
+                  or (table_name = 'profile_details' and column_name = 'has_children'))) then
+    raise exception 'upgrade M14-B: coluna antiga ainda existe';
+  end if;
+
+  -- M14-11a: price_ranges = {valor antigo}; sem faixa continua nula; updated_at intacto
+  select count(*) into n from public.food_profiles f
+    where f.profile_id::text like 'e1b00000%'
+      and f.price_ranges is not distinct from (case when right(f.profile_id::text, 3)::int < 105
+        then array[right(f.profile_id::text, 3)::int - 100]::smallint[] end);
+  if n <> 5 then
+    raise exception 'upgrade M14-B: backfill de price_ranges inesperado (% de 5)', n;
+  end if;
+
+  -- M14-20 e M14-23: as 15 combinações × 4 variantes de oculto
+  for r in
+    select l.*, e.novo, e.revisao, d.children_plans, d.children_review, d.hidden_fields
+    from upgrade_m14b.linha l
+    join upgrade_m14b.esperado e on e.hc is not distinct from l.hc and e.cp is not distinct from l.cp
+    join public.profile_details d on d.profile_id = l.id
+  loop
+    if r.children_plans is distinct from r.novo or r.children_review is distinct from r.revisao then
+      raise exception 'upgrade M14-B: conversão errada para (%, %, %): %/% em vez de %/%', r.hc, r.cp, r.variante,
+        r.children_plans, r.children_review, r.novo, r.revisao;
+    end if;
+    -- R-F5: oculto se has_children OU children_plans estava oculto; has_children sai; o resto fica
+    if r.hidden_fields is distinct from (case when r.variante = '4_nenhum' then '{height_cm}'::text[]
+                                            else '{children_plans,height_cm}'::text[] end) then
+      raise exception 'upgrade M14-B: oculto errado para (%, %, %): %', r.hc, r.cp, r.variante, r.hidden_fields;
+    end if;
+  end loop;
+  if (select count(*) from upgrade_m14b.linha l join public.profile_details d on d.profile_id = l.id) <> 60 then
+    raise exception 'upgrade M14-B: faltam linhas de detalhes';
+  end if;
+  if exists (select 1 from public.profile_details where children_plans in ('aberto', 'ainda_nao_sei')
+             or 'has_children' = any (hidden_fields)) then
+    raise exception 'upgrade M14-B: sobrou valor antigo';
+  end if;
+  if exists (select 1 from public.profile_details d where d.profile_id::text like 'e1b00000%' and d.drinking <> 'as_vezes') then
+    raise exception 'upgrade M14-B: outros detalhes alterados';
+  end if;
+  if exists (select 1 from upgrade_m14b.antes a
+             where a.updated_at <> coalesce((select updated_at from public.profile_details where profile_id = a.id),
+                                             (select updated_at from public.food_profiles where profile_id = a.id))) then
+    raise exception 'upgrade M14-B: a migração mexeu em updated_at';
+  end if;
+
+  -- M14-24c: cópia de denúncia antiga intacta
+  if exists (select 1 from upgrade_m14b.evidencia v left join public.report_evidence e on e.id = v.id
+             where e.id is null or md5(e.snapshot::text || e.kind || e.created_at::text) <> v.hash) then
+    raise exception 'upgrade M14-B: report_evidence foi reescrito';
+  end if;
+
+  -- (sim, aberto, nenhum oculto) = tinha_sim: o plano some para terceiros até a confirmação
+  select id into r from upgrade_m14b.linha where hc = 'sim' and cp = 'aberto' and variante = '4_nenhum';
+  if private.profile_public_card(r.id)->'details' ? 'children_plans' then
+    raise exception 'upgrade M14-B: plano com tinha_sim visível para terceiros';
+  end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', r.id, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if public.get_my_profile_extras()->>'children_review' is distinct from 'tinha_sim' then
+    raise exception 'upgrade M14-B: a pessoa não vê o próprio aviso de revisão';
+  end if;
+  perform public.confirm_children_plans('tenho_quero_mais');
+  if public.get_my_profile_extras()->>'children_review' is not null then
+    raise exception 'upgrade M14-B: a confirmação não zerou a revisão';
+  end if;
+  -- build antigo: gravar a chave has_children é recusado com erro claro
+  begin
+    perform public.set_profile_details('{"has_children": "sim"}');
+    raise exception 'upgrade M14-B: set_profile_details aceitou has_children';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'invalid_option' then raise; end if;
+  end;
+  execute 'reset role';
+  if (private.profile_public_card(r.id)->'details'->>'children_plans') is distinct from 'tenho_quero_mais' then
+    raise exception 'upgrade M14-B: plano confirmado não aparece';
+  end if;
+
+  -- conta antiga com faixa: a troca rápida e o bloco food funcionam com os dados migrados
+  perform set_config('request.jwt.claims', '{"sub":"e1b00000-0000-4000-8000-000000000102","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  if public.set_my_price_ranges('{3,2}') <> '{2,3}'::smallint[] then
+    raise exception 'upgrade M14-B: set_my_price_ranges inesperado';
+  end if;
+  begin
+    execute 'update public.food_profiles set price_range = 1 where profile_id = auth.uid()';
+    raise exception 'upgrade M14-B: gravação em price_range aceita';
+  exception when undefined_column then null;
+  end;
+  execute 'reset role';
+  if private.profile_food_block('e1b00000-0000-4000-8000-000000000102', 'e1b00000-0000-4000-8000-000000000102')->'price_ranges'
+     is distinct from '[2, 3]'::jsonb then
+    raise exception 'upgrade M14-B: bloco food sem price_ranges';
+  end if;
+  raise notice 'upgrade M14-B: ok';
+end;
+$$;
+rollback;
+drop schema upgrade_m14b cascade;

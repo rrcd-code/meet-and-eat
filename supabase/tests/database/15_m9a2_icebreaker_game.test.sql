@@ -33,8 +33,8 @@ update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat
   gender = 'mulher', seeking = '{homem}' where profile_id::text like 'b1000000%';
 update public.profile_private set gender = 'homem', seeking = '{mulher}' where profile_id in ('b1000000-0000-4000-8000-00000000000b', 'b1000000-0000-4000-8000-0000000000b2', 'b1000000-0000-4000-8000-00000000000c', 'b1000000-0000-4000-8000-00000000000d', 'b1000000-0000-4000-8000-000000000003');
 update public.profile_private set lat_rounded = -7.10, lng_rounded = -34.84 where profile_id in ('b1000000-0000-4000-8000-000000000006', 'b1000000-0000-4000-8000-000000000005');
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'namoro_serio' from public.profiles where id::text like 'b1000000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', '{2}', 'namoro_serio' from public.profiles where id::text like 'b1000000%';
 update public.food_profiles set relationship_intent = 'amizade' where profile_id = 'b1000000-0000-4000-8000-00000000000f';
 insert into public.availability (profile_id, weekday, period) select id, 5, 'noite' from public.profiles where id::text like 'b1000000%';
 insert into public.blocks (blocker_id, blocked_id) values ('b1000000-0000-4000-8000-00000000000b', 'b1000000-0000-4000-8000-000000000008');

@@ -14,8 +14,8 @@ insert into auth.users (id, email) values
   ('50000000-0000-4000-8000-000000000009', 'z@example.test');
 update public.profiles set status = 'active' where id::text like '50000000%';
 update public.profiles set platform_role = 'admin' where id = '50000000-0000-4000-8000-000000000009';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{japonesa,nordestina,pizza}', '{boteco}', 2, 'casual' from public.profiles where id::text like '50000000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{japonesa,nordestina,pizza}', '{boteco}', '{2}', 'casual' from public.profiles where id::text like '50000000%';
 insert into storage.objects (bucket_id, name) values ('profile-photos', '50000000-0000-4000-8000-00000000000a/a.jpg');
 insert into public.profile_photos (profile_id, path, position) values ('50000000-0000-4000-8000-00000000000a', '50000000-0000-4000-8000-00000000000a/a.jpg', 0);
 insert into public.availability (profile_id, weekday, period) values ('50000000-0000-4000-8000-00000000000a', 5, 'noite');

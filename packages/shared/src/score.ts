@@ -1,5 +1,6 @@
 import type {
   MatchProfile,
+  PriceRange,
   RelationshipIntent,
   ScoreComponent,
   ScoreReason,
@@ -80,6 +81,17 @@ export function distanceFactor(distanceKm: number, radiusA: number, radiusB: num
   return 1 - (bucket - 3) / Math.max(limit, 3);
 }
 
+/**
+ * Componente de preço (M14-B): 1 com faixa em comum; sem faixa em comum, 1 − (menor distância entre as faixas) / 3.
+ * Lista vazia de qualquer lado = 0, como o servidor com faixa nula.
+ */
+export function priceFactor(a: readonly PriceRange[], b: readonly PriceRange[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  let best = 3;
+  for (const x of a) for (const y of b) best = Math.min(best, Math.abs(x - y));
+  return 1 - best / 3;
+}
+
 function validateWeights(weights: ScoreWeights): void {
   const values = Object.values(weights);
   if (values.some((w) => !Number.isFinite(w) || w < 0)) {
@@ -123,12 +135,18 @@ export function computeScore(
             new Set(a.availability.map(slotKey)).size,
             new Set(b.availability.map(slotKey)).size,
           ),
-    preco: 1 - Math.abs(a.priceRange - b.priceRange) / 3,
+    preco: priceFactor(a.priceRanges, b.priceRanges),
     distancia: distanceFactor(distanceKm, a.radiusKm, b.radiusKm),
   };
 
-  const totalWeight = Object.values(weights).reduce((sum, w) => sum + w, 0);
-  const weighted = (Object.keys(components) as ScoreComponent[]).map((key) => ({
+  // R-P5 (D-49): a faixa só conta quando as duas pessoas a mostram; senão `preco` sai do numerador e do denominador
+  const pricePair = a.priceVisible && b.priceVisible;
+  const keys = (Object.keys(components) as ScoreComponent[]).filter(
+    (k) => k !== 'preco' || pricePair,
+  );
+  // pesos só de preço com a faixa fora do par: score 0, sem divisão por zero (igual ao servidor)
+  const totalWeight = keys.reduce((sum, k) => sum + weights[k], 0) || 1;
+  const weighted = keys.map((key) => ({
     key,
     points: (components[key] * weights[key] * 100) / totalWeight,
   }));
@@ -147,7 +165,10 @@ export function computeScore(
       slots[0] !== undefined
         ? `Ambos livres ${WEEKDAY_LABEL[slots[0].weekday]} ${PERIOD_LABEL[slots[0].period]}`
         : null,
-    preco: a.priceRange === b.priceRange ? 'Mesma faixa de preço' : null,
+    preco:
+      commonItems(a.priceRanges.map(String), b.priceRanges.map(String)).length > 0
+        ? 'Faixa de preço em comum'
+        : null,
     distancia: components.distancia >= 0.5 ? 'Vocês estão perto' : null,
   };
 

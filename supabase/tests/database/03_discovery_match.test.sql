@@ -36,16 +36,20 @@ update public.profile_private set lat_rounded = -7.10, lng_rounded = -34.84 wher
 update public.profile_private set radius_km = 20 where profile_id = '30000000-0000-4000-8000-00000000000f';
 update public.profiles set last_active_at = now() - interval '40 days' where id = '30000000-0000-4000-8000-00000000000c';
 
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'namoro_serio'
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', '{2}', 'namoro_serio'
 from public.profiles where id::text like '30000000%';
 update public.food_profiles set relationship_intent = 'ainda_descobrindo' where profile_id = '30000000-0000-4000-8000-000000000007';
 update public.food_profiles set cuisines = '{italiana,japonesa}', outing_styles = '{boteco,jantar_romantico}',
-  price_range = 3, relationship_intent = 'ainda_descobrindo'
+  price_ranges = '{3}', relationship_intent = 'ainda_descobrindo'
   where profile_id = '30000000-0000-4000-8000-00000000000f';
 
 insert into public.availability (profile_id, weekday, period)
 select id, 5, 'noite' from public.profiles where id::text like '30000000%';
+-- M14-B (R-P5): A e o perfil 7 mostram a faixa, para o preço contar no par do arredondamento (GK-1)
+insert into public.profile_food_visibility (profile_id, visible_fields) values
+  ('30000000-0000-4000-8000-00000000000a', '{price_range}'), ('30000000-0000-4000-8000-000000000007', '{price_range}')
+on conflict (profile_id) do update set visible_fields = excluded.visible_fields;
 insert into public.availability (profile_id, weekday, period) values ('30000000-0000-4000-8000-00000000000f', 6, 'tarde');
 
 insert into storage.objects (bucket_id, name) values ('profile-photos', '30000000-0000-4000-8000-00000000000a/a.jpg');

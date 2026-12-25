@@ -7,7 +7,7 @@ import {
   commonFirst,
   itemA11yLabel,
   NO_COMMON_SLOT,
-  priceText,
+  priceListText,
   slotText,
 } from '@/lib/profile-food-rules';
 import { colors, radii, spacing, type } from './theme';
@@ -90,8 +90,8 @@ export function foodBlocks(food: ProfileFood, preview: boolean): ReactNode[] {
       </Block>,
     );
   }
-  if ((food.outing_styles && food.outing_styles.length > 0) || food.price_range !== undefined) {
-    const price = food.price_range !== undefined ? priceText(food.price_range) : null;
+  const price = priceListText(food.price_ranges ?? []);
+  if ((food.outing_styles && food.outing_styles.length > 0) || price) {
     out.push(
       <Block key="food-style" testID="food-style" title="Jeito de sair" icon="sparkles-outline">
         {food.outing_styles && food.outing_styles.length > 0 ? (

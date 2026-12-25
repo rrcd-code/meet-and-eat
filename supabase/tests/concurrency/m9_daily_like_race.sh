@@ -27,8 +27,8 @@ insert into public.consents (profile_id, type, version) select id, 'genero_prefe
 update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat_rounded = -5.80, lng_rounded = -35.20,
   gender = 'homem', seeking = '{mulher}' where profile_id::text like 'e9_00000%';
 update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = '$L';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-  select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', 2, 'namoro_serio' from public.profiles where id::text like 'e9_00000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+  select id, '{frutos_do_mar,japonesa,nordestina}', '{jantar_romantico}', '{2}', 'namoro_serio' from public.profiles where id::text like 'e9_00000%';
 insert into public.availability (profile_id, weekday, period) select id, 5, 'noite' from public.profiles where id::text like 'e9_00000%';
 SQL
 

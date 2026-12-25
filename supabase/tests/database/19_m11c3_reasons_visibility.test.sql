@@ -30,14 +30,14 @@ select id, 'genero_preferencia', 'v1' from public.profiles where id::text like '
 update public.profile_private set birth_date = '1995-01-01', radius_km = 10, lat_rounded = -8.12, lng_rounded = -34.90,
   gender = 'homem', seeking = '{mulher}' where profile_id::text like 'c3100000%';
 update public.profile_private set gender = 'mulher', seeking = '{homem}' where profile_id = 'c3100000-0000-4000-8000-00000000000a';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent) values
-  ('c3100000-0000-4000-8000-00000000000a', '{japonesa}', '{boteco,cafe}', 2, 'namoro_serio'),
-  ('c3100000-0000-4000-8000-0000000000b1', '{japonesa}', '{brunch}', 4, 'casual'),
-  ('c3100000-0000-4000-8000-0000000000b2', '{pizza}', '{boteco,cafe}', 4, 'casual'),
-  ('c3100000-0000-4000-8000-0000000000b3', '{pizza}', '{brunch}', 4, 'casual'),
-  ('c3100000-0000-4000-8000-0000000000b4', '{pizza}', '{brunch}', 2, 'casual'),
-  ('c3100000-0000-4000-8000-0000000000b5', '{pizza}', '{brunch}', 4, 'casual'),
-  ('c3100000-0000-4000-8000-000000000011', '{japonesa}', '{boteco}', 2, 'namoro_serio');
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent) values
+  ('c3100000-0000-4000-8000-00000000000a', '{japonesa}', '{boteco,cafe}', '{2}', 'namoro_serio'),
+  ('c3100000-0000-4000-8000-0000000000b1', '{japonesa}', '{brunch}', '{4}', 'casual'),
+  ('c3100000-0000-4000-8000-0000000000b2', '{pizza}', '{boteco,cafe}', '{4}', 'casual'),
+  ('c3100000-0000-4000-8000-0000000000b3', '{pizza}', '{brunch}', '{4}', 'casual'),
+  ('c3100000-0000-4000-8000-0000000000b4', '{pizza}', '{brunch}', '{2}', 'casual'),
+  ('c3100000-0000-4000-8000-0000000000b5', '{pizza}', '{brunch}', '{4}', 'casual'),
+  ('c3100000-0000-4000-8000-000000000011', '{japonesa}', '{boteco}', '{2}', 'namoro_serio');
 insert into public.availability (profile_id, weekday, period) values
   ('c3100000-0000-4000-8000-00000000000a', 5, 'noite'),
   ('c3100000-0000-4000-8000-0000000000b1', 1, 'manha'), ('c3100000-0000-4000-8000-0000000000b2', 1, 'manha'),
@@ -123,8 +123,10 @@ select ok((select not (reasons::text ~ 'estilo|boteco') from public.get_discover
 select ok((select not (reasons::text ~ 'Ambos livres|sexta') and not has_common_slot and not (food ? 'common_slots')
            from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b3'),
   'D-30: B3 ocultou a agenda: some o motivo, o selo has_common_slot e a chave do bloco');
-select ok((select reasons ? 'Mesma faixa de preço' from public.get_discovery_feed(50)
-           where profile_id = 'c3100000-0000-4000-8000-0000000000b4'), 'B4 ligou o preço: o motivo aparece');
+-- M14-B (R-P5, D-49): a faixa só conta quando as DUAS pessoas mostram; A não mostra (padrão de conta nova)
+select ok((select not (reasons::text ~ 'faixa de preço') from public.get_discovery_feed(50)
+           where profile_id = 'c3100000-0000-4000-8000-0000000000b4'),
+  'R-P5: B4 ligou o preço, mas A não mostra a faixa: sem motivo de preço');
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-0000000000b5'),
   '["Vocês estão perto"]'::jsonb,
   'B5 ocultou favoritos: os motivos seguem iguais (o favorito já não entrava no feed)');
@@ -142,9 +144,9 @@ select ok((select not (reasons::text ~ 'favorito') from public.get_discovery_fee
 
 -- ---------------------------------------------------------------- regra do dono (M11C3-01)
 select is(public.set_food_visibility('{}'), '{}'::text[], 'A oculta tudo');
-select ok((select reasons ? 'Mesma faixa de preço' from public.get_discovery_feed(50)
+select ok((select not (reasons::text ~ 'faixa de preço') from public.get_discovery_feed(50)
            where profile_id = 'c3100000-0000-4000-8000-0000000000b4'),
-  'M11C3-01: o motivo sobre B4 segue para A (vale o controle de B4, igual ao bloco food)');
+  'M11C3-01 + R-P5 (M14-B): no preço vale o controle dos dois; A oculta, o motivo sobre B4 não aparece');
 select set_config('request.jwt.claims', '{"sub":"c3100000-0000-4000-8000-0000000000b4","role":"authenticated"}', true);
 select is((select reasons from public.get_discovery_feed(50) where profile_id = 'c3100000-0000-4000-8000-00000000000a'),
   '["Vocês estão perto"]'::jsonb, 'quem ocultou não aparece no motivo do outro: B4 não vê preço nem agenda de A');

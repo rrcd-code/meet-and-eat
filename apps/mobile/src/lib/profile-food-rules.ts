@@ -29,6 +29,22 @@ export function priceText(p: 1 | 2 | 3 | 4): { text: string; a11y: string } {
   };
 }
 
+/**
+ * M14-B (compilação com o bloco `price_ranges`): uma faixa = `priceText`; várias = "$ · econômico, $$ · moderado"
+ * (§13 do M14). Texto final e leitor de tela da lista ficam para o M14-A.
+ */
+export function priceListText(
+  list: readonly (1 | 2 | 3 | 4)[],
+): { text: string; a11y: string } | null {
+  const first = list[0];
+  if (first === undefined) return null;
+  if (list.length === 1) return priceText(first);
+  return {
+    text: list.map((p) => priceText(p).text).join(', '),
+    a11y: `Faixas de preço: ${list.map((p) => PRICE_NAME[p]).join(' e ')}`,
+  };
+}
+
 const WEEKDAY_ABBR = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'] as const;
 const WEEKDAY_FULL = [
   'domingo',
@@ -87,7 +103,7 @@ export function hasFoodContent(food: ProfileFood | null | undefined, preview = f
   return (
     (food.cuisines?.length ?? 0) > 0 ||
     (food.outing_styles?.length ?? 0) > 0 ||
-    food.price_range !== undefined ||
+    (food.price_ranges?.length ?? 0) > 0 ||
     (!preview && food.common_slots !== undefined) ||
     (food.common_favorites?.length ?? 0) > 0
   );

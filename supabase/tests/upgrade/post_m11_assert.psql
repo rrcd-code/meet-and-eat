@@ -37,7 +37,8 @@ begin
   execute 'set local role authenticated';
   v := public.get_profile_card('9a000000-0000-4000-8000-000000000002')->'food';
   if v->'cuisines' <> '[{"key":"japonesa","label":"Japonesa","common":true}]'::jsonb
-     or (v->>'price_range')::int <> 2
+     -- M14-B: o bloco food devolve a lista price_ranges (backfill array[price_range])
+     or v->'price_ranges' is distinct from '[2]'::jsonb
      or v->'common_slots' <> '[{"weekday":5,"period":"noite"}]'::jsonb
      or v->'common_favorites'->0->>'restaurant_id' <> '9b000000-0000-4000-8000-000000000001' then
     raise exception 'upgrade M11: bloco food depois de ligar inesperado %', v;

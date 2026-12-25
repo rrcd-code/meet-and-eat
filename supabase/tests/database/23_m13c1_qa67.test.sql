@@ -22,8 +22,8 @@ update public.profiles set status = 'active', display_name = 'Pessoa QA67', bio 
   where id::text like 'd2300000%';
 update public.profiles set bio_hidden_at = null where id::text like 'd2300000%';
 update public.profiles set platform_role = 'admin' where id = 'd2300000-0000-4000-8000-000000000021';
-insert into public.food_profiles (profile_id, cuisines, outing_styles, price_range, relationship_intent)
-select id, '{japonesa}', '{boteco}', 2, 'namoro_serio' from public.profiles where id::text like 'd2300000%';
+insert into public.food_profiles (profile_id, cuisines, outing_styles, price_ranges, relationship_intent)
+select id, '{japonesa}', '{boteco}', '{2}', 'namoro_serio' from public.profiles where id::text like 'd2300000%';
 insert into public.profile_details (profile_id, profession)
 select ('d2300000-0000-4000-8000-0000000000' || n)::uuid, 'PROFISSAO-' || n from unnest(array['01', '02', '03', '04']) n;
 insert into public.profile_prompt_answers (profile_id, prompt_key, position, kind, answer_text)

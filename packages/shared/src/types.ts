@@ -15,10 +15,18 @@ export interface MatchProfile {
   favoriteRestaurantIds: string[];
   intent: RelationshipIntent;
   availability: Slot[];
-  /** Faixa de preço de 1 (econômico) a 4 (alto). */
-  priceRange: 1 | 2 | 3 | 4;
+  /** Faixas de preço escolhidas (1 a 4 valores distintos de 1 = econômico a 4 = especial; M14-B, R-P1). */
+  priceRanges: readonly PriceRange[];
+  /**
+   * A pessoa deixou a faixa visível no perfil (`price_range` em visible_fields). A faixa só entra no score quando
+   * as DUAS pessoas mostram (R-P5, D-49); senão o componente `preco` sai do cálculo (renormalização).
+   */
+  priceVisible: boolean;
   radiusKm: number;
 }
+
+/** Faixa de preço: 1 ("$") a 4 ("$$$$"). */
+export type PriceRange = 1 | 2 | 3 | 4;
 
 export type ScoreComponent =
   'gastronomia' | 'estilo_saida' | 'intencao' | 'disponibilidade' | 'preco' | 'distancia';
@@ -80,8 +88,11 @@ export interface ProfileFood {
    */
   cuisines?: FoodCatalogItem[] | null;
   outing_styles?: FoodCatalogItem[] | null;
-  /** 1 a 4 ("$" a "$$$$"); desligado por padrão (D-26). */
-  price_range?: 1 | 2 | 3 | 4;
+  /**
+   * Faixas de preço da pessoa, ordenadas (1 a 4 valores de "$" a "$$$$"; M14-B). Desligado por padrão (D-26): a
+   * chave de visibilidade continua `price_range`, mas o bloco traz a lista `price_ranges`.
+   */
+  price_ranges?: PriceRange[];
   /** Lista vazia = "Sem horário em comum ainda" (US-84). */
   common_slots?: Slot[];
   common_favorites?: CommonFavorite[];
