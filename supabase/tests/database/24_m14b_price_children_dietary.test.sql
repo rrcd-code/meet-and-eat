@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(138);
+select plan(139);
 
 create function pg_temp.login(p_uid text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
@@ -397,8 +397,11 @@ select ok(not (private.profile_public_card('e1400000-0000-4000-8000-000000000002
 select ok(private.profile_public_card('e1400000-0000-4000-8000-000000000002')::text !~ 'children_review|tinha_',
   'M14-24a: o cartão nunca leva children_review');
 update public.profile_details set children_review = 'sem_resposta_filhos' where profile_id = 'e1400000-0000-4000-8000-000000000002';
+select ok(not (private.profile_public_card('e1400000-0000-4000-8000-000000000002')->'details' ? 'children_plans'),
+  'D-50: com sem_resposta_filhos o plano também fica oculto para terceiros até a confirmação');
+update public.profile_details set children_review = 'tinha_nao' where profile_id = 'e1400000-0000-4000-8000-000000000002';
 select is(private.profile_public_card('e1400000-0000-4000-8000-000000000002')->'details'->>'children_plans', 'tenho_quero_mais',
-  'M14-24a: só tinha_sim oculta; sem_resposta_filhos mostra o valor');
+  'D-50: tinha_nao não oculta o plano (só tinha_sim e sem_resposta_filhos)');
 update public.profile_details set children_review = 'tinha_sim' where profile_id = 'e1400000-0000-4000-8000-000000000002';
 set local role authenticated;
 select pg_temp.login('e1400000-0000-4000-8000-000000000001');

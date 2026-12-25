@@ -61,6 +61,22 @@ begin
     raise exception 'upgrade M14-B: report_evidence foi reescrito';
   end if;
 
+  -- D-50 e QA68-R4: com tinha_sim ou sem_resposta_filhos o plano não aparece para terceiros; sem revisão (e não
+  -- oculto) aparece. Vale para todas as 60 linhas.
+  for r in
+    select l.*, d.children_plans, d.children_review, private.profile_public_card(l.id)->'details' as card
+    from upgrade_m14b.linha l join public.profile_details d on d.profile_id = l.id
+  loop
+    if (r.children_review in ('tinha_sim', 'sem_resposta_filhos') or 'children_plans' = any (r.hidden))
+       and r.card ? 'children_plans' then
+      raise exception 'upgrade M14-B: plano visível para terceiros em (%, %, %)', r.hc, r.cp, r.variante;
+    end if;
+    if r.children_review is null and r.children_plans is not null and r.variante = '4_nenhum'
+       and r.card->>'children_plans' is distinct from r.children_plans then
+      raise exception 'upgrade M14-B: plano sem revisão não aparece em (%, %)', r.hc, r.cp;
+    end if;
+  end loop;
+
   -- (sim, aberto, nenhum oculto) = tinha_sim: o plano some para terceiros até a confirmação
   select id into r from upgrade_m14b.linha where hc = 'sim' and cp = 'aberto' and variante = '4_nenhum';
   if private.profile_public_card(r.id)->'details' ? 'children_plans' then

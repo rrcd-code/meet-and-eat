@@ -13,7 +13,8 @@
 -- 5. Cadastro, reativação e assert_active_profile_complete exigem price_ranges; exportação leva `faixas_preco`.
 -- 6. Catálogo: 5 restrições (D-43) e 5 tags do cardápio.
 -- 7. Filhos (D-44, D-47 Q2): conversão das 15 combinações (§5.2) com children_review, oculto herdado (R-F5),
---    plano oculto para terceiros enquanto children_review = 'tinha_sim' (QA68-R4), confirm_children_plans
+--    plano oculto para terceiros enquanto children_review = 'tinha_sim' (QA68-R4) ou 'sem_resposta_filhos' (D-50),
+--    confirm_children_plans
 --    (só 'active'), set_profile_details com as 6 opções e sem tocar children_review, DROP de has_children.
 --
 -- Build antigo (D-49 Q4; defesa extra, o dono confirmou que não gerou APK): as colunas antigas são REMOVIDAS, não
@@ -685,9 +686,10 @@ as $$
         'exercise', case when not 'exercise' = any (d.hidden_fields) then d.exercise end,
         'height_cm', case when not 'height_cm' = any (d.hidden_fields) then d.height_cm end,
         'sign', case when not 'sign' = any (d.hidden_fields) then d.sign end,
-        -- M14-B (QA68-R4): com children_review = 'tinha_sim' o plano fica oculto até a pessoa confirmar
+        -- M14-B: com children_review = 'tinha_sim' (QA68-R4) ou 'sem_resposta_filhos' (D-50, dono: "Esconder até a
+        -- pessoa confirmar") o plano fica oculto para terceiros até confirm_children_plans
         'children_plans', case when not 'children_plans' = any (d.hidden_fields)
-          and d.children_review is distinct from 'tinha_sim' then d.children_plans end,
+          and coalesce(d.children_review not in ('tinha_sim', 'sem_resposta_filhos'), true) then d.children_plans end,
         'profession', case when not 'profession' = any (d.hidden_fields) and d.profession_hidden_at is null
           then d.profession end,
         'education', case when not 'education' = any (d.hidden_fields) then d.education end))
